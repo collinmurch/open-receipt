@@ -4,10 +4,6 @@ private enum ReceiptReviewSheet: Hashable {
   case people
 }
 
-private enum ReceiptReviewGlass: Hashable {
-  case bottomBar
-}
-
 struct ReceiptReviewView: View {
   /// How far the bottom bar slides to leave the screen while editing. It only slides: fading glass
   /// renders it against the page background, which covers the rows behind it.
@@ -31,7 +27,6 @@ struct ReceiptReviewView: View {
   @State private var isPagesPresented = false
   @State private var haptic = HapticEvent()
   @Namespace private var sheetTransition
-  @Namespace private var glassTransition
   @Environment(\.receiptBackgroundMotion) private var motion
   @Environment(\.contactClient) private var contactClient
   @Environment(\.peopleStorageClient) private var peopleStorage
@@ -55,7 +50,7 @@ struct ReceiptReviewView: View {
   var body: some View {
     reviewContent
       .scrollEdgeEffectHidden(true, for: .bottom)
-      .safeAreaBar(edge: .bottom) { bottomBar }
+      .receiptBottomBar { bottomBar }
       .overlay { itemFocus }
       .navigationBarBackButtonHidden(isFocusing)
       .tint(draft.backgroundStyle.accentColor(for: colorScheme))
@@ -83,6 +78,7 @@ struct ReceiptReviewView: View {
         !wasCompleted && isCompleted
       }
       .task { await refreshContactAvatars() }
+      .task { await ReceiptCurrencyPicker.prepareCatalog() }
   }
 
   /// Both pages of a completed receipt stay built, and switching only changes which one shows.
@@ -176,22 +172,28 @@ struct ReceiptReviewView: View {
     }
   }
 
-  /// Done while the receipt is being split, then the switch between its items and payments. Done
-  /// morphs into the switcher when the receipt is completed. Editing slides the bar off-screen
-  /// but keeps it in place: changing the bottom inset hides the rows under the bar until the
-  /// change settles.
+  /// Done while the receipt is being split, then the switch between its items and payments. The
+  /// switcher's glass is drawn by UIKit, so Done dematerializes and the switcher scales in rather
+  /// than morphing. Editing slides the bar off-screen but keeps it in place: changing the bottom
+  /// inset hides the rows under the bar until the change settles.
   private var bottomBar: some View {
-    GlassEffectContainer {
+    ZStack(alignment: .bottom) {
+      GlassEffectContainer {
+        if !draft.isCompleted {
+          completionButton
+        }
+      }
       if draft.isCompleted {
-        ReceiptPageSwitcher(selection: $selectedPage)
-          .glassEffectID(ReceiptReviewGlass.bottomBar, in: glassTransition)
-      } else {
-        completionButton
-          .glassEffectID(ReceiptReviewGlass.bottomBar, in: glassTransition)
+        ReceiptPageSwitcher(
+          selection: $selectedPage,
+          tint: draft.backgroundStyle.accentColor(for: colorScheme)
+        )
+        // The tab bar draws the bar's margin below its capsule itself.
+        .padding(.bottom, -ReceiptBottomBar.screenEdgeInset)
+        .transition(.scale(scale: ReceiptPageSwitcher.entranceScale).combined(with: .opacity))
       }
     }
-    .padding(.bottom, 8)
-    .animation(.bouncy(duration: 0.5, extraBounce: 0.1), value: draft.isCompleted)
+    .animation(.glassMorph, value: draft.isCompleted)
     .offset(y: isEditing || isFocusing ? Self.bottomBarExitDistance : 0)
     .allowsHitTesting(!isEditing && !isFocusing)
     .accessibilityHidden(isEditing || isFocusing)
@@ -250,7 +252,6 @@ struct ReceiptReviewView: View {
 
   private var navigationTitle: String {
     if isEditing { return "Edit Receipt" }
-    if showsPayments { return "Request Payments" }
     return draft.merchantName.isEmpty ? "Receipt" : draft.merchantName
   }
 
@@ -261,18 +262,18 @@ struct ReceiptReviewView: View {
         Button("Done", systemImage: "checkmark", role: .confirm, action: finishEditing)
       }
     } else if !isFocusing {
-      if selectedParticipantIDs.count > 1 && !showsPayments {
+      if !selectedParticipantIDs.isEmpty && !showsPayments {
         ToolbarItem(placement: .topBarTrailing) {
           Button(
             "Clear Selection", systemImage: "person.2.slash", action: clearParticipantSelection)
         }
       }
 
-      if !showsPayments {
-        ToolbarTitleMenu {
-          Button("View & Edit Pages", systemImage: "doc.viewfinder") { isPagesPresented = true }
-        }
+      ToolbarTitleMenu {
+        Button("View & Edit Pages", systemImage: "doc.viewfinder") { isPagesPresented = true }
+      }
 
+      if !showsPayments {
         ToolbarItem(placement: .topBarTrailing) {
           Button("Edit", systemImage: "pencil", action: beginEditing)
         }
@@ -334,21 +335,21 @@ struct ReceiptReviewView: View {
   }
 
   private func beginEditing() {
-    withAnimation(.smooth(duration: 0.35)) {
+    withAnimation(.settle) {
       isEditing = true
     }
   }
 
   private func focusItem(_ id: ReceiptDraftItem.ID, isPressed: Bool) {
-    haptic.play(.impact(weight: .medium))
+    haptic.play(.lift)
     isFocusedItemPressed = isPressed
-    withAnimation(.smooth(duration: 0.35)) {
+    withAnimation(.settle) {
       focusedItemID = id
     }
   }
 
   private func endItemFocus() {
-    withAnimation(.smooth(duration: 0.35)) {
+    withAnimation(.settle) {
       focusedItemID = nil
       focusedRowFrame = nil
     }
@@ -357,7 +358,7 @@ struct ReceiptReviewView: View {
   private func toggleParticipantSelection(_ id: ReceiptParticipant.ID) {
     haptic.play(.selection)
     seededItemID = nil
-    withAnimation(.smooth(duration: 0.25)) {
+    withAnimation(.selectionChange) {
       if selectedParticipantIDs.contains(id) {
         selectedParticipantIDs.remove(id)
       } else {
@@ -369,7 +370,7 @@ struct ReceiptReviewView: View {
   private func clearParticipantSelection() {
     haptic.play(.selection)
     seededItemID = nil
-    withAnimation(.smooth(duration: 0.25)) {
+    withAnimation(.selectionChange) {
       selectedParticipantIDs = []
     }
   }
@@ -383,7 +384,7 @@ struct ReceiptReviewView: View {
   private func finishEditing() {
     draft.normalizeEditableFields()
     selectedItemID = nil
-    withAnimation(.smooth(duration: 0.35)) {
+    withAnimation(.settle) {
       isEditing = false
     }
     Task { await onFlush() }
