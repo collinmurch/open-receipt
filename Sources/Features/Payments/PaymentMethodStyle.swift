@@ -1,15 +1,15 @@
 import SwiftUI
 
 extension PaymentMethod {
-  /// A color that stays legible under white labels, for prominent tinted buttons.
+  /// A color for prominent tinted buttons under white labels.
   var prominentColor: Color {
     switch self {
     case .venmo:
       Color(red: 0, green: 140.0 / 255.0, blue: 1)
     case .cashApp:
-      Color(red: 0, green: 0.6, blue: 0.24)
+      Color(red: 0, green: 214.0 / 255.0, blue: 79.0 / 255.0)
     case .iMessage:
-      Color(red: 0.1, green: 0.6, blue: 0.24)
+      Color(.systemGreen)
     case .none:
       .orange
     }
