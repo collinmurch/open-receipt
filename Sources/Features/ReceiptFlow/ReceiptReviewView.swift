@@ -4,6 +4,12 @@ private enum ReceiptReviewSheet: Hashable {
   case people
 }
 
+/// A field typed in while editing a receipt.
+enum ReceiptEditField: Hashable {
+  case merchant
+  case amount(ReceiptAmountField)
+}
+
 struct ReceiptReviewView: View {
   /// How far the bottom bar slides to leave the screen while editing. It only slides: fading glass
   /// renders it against the page background, which covers the rows behind it.
@@ -32,11 +38,14 @@ struct ReceiptReviewView: View {
   @State private var selectedPage: ReceiptReviewPage
   @State private var isPeoplePresented = false
   @State private var isPagesPresented = false
+  @State private var isTipCustom = false
+  @FocusState private var focusedField: ReceiptEditField?
   @State private var haptic = HapticEvent()
   @Namespace private var sheetTransition
   @Environment(\.contactClient) private var contactClient
   @Environment(\.peopleStorageClient) private var peopleStorage
   @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.receiptListStart) private var listStart
 
   init(
     draft: ReceiptDraft,
@@ -112,6 +121,17 @@ struct ReceiptReviewView: View {
   private var receiptList: some View {
     ScrollViewReader { proxy in
       itemsList
+        .task {
+          guard let row = listStart.row else { return }
+          // The list lays out its rows after it first appears, and builds the row it scrolls to
+          // after that.
+          do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+          proxy.scrollTo(row, anchor: .top)
+          guard isEditing, case .typing(let field) = listStart else { return }
+          do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
+          focusedField = field
+        }
+        .keyboardNavigation($focusedField, through: editableFields, scrollingWith: proxy)
         .task(id: revealedItemID) {
           guard let id = revealedItemID else { return }
           do { try await Task.sleep(for: Self.revealPause) } catch { return }
@@ -158,7 +178,10 @@ struct ReceiptReviewView: View {
       ReceiptTotalsSection(
         draft: draft,
         isEditing: isEditing,
-        haptic: $haptic
+        isTipCustom: $isTipCustom,
+        focusedField: $focusedField,
+        haptic: $haptic,
+        onAddItem: addMissingItem
       )
     }
     .scrollContentBackground(.hidden)
@@ -278,6 +301,14 @@ struct ReceiptReviewView: View {
     .accessibilityHint("Show payment requests for this receipt")
   }
 
+  /// The fields typed in while editing, in the order they're listed.
+  private var editableFields: [ReceiptEditField] {
+    guard isEditing else { return [] }
+    return [.merchant]
+      + ReceiptTotalsSection.editableFields(of: draft, isTipCustom: isTipCustom)
+      .map(ReceiptEditField.amount)
+  }
+
   private var navigationTitle: String {
     if isEditing { return "Edit Receipt" }
     return draft.merchantName.isEmpty ? "Receipt" : draft.merchantName
@@ -291,7 +322,7 @@ struct ReceiptReviewView: View {
       }
     } else if !isFocusing {
       ToolbarTitleMenu {
-        Button("View & Edit Pages", systemImage: "doc.viewfinder") { isPagesPresented = true }
+        Button("Receipt Photos", systemImage: "doc.viewfinder") { isPagesPresented = true }
       }
 
       if !showsPayments {
@@ -306,13 +337,9 @@ struct ReceiptReviewView: View {
     Section("Receipt") {
       TextField("Merchant", text: $draft.merchantName)
         .textContentType(.organizationName)
-      Picker("Split Tax/Tip", selection: $draft.adjustmentSplitMethod) {
-        ForEach(ReceiptAdjustmentSplitMethod.allCases) { method in
-          Text(method.title)
-            .tag(method)
-        }
-      }
-      .pickerStyle(.menu)
+        .submitLabel(.next)
+        .focused($focusedField, equals: .merchant)
+        .id(ReceiptEditField.merchant)
       DatePicker("Date", selection: $draft.purchaseDate, displayedComponents: .date)
       NavigationLink {
         ReceiptCurrencyPicker(
@@ -326,6 +353,20 @@ struct ReceiptReviewView: View {
             .receiptIssues(draft.issues(at: .currency))
         }
       }
+      Button {
+        isPagesPresented = true
+      } label: {
+        HStack {
+          Text("Photos")
+          Spacer()
+          Text(pages.pages.count, format: .number)
+            .foregroundStyle(.secondary)
+          Image(systemName: "chevron.forward")
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.tertiary)
+        }
+      }
+      .tint(.primary)
     }
   }
 
@@ -370,6 +411,13 @@ struct ReceiptReviewView: View {
   private func editItem(_ id: ReceiptDraftItem.ID) {
     beginEditing()
     selectedItemID = id
+  }
+
+  /// Adds an item for what the items are short of the subtotal, and opens it to be named.
+  private func addMissingItem(lineTotal: Double) {
+    let id = withAnimation(.settle) { draft.addItem(lineTotal: lineTotal) }
+    haptic.play(.selection)
+    editItem(id)
   }
 
   /// Switches to the receipt and lifts the first item no one shares, ready to assign.
@@ -458,6 +506,28 @@ struct ReceiptReviewView: View {
     removeMissingParticipantSelections()
     Task { await onFlush() }
   }
+}
+
+/// Where a receipt's list starts, so screenshots can show more than its first screen.
+enum ReceiptListStart: Hashable {
+  case top
+  /// Scrolled to the totals.
+  case totals
+  /// Scrolled to `field`, typing in it when the receipt opens in editing.
+  case typing(ReceiptEditField)
+
+  /// The row the list scrolls to, or `nil` when it starts at the top.
+  fileprivate var row: ReceiptEditField? {
+    switch self {
+    case .top: nil
+    case .totals: ReceiptTotalsSection.scrollID
+    case .typing(let field): field
+    }
+  }
+}
+
+extension EnvironmentValues {
+  @Entry var receiptListStart = ReceiptListStart.top
 }
 
 extension View {

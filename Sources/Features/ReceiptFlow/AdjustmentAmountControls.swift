@@ -20,6 +20,8 @@ enum AdjustmentInputMode: CaseIterable, Identifiable {
 struct AdjustmentPreset: Hashable {
   let title: String
   let amount: Double
+  /// The percentage of a base the preset is, or `nil` when it isn't one.
+  var percentage: Int? = nil
 
   /// `percentage` percent of `base`, rounded to the currency.
   static func percentage(
@@ -29,12 +31,47 @@ struct AdjustmentPreset: Hashable {
   ) -> AdjustmentPreset {
     AdjustmentPreset(
       title: Double(percentage).formatted(.percent.scale(1)),
-      amount: ReceiptCurrency.rounded(base * Double(percentage) / 100, code: currencyCode))
+      amount: ReceiptCurrency.rounded(base * Double(percentage) / 100, code: currencyCode),
+      percentage: percentage)
   }
 
-  /// The suggested tips, as percentages of `base`.
-  static func tips(of base: Double, currencyCode: String) -> [AdjustmentPreset] {
-    TipSettings.percentages().map { percentage($0, of: base, currencyCode: currencyCode) }
+  /// The suggested tips, as `percentages` of `base`.
+  static func tips(
+    of base: Double,
+    percentages: [Int] = TipSettings.percentages(),
+    currencyCode: String
+  ) -> [AdjustmentPreset] {
+    percentages.map { percentage($0, of: base, currencyCode: currencyCode) }
+  }
+}
+
+/// The line under a tip that says what it's a percentage of, such as "20% of $44.70 before tax".
+enum TipBaseCaption {
+  /// `isAfterSavings` says whether `base` has the receipt's savings taken off, and is `nil` when
+  /// the receipt has none.
+  static func text(
+    tip: Double,
+    base: Double,
+    isAfterTax: Bool,
+    isAfterSavings: Bool? = nil,
+    currencyCode: String
+  ) -> String? {
+    guard tip > 0, base > 0 else { return nil }
+    let percentage = (tip / base).formatted(.percent.precision(.fractionLength(0...1)))
+    let amount = base.formatted(.currency(code: currencyCode))
+    return
+      "\(percentage) of \(amount) \(phrase(isAfterTax: isAfterTax, isAfterSavings: isAfterSavings))"
+  }
+
+  private static func phrase(isAfterTax: Bool, isAfterSavings: Bool?) -> String {
+    switch (isAfterTax, isAfterSavings) {
+    case (false, nil): "before tax"
+    case (false, false): "before tax and savings"
+    case (false, true): "after savings, before tax"
+    case (true, nil): "after tax"
+    case (true, true): "after tax and savings"
+    case (true, false): "after tax, before savings"
+    }
   }
 }
 
@@ -43,6 +80,11 @@ extension [AdjustmentPreset] {
   var middle: AdjustmentPreset? {
     isEmpty ? nil : self[count / 2]
   }
+
+  /// The preset whose amount is `amount`.
+  func first(matching amount: Double) -> AdjustmentPreset? {
+    first { abs($0.amount - amount) < CurrencyAmountInput.tolerance }
+  }
 }
 
 /// A choice between an adjustment's presets and a custom amount.
@@ -50,8 +92,17 @@ enum AdjustmentChoice: Hashable {
   case preset(AdjustmentPreset)
   case custom
 
-  /// The choice showing `amount`: the preset it equals, unless a custom amount was chosen. Choosing
-  /// a preset sets the amount to it.
+  /// The choice showing `amount`: the preset it equals, unless a custom amount was chosen.
+  static func current(
+    amount: Double,
+    isCustom: Bool,
+    presets: [AdjustmentPreset]
+  ) -> AdjustmentChoice {
+    guard !isCustom, let preset = presets.first(matching: amount) else { return .custom }
+    return .preset(preset)
+  }
+
+  /// The current choice, where choosing a preset sets the amount to it.
   static func binding(
     amount: Binding<Double>,
     isCustom: Binding<Bool>,
@@ -59,12 +110,8 @@ enum AdjustmentChoice: Hashable {
   ) -> Binding<AdjustmentChoice> {
     Binding(
       get: {
-        guard !isCustom.wrappedValue,
-          let preset = presets.first(where: {
-            abs($0.amount - amount.wrappedValue) < CurrencyAmountInput.tolerance
-          })
-        else { return .custom }
-        return .preset(preset)
+        current(
+          amount: amount.wrappedValue, isCustom: isCustom.wrappedValue, presets: presets)
       },
       set: { choice in
         switch choice {
@@ -97,67 +144,57 @@ struct AdjustmentChoicePicker: View {
   }
 }
 
-/// An adjustment's amount in a row: shown as it is for a preset, and entered as an amount or a
-/// percentage of `base` when custom. Choosing custom focuses the field.
-struct AdjustmentAmountValue: View {
+/// An adjustment's row: its amount shown as it is for a preset, and entered when custom. Choosing
+/// custom focuses the field as `field`.
+struct AdjustmentAmountRow<Field: Hashable & Sendable, Label: View>: View {
   let title: String
   @Binding var amount: Double
   let isCustom: Bool
-  let base: Double
   let currencyCode: String
-  var isFocused: FocusState<Bool>.Binding
-  @State private var mode = AdjustmentInputMode.amount
+  let focus: FocusState<Field?>.Binding
+  let field: Field
+  @ViewBuilder let label: Label
 
   var body: some View {
-    Group {
-      if isCustom {
-        HStack {
-          Picker("\(title) format", selection: $mode) {
-            ForEach(AdjustmentInputMode.allCases) { mode in
-              Text(mode.label(currencyCode: currencyCode)).tag(mode)
-            }
-          }
-          .pickerStyle(.segmented)
-          .frame(minWidth: 82)
-          .fixedSize()
-          field
-        }
-        .multilineTextAlignment(.trailing)
-      } else {
-        Text(amount, format: .currency(code: currencyCode))
-          .monospacedDigit()
-          .foregroundStyle(.secondary)
-          .contentTransition(.numericText(value: amount))
-      }
+    LabeledContent {
+      value
+    } label: {
+      label
     }
     .onChange(of: isCustom) { _, isCustom in
       // The field exists once the amount it replaces is gone.
-      if isCustom { Task { isFocused.wrappedValue = true } }
-    }
-    .onChange(of: mode) {
-      Task { isFocused.wrappedValue = true }
+      if isCustom { Task { focus.wrappedValue = field } }
     }
   }
 
   @ViewBuilder
-  private var field: some View {
-    switch mode {
-    case .amount:
+  private var value: some View {
+    if isCustom {
       CurrencyAmountField(value: $amount, currencyCode: currencyCode)
-        .focused(isFocused)
+        .multilineTextAlignment(.trailing)
+        .focused(focus, equals: field)
         .accessibilityLabel(title)
-    case .percentage:
-      NumberField("Percent", value: percentage, format: .number.precision(.fractionLength(0...2)))
-        .focused(isFocused)
-        .accessibilityLabel("\(title) percent")
-      Text("%")
+    } else {
+      Text(amount, format: .currency(code: currencyCode))
+        .monospacedDigit()
         .foregroundStyle(.secondary)
+        .contentTransition(.numericText(value: amount))
     }
   }
+}
 
-  private var percentage: Binding<Double> {
-    Binding(
-      get: { base > 0 ? amount / base * 100 : 0 },
-      set: { amount = ReceiptCurrency.rounded(max(0, base * $0 / 100), code: currencyCode) })
+extension View {
+  /// Makes a tap anywhere on the view choose a custom amount and focus `field`, so a row's padding
+  /// answers the tap too.
+  func choosesCustomAmount<Field: Hashable & Sendable>(
+    _ choice: Binding<AdjustmentChoice>,
+    focusing field: Field,
+    in focus: FocusState<Field?>.Binding
+  ) -> some View {
+    contentShape(.rect)
+      .onTapGesture {
+        withAnimation(.settle) { choice.wrappedValue = .custom }
+        focus.wrappedValue = field
+      }
   }
 }

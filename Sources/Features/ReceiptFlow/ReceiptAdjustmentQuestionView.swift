@@ -9,7 +9,7 @@ struct ReceiptAdjustmentQuestionView: View {
   private let presets: [AdjustmentPreset]
   @State private var amount: Double
   @State private var isCustom: Bool
-  @FocusState private var isAmountFocused: Bool
+  @FocusState private var focusedField: ReceiptAmountField?
   @Environment(\.colorScheme) private var colorScheme
 
   init(draft: ReceiptDraft, adjustment: ReceiptTotalAdjustment) {
@@ -31,14 +31,15 @@ struct ReceiptAdjustmentQuestionView: View {
     // The content rarely scrolls, so swiping can't dismiss the keyboard. Tapping anywhere the
     // controls don't handle does instead.
     .contentShape(.rect)
-    .onTapGesture { isAmountFocused = false }
+    .onTapGesture { focusedField = nil }
     .scrollBounceBehavior(.basedOnSize)
     .scrollDismissesKeyboard(.interactively)
+    .keyboardNavigation($focusedField, through: [field])
     .receiptBottomBar { addButton }
     .toolbar {
       ToolbarItem(placement: .topBarTrailing) {
         Button("Skip") {
-          isAmountFocused = false
+          focusedField = nil
           draft.stopAsking(about: adjustment)
         }
       }
@@ -73,11 +74,10 @@ struct ReceiptAdjustmentQuestionView: View {
 
   /// The amount, drawn like a row of the receipt's list.
   private var amountRow: some View {
-    LabeledContent {
-      AdjustmentAmountValue(
-        title: adjustment.title, amount: $amount, isCustom: choice.wrappedValue == .custom,
-        base: itemsTotal, currencyCode: currency, isFocused: $isAmountFocused)
-    } label: {
+    AdjustmentAmountRow(
+      title: adjustment.title, amount: $amount, isCustom: choice.wrappedValue == .custom,
+      currencyCode: currency, focus: $focusedField, field: field
+    ) {
       Text(adjustment.title)
     }
     .padding(.horizontal, 20)
@@ -85,11 +85,11 @@ struct ReceiptAdjustmentQuestionView: View {
     .background(
       Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 28, style: .continuous)
     )
-    .contentShape(.rect)
-    .onTapGesture {
-      withAnimation(.settle) { choice.wrappedValue = .custom }
-      isAmountFocused = true
-    }
+    .choosesCustomAmount(choice, focusing: field, in: $focusedField)
+  }
+
+  private var field: ReceiptAmountField {
+    .adjustment(adjustment)
   }
 
   private var choice: Binding<AdjustmentChoice> {
@@ -119,7 +119,7 @@ struct ReceiptAdjustmentQuestionView: View {
       systemImage: "checkmark",
       tint: draft.backgroundStyle.prominentColor
     ) {
-      isAmountFocused = false
+      focusedField = nil
       draft.confirm(adjustment, amount: amount)
     }
     .disabled(amount <= 0)
@@ -134,7 +134,7 @@ struct ReceiptAdjustmentQuestionView: View {
     case .tax:
       draft.impliedTax.map { [AdjustmentPreset(title: "Auto (From Total)", amount: $0)] } ?? []
     case .tip:
-      AdjustmentPreset.tips(of: draft.expectedSubtotal, currencyCode: draft.displayCurrency)
+      draft.tipPresets
     case .savings:
       []
     }
@@ -144,10 +144,14 @@ struct ReceiptAdjustmentQuestionView: View {
     if adjustment == .tax, case .preset = choice.wrappedValue {
       return "The total is \(formatted(amount)) more than the items."
     }
-    guard itemsTotal > 0, amount > 0 else { return nil }
-    let percentage = (amount / itemsTotal * 100).formatted(
+    if adjustment == .tip {
+      return draft.tipCaption(for: amount).map { "\(formatted(amount)) is \($0)." }
+    }
+    let base = draft.itemsTotal
+    guard base > 0, amount > 0 else { return nil }
+    let percentage = (amount / base * 100).formatted(
       .percent.scale(1).precision(.fractionLength(0...1)))
-    return "\(formatted(amount)) is \(percentage) of \(formatted(itemsTotal)) in items."
+    return "\(formatted(amount)) is \(percentage) of \(formatted(base)) in items."
   }
 
   private var title: String {
@@ -172,10 +176,6 @@ struct ReceiptAdjustmentQuestionView: View {
     case .tip: "heart.circle"
     case .savings: "tag"
     }
-  }
-
-  private var itemsTotal: Double {
-    draft.expectedSubtotal
   }
 
   private var currency: String {
