@@ -38,6 +38,8 @@ struct ReceiptReviewView: View {
   @State private var keepsReceiptList = false
   @State private var isPeoplePresented = false
   @State private var isPagesPresented = false
+  /// Whether the receipt shows beside a second pane, on a display wide enough for both.
+  @State private var showsPanes = false
   @FocusState private var focusedField: ReceiptEditField?
   @State private var haptic = HapticEvent()
   @Namespace private var sheetTransition
@@ -62,37 +64,48 @@ struct ReceiptReviewView: View {
   }
 
   var body: some View {
-    reviewContent
-      .scrollEdgeEffectHidden(true, for: .bottom)
-      .receiptBottomBar { bottomBar }
-      .overlay { itemFocus }
-      // Editing ends with Done, which tidies what was typed and saves it.
-      .navigationBarBackButtonHidden(isFocusing || isEditing)
-      .tint(draft.backgroundStyle.accentColor(for: colorScheme))
-      .navigationTitle(navigationTitle)
-      .navigationBarTitleDisplayMode(.inline)
-      .scrollDismissesKeyboard(.interactively)
-      .dismissesKeyboardOnTap()
-      .toolbar { receiptToolbar }
-      .navigationDestination(item: $selectedItemID) { id in
-        itemDestination(id: id)
+    Group {
+      if showsPanes {
+        panes
+      } else {
+        reviewContent
+          .scrollEdgeEffectHidden(true, for: .bottom)
+          .receiptBottomBar { bottomBar }
+          .overlay { itemFocus }
       }
-      .sheet(isPresented: $isPeoplePresented, onDismiss: finishManagingPeople) {
-        ReceiptPeopleView(
-          draft: draft,
-          contactClient: contactClient,
-          peopleStorage: peopleStorage
-        )
-        .navigationTransition(.zoom(sourceID: Self.peopleSheetID, in: sheetTransition))
-      }
-      .sheet(isPresented: $isPagesPresented) {
-        ReceiptPagesView(receiptID: draft.id, editor: pages, style: draft.backgroundStyle)
-      }
-      .haptics(haptic)
-      .sensoryFeedback(.success, trigger: draft.isCompleted) { wasCompleted, isCompleted in
-        !wasCompleted && isCompleted
-      }
-      .task { await ReceiptCurrencyPicker.prepareCatalog() }
+    }
+    .onGeometryChange(for: Bool.self) {
+      PaneLayout.fits($0.size)
+    } action: { fits in
+      showsPanes = fits
+    }
+    // Editing ends with Done, which tidies what was typed and saves it.
+    .navigationBarBackButtonHidden(isFocusing || isEditing)
+    .tint(draft.backgroundStyle.accentColor(for: colorScheme))
+    .navigationTitle(navigationTitle)
+    .navigationBarTitleDisplayMode(.inline)
+    .scrollDismissesKeyboard(.interactively)
+    .dismissesKeyboardOnTap()
+    .toolbar { receiptToolbar }
+    .navigationDestination(item: $selectedItemID) { id in
+      itemDestination(id: id)
+    }
+    .sheet(isPresented: $isPeoplePresented, onDismiss: finishManagingPeople) {
+      ReceiptPeopleView(
+        draft: draft,
+        contactClient: contactClient,
+        peopleStorage: peopleStorage
+      )
+      .navigationTransition(.zoom(sourceID: Self.peopleSheetID, in: sheetTransition))
+    }
+    .sheet(isPresented: $isPagesPresented) {
+      ReceiptPagesView(receiptID: draft.id, editor: pages, style: draft.backgroundStyle)
+    }
+    .haptics(haptic)
+    .sensoryFeedback(.success, trigger: draft.isCompleted) { wasCompleted, isCompleted in
+      !wasCompleted && isCompleted
+    }
+    .task { await ReceiptCurrencyPicker.prepareCatalog() }
   }
 
   /// Both pages of a completed receipt stay built while switching, so a switch only changes which
@@ -127,7 +140,57 @@ struct ReceiptReviewView: View {
   }
 
   private var showsPayments: Bool {
-    draft.isCompleted && selectedPage == .payments && !isEditing
+    !showsPanes && draft.isCompleted && selectedPage == .payments && !isEditing
+  }
+
+  /// The receipt and its people beside what they come to: the totals while it's split, the
+  /// payments once it's done, or its photos while it's edited.
+  private var panes: some View {
+    // The items get the room while they're split, and share it evenly with the payments after.
+    TwoPanes(primaryRatio: draft.isCompleted && !isEditing ? 0.5 : 0.6) {
+      receiptList
+        .scrollEdgeEffectHidden(true, for: .bottom)
+        // A lifted item settles over the receipt's own pane, clear of a fold beside it.
+        .overlay { itemFocus }
+    } secondary: {
+      Group {
+        if isEditing {
+          ReceiptPhotosPane(receiptID: draft.id, pages: pages.pages)
+        } else if draft.isCompleted {
+          ReceiptRequestsView(
+            draft: draft,
+            peopleStorage: peopleStorage,
+            isGroupSharePresented: $isGroupSharePresented,
+            onFlush: onFlush,
+            onAssignItems: revealFirstUnassignedItem
+          )
+        } else {
+          // Done sits below the totals rather than over them, so it never covers their controls.
+          VStack(spacing: 0) {
+            List {
+              ReceiptTotalsSection(
+                draft: draft,
+                isEditing: false,
+                focusedField: $focusedField,
+                haptic: $haptic,
+                onAddItem: addMissingItem
+              )
+            }
+            .scrollContentBackground(.hidden)
+            completionButton
+              .padding(.vertical, 12)
+          }
+        }
+      }
+      .transition(.opacity)
+    }
+    .animation(.settle, value: draft.isCompleted)
+    .animation(.settle, value: isEditing)
+  }
+
+  /// Whether the totals show in their own pane, beside the receipt being split.
+  private var showsTotalsBeside: Bool {
+    showsPanes && !isEditing && !draft.isCompleted
   }
 
   private var receiptList: some View {
@@ -135,6 +198,11 @@ struct ReceiptReviewView: View {
       itemsList
         .task {
           if listStart == .firstItem, let item = draft.items.first { editItem(item.id) }
+          if listStart == .selectingPerson,
+            let person = draft.participants.first(where: { !$0.source.isCurrentUser })
+          {
+            selectedParticipantIDs = [person.id]
+          }
           guard let row = listStart.row else { return }
           // The list lays out its rows after it first appears, and builds the row it scrolls to
           // after that.
@@ -188,13 +256,15 @@ struct ReceiptReviewView: View {
         onFocusItem: focusItem,
         onFocusedRowFrameChange: { focusedRowFrame = $0 }
       )
-      ReceiptTotalsSection(
-        draft: draft,
-        isEditing: isEditing,
-        focusedField: $focusedField,
-        haptic: $haptic,
-        onAddItem: addMissingItem
-      )
+      if !showsTotalsBeside {
+        ReceiptTotalsSection(
+          draft: draft,
+          isEditing: isEditing,
+          focusedField: $focusedField,
+          haptic: $haptic,
+          onAddItem: addMissingItem
+        )
+      }
     }
     .scrollContentBackground(.hidden)
     // Attached before the people bar, so a sweep starts only over the list.
@@ -209,34 +279,36 @@ struct ReceiptReviewView: View {
     // the items down; holding the items still instead places the fields by estimated height and
     // jumps once they're measured.
     .defaultScrollAnchor(.top, for: .sizeChanges)
-    .safeAreaBar(edge: .top) {
-      // Editing collapses the bar rather than removing the strip, so the list rises with it and
-      // the strip slides up behind the navigation bar instead of over it.
-      ParticipantStrip(
-        participants: draft.participants,
-        amountsOwed: draft.splitCalculation.amountsOwed,
-        currency: draft.displayCurrency,
-        selectedParticipantIDs: selectedParticipantIDs,
-        onSelect: toggleParticipantSelection,
-        onManagePeople: { isPeoplePresented = true },
-        onClearSelection: clearParticipantSelection,
-        addTransition: isFocusingItem ? nil : peopleSheetTransition
-      )
-      // Only a focused item needs the strip's frame, so it isn't tracked through every animation
-      // that moves the strip, such as editing collapsing it.
-      .onGeometryChange(for: CGRect?.self) { [isFocusingItem] proxy in
-        isFocusingItem ? proxy.frame(in: .global) : nil
-      } action: { frame in
-        participantStripFrame = frame
-      }
-      .opacity(isItemFocusPresented ? 0 : 1)
-      .transaction(value: isItemFocusPresented) { $0.animation = nil }
-      .receiptTopBarPadding()
-      .frame(height: isEditing ? 0 : nil, alignment: .bottom)
-      .clipped()
-      .allowsHitTesting(!isEditing)
-      .accessibilityHidden(isEditing)
+    .safeAreaBar(edge: .top) { participantStrip }
+  }
+
+  private var participantStrip: some View {
+    // Editing collapses the bar rather than removing the strip, so the list rises with it and
+    // the strip slides up behind the navigation bar instead of over it.
+    ParticipantStrip(
+      participants: draft.participants,
+      amountsOwed: draft.splitCalculation.amountsOwed,
+      currency: draft.displayCurrency,
+      selectedParticipantIDs: selectedParticipantIDs,
+      onSelect: toggleParticipantSelection,
+      onManagePeople: { isPeoplePresented = true },
+      onClearSelection: clearParticipantSelection,
+      addTransition: isFocusingItem ? nil : peopleSheetTransition
+    )
+    // Only a focused item needs the strip's frame, so it isn't tracked through every animation
+    // that moves the strip, such as editing collapsing it.
+    .onGeometryChange(for: CGRect?.self) { [isFocusingItem] proxy in
+      isFocusingItem ? proxy.frame(in: .global) : nil
+    } action: { frame in
+      participantStripFrame = frame
     }
+    .opacity(isItemFocusPresented ? 0 : 1)
+    .transaction(value: isItemFocusPresented) { $0.animation = nil }
+    .receiptTopBarPadding()
+    .frame(height: isEditing ? 0 : nil, alignment: .bottom)
+    .clipped()
+    .allowsHitTesting(!isEditing)
+    .accessibilityHidden(isEditing)
   }
 
   /// Done while the receipt is being split, then the switch between its items and payments. The
@@ -530,11 +602,13 @@ enum ReceiptListStart: Hashable {
   case typing(ReceiptEditField)
   /// Open to the first item's editor.
   case firstItem
+  /// At the top, with the first person besides the owner selected to assign items to.
+  case selectingPerson
 
   /// The row the list scrolls to, or `nil` when it starts at the top.
   fileprivate var row: ReceiptEditField? {
     switch self {
-    case .top, .firstItem: nil
+    case .top, .firstItem, .selectingPerson: nil
     case .totals: ReceiptTotalsSection.scrollID
     case .typing(let field): field
     }

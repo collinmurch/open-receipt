@@ -69,14 +69,32 @@ class ScenarioTestCase: XCTestCase {
     throw CaptureError.highlightNeverDrawn(name)
   }
 
-  /// Writes the screen as `<name>-failure.png` and the app's accessibility tree as
+  /// Writes the app as `<name>-failure.png` and its accessibility tree as
   /// `<name>-failure.txt`, for working out why a capture failed.
   @MainActor
   func writeFailure(of app: XCUIApplication, named name: String, to directory: URL) throws {
-    try XCUIScreen.main.screenshot().pngRepresentation.write(
-      to: directory.appending(path: "\(name)-failure.png"))
+    try capture(of: app).write(to: directory.appending(path: "\(name)-failure.png"))
     try Data(app.debugDescription.utf8).write(
       to: directory.appending(path: "\(name)-failure.txt"))
+  }
+
+  /// A PNG of the screen showing `app`, upright. On iPhone Duo, `XCUIScreen.main` is the cover
+  /// display even while the app runs on the inner one, and the inner display's pixels come back
+  /// in the panel's native portrait orientation with only `imageOrientation` saying so, which
+  /// `pngData()` ignores. Redrawing applies it.
+  @MainActor
+  func capture(of app: XCUIApplication) -> Data {
+    let window = app.windows.firstMatch.frame.size
+    let images = XCUIScreen.screens.map { $0.screenshot().image }
+    let image =
+      images.first {
+        abs($0.size.width - window.width) < 2 && abs($0.size.height - window.height) < 2
+      } ?? XCUIScreen.main.screenshot().image
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = image.scale
+    return UIGraphicsImageRenderer(size: image.size, format: format).pngData { _ in
+      image.draw(at: .zero)
+    }
   }
 
   func settle(for seconds: TimeInterval) {

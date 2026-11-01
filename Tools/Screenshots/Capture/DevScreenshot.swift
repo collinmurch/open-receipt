@@ -25,16 +25,16 @@ final class DevScreenshot: ScenarioTestCase {
 
     let highlights = directory.appending(path: ".\(name).highlights.json")
     let textSize = environment["SCREENSHOTS_TEXT_SIZE"].flatMap { $0.isEmpty ? nil : $0 }
-    let app = launch(
-      scenario: scenario, receipt: receipt, highlights: highlights, appearance: appearances[0],
-      arguments: textSize.map { ["-ScreenshotTextSize", $0] } ?? [])
-    defer {
-      app.terminate()
-      try? FileManager.default.removeItem(at: highlights)
-    }
+    defer { try? FileManager.default.removeItem(at: highlights) }
 
+    // One launch per appearance, because changing XCUIDevice's appearance under a running app
+    // never reaches iPhone Duo's inner display.
     for appearance in appearances {
-      XCUIDevice.shared.appearance = appearance.deviceAppearance
+      let app = launch(
+        scenario: scenario, receipt: receipt, highlights: highlights, appearance: appearance,
+        arguments: ["-ScreenshotAppearance", appearance.rawValue]
+          + (textSize.map { ["-ScreenshotTextSize", $0] } ?? []))
+      defer { app.terminate() }
       do {
         try waitForHighlight(Self.readyHighlight)
       } catch {
@@ -42,10 +42,10 @@ final class DevScreenshot: ScenarioTestCase {
         throw error
       }
       settle(for: 1)
-      try XCUIScreen.main.screenshot().pngRepresentation.write(
+      try capture(of: app).write(
         to: directory.appending(path: "\(name)-\(appearance.rawValue).png"))
+      try Data(app.debugDescription.utf8).write(to: directory.appending(path: "\(name).txt"))
     }
-    try Data(app.debugDescription.utf8).write(to: directory.appending(path: "\(name).txt"))
   }
 
   private static func appearances(_ argument: String) throws -> [Appearance] {

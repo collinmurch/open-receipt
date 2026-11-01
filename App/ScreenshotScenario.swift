@@ -3,13 +3,15 @@
 
   /// A fixed app state that `make previews` and `make screenshot` launch into. The capture tests
   /// pass `-ScreenshotScenario <kind>` and `-ScreenshotReceipt <path to scene JSON>`, and
-  /// optionally `-ScreenshotTextSize <DynamicTypeSize case>`.
+  /// optionally `-ScreenshotTextSize <DynamicTypeSize case>` and `-ScreenshotAppearance light|dark`.
   struct ScreenshotScenario {
     enum Kind: String {
       /// A receipt partway through being read.
       case reading
       /// A read receipt with people assigned to its items.
       case split
+      /// The split scenario's receipt with one person selected to assign items to.
+      case splitSelecting
       /// A completed split, open to its payment requests.
       case requests
       /// A completed split, sharing everyone's breakdowns with the group.
@@ -46,6 +48,9 @@
     let kind: Kind
     /// The text size the app is drawn at, when it isn't the device's.
     let dynamicTypeSize: DynamicTypeSize?
+    /// The appearance the app is drawn in, when it isn't the device's. XCUIDevice's appearance
+    /// never reaches iPhone Duo's inner display.
+    let colorScheme: ColorScheme?
     let scene: ScreenshotScene
     /// How many rows the reading screen shows. The last one is still being written.
     let readingRowCount: Int
@@ -70,9 +75,17 @@
           }
           return size
         }
+        let colorScheme = defaults.string(forKey: "ScreenshotAppearance").map { name in
+          switch name {
+          case "light": ColorScheme.light
+          case "dark": ColorScheme.dark
+          default: preconditionFailure("Unknown screenshot appearance \(name).")
+          }
+        }
         return ScreenshotScenario(
           kind: kind,
           dynamicTypeSize: textSize,
+          colorScheme: colorScheme,
           scene: scene,
           readingRowCount: rows > 0 ? rows : 8,
           breakdownsDirectory: defaults.string(forKey: "ScreenshotBreakdowns").map {
@@ -121,9 +134,10 @@
           scan, backgroundStyle: scene.backgroundStyle, isUserInitiated: false)
         return stage([.receipt(.recognition(recognition))], recognitions: readingCenter)
 
-      case .split, .requests, .share, .breakdowns:
+      case .split, .splitSelecting, .requests, .share, .breakdowns:
         let document = try await storeSplit(
-          scan, storage: storage, people: people, completes: kind != .split)
+          scan, storage: storage, people: people,
+          completes: ![.split, .splitSelecting].contains(kind))
         if kind == .breakdowns { try writeBreakdowns(of: document) }
         return stage(opening(document))
 
@@ -195,6 +209,7 @@
       case .unbalanced, .unbalancedEditing: .totals
       case .reviewKeyboard: .typing(.amount(.subtotal))
       case .itemEditing: .firstItem
+      case .splitSelecting: .selectingPerson
       default: .top
       }
     }
@@ -329,7 +344,7 @@
       let groupName =
         switch kind {
         case .share, .people: Kind.requests.rawValue
-        case .breakdowns: Kind.split.rawValue
+        case .breakdowns, .splitSelecting: Kind.split.rawValue
         default: kind.rawValue
         }
       guard let group = scene.groups[groupName] else {
@@ -442,6 +457,7 @@
       .transformEnvironment(\.dynamicTypeSize) { size in
         if let dynamicTypeSize = scenario.dynamicTypeSize { size = dynamicTypeSize }
       }
+      .preferredColorScheme(scenario.colorScheme)
       .task {
         do {
           let stage = try await scenario.stage()

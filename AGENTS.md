@@ -61,7 +61,9 @@ Example: `make screenshot of=review appearance=both name=after`
 
 - `of=` picks the scenario. Run it without `of=` to list them.
 - `appearance=light|dark|both` defaults to light. `text_size=` draws the app at a `DynamicTypeSize`, such as `accessibility3` to check large text; it defaults to the simulator's. `device=` picks another simulator. `name=` names the files (default: the scenario), so before and after captures can sit side by side.
-- Each capture writes `<name>-<appearance>.png` and `<name>.txt`, the app's accessibility tree, to `.build/screenshots/`. A failed capture writes `<name>-failure.png` and `<name>-failure.txt` instead.
+- Each capture writes `<name>-<appearance>.png` and `<name>.txt`, the app's accessibility tree, to `.build/screenshots/`. A failed capture writes `<name>-failure.png` and `<name>-failure.txt` instead, and prints the end of xcodebuild's log, `.build/screenshots/.xcodebuild.log`.
+- `device="iPhone Duo"` captures whichever display the app is on. Set the posture first with `make posture pose=closed|half|open` (or a hinge angle), and rotate with `orientation=portrait|landscape-left|landscape-right|pud`: device `landscape-left` puts the inner display in portrait. XCTest's appearance and orientation don't reach the inner display, so appearance goes to the app as `-ScreenshotAppearance`.
+- On the Duo's inner display in landscape, `TwoPanes` shows a second pane: the receipt's totals while splitting, its payments once done (the people strip stays over the items, as on iPhone), its photos while editing, and the ways to start a receipt beside the library. The cover and inner portrait keep the iPhone layout. Check both flat and `pose=half`, where the panes settle on either side of the fold.
 - Captures are scratch output and never committed. Delete them with `make screenshot clean=1`, or one with `make screenshot clean=1 name=<name>`.
 - If a screen has no scenario, add a `Kind` case and stage its state there. Don't tap through the UI to reach it.
 
