@@ -6,6 +6,8 @@ nonisolated struct ReceiptItemShare: Identifiable, Equatable {
   let quantity: Double
   let fraction: Double
   let amount: Money
+  /// What the whole line comes to, before it's split.
+  let lineTotal: Money
 
   var id: ReceiptDraftItem.ID { itemID }
 }
@@ -15,6 +17,8 @@ nonisolated struct ReceiptAdjustmentShare: Identifiable, Equatable {
   let title: String
   let fraction: Double
   let amount: Money
+  /// What the whole adjustment comes to, before it's split.
+  let totalAmount: Money
 }
 
 nonisolated struct ReceiptParticipantShare: Identifiable, Equatable {
@@ -41,13 +45,6 @@ nonisolated struct ReceiptParticipantShare: Identifiable, Equatable {
   /// How many items the share includes, such as "3 items".
   var itemCountText: String {
     String(inflecting: "^[\(itemCount) item](inflect: true)")
-  }
-}
-
-nonisolated extension Double {
-  /// A fraction of a receipt as a percentage, with at most one decimal place.
-  var sharePercentText: String {
-    formatted(.percent.precision(.fractionLength(0...1)))
   }
 }
 
@@ -115,7 +112,8 @@ nonisolated enum ReceiptSplitCalculator {
             description: item.description,
             quantity: item.quantity,
             fraction: line.fraction(at: index),
-            amount: amount(lineUnits[index])))
+            amount: amount(lineUnits[index]),
+            lineTotal: amount(line.units)))
         totals[share.participant] += lineUnits[index]
       }
     }
@@ -127,7 +125,8 @@ nonisolated enum ReceiptSplitCalculator {
             id: component.id,
             title: component.title,
             fraction: line.fraction(at: index),
-            amount: amount(lineUnits[index])))
+            amount: amount(lineUnits[index]),
+            totalAmount: amount(component.units)))
         totals[share.participant] += lineUnits[index]
       }
     }

@@ -7,15 +7,18 @@ struct ReceiptAdjustmentQuestionView: View {
   @Bindable var draft: ReceiptDraft
   /// Tax or tip, the only adjustments asked about.
   let adjustment: ReceiptTotalAdjustment
+  let pages: ReceiptPagesEditor
   private let presets: [AdjustmentPreset]
   @State private var choice: AdjustmentChoice
   @State private var customAmount: Money = 0
+  @State private var isPagesPresented = false
   @FocusState private var focusedField: ReceiptAmountField?
   @Environment(\.colorScheme) private var colorScheme
 
-  init(draft: ReceiptDraft, adjustment: ReceiptTotalAdjustment) {
+  init(draft: ReceiptDraft, adjustment: ReceiptTotalAdjustment, pages: ReceiptPagesEditor) {
     self.draft = draft
     self.adjustment = adjustment
+    self.pages = pages
     let presets = Self.presets(for: adjustment, in: draft)
     self.presets = presets
     _choice = State(initialValue: presets.middle.map(AdjustmentChoice.preset) ?? .custom)
@@ -35,14 +38,19 @@ struct ReceiptAdjustmentQuestionView: View {
     .scrollBounceBehavior(.basedOnSize)
     .scrollDismissesKeyboard(.interactively)
     .keyboardNavigation($focusedField, through: [field])
-    .receiptBottomBar { addButton }
+    .receiptBottomBar { actions }
     .toolbar {
-      ToolbarItem(placement: .topBarTrailing) {
-        Button("Skip") {
-          focusedField = nil
-          draft.stopAsking(about: adjustment)
+      if !pages.pages.isEmpty {
+        ToolbarItem(placement: .topBarTrailing) {
+          Button("Receipt Photos", systemImage: "doc.viewfinder") {
+            focusedField = nil
+            isPagesPresented = true
+          }
         }
       }
+    }
+    .sheet(isPresented: $isPagesPresented) {
+      ReceiptPagesView(receiptID: draft.id, editor: pages, style: draft.backgroundStyle)
     }
     .tint(draft.backgroundStyle.accentColor(for: colorScheme))
     .navigationTitle(draft.merchantName.merchantTitle)
@@ -123,6 +131,26 @@ struct ReceiptAdjustmentQuestionView: View {
       .multilineTextAlignment(.center)
     }
     .frame(maxWidth: .infinity)
+  }
+
+  private var actions: some View {
+    GlassEffectContainer(spacing: 12) {
+      HStack(spacing: 12) {
+        skipButton
+        addButton
+      }
+    }
+  }
+
+  private var skipButton: some View {
+    Button {
+      focusedField = nil
+      draft.stopAsking(about: adjustment)
+    } label: {
+      GlassActionLabel(title: "Skip", systemImage: "chevron.forward")
+        .foregroundStyle(.tint)
+    }
+    .glassCapsule()
   }
 
   private var addButton: some View {

@@ -77,9 +77,11 @@ struct ReceiptFlowView: View {
     case .reviewing(let draft):
       Group {
         if let adjustment = draft.unconfirmedAdjustments.first {
-          ReceiptAdjustmentQuestionView(draft: draft, adjustment: adjustment)
-            .id(adjustment)
-            .transition(.push(from: .trailing))
+          ReceiptAdjustmentQuestionView(
+            draft: draft, adjustment: adjustment, pages: pagesEditor
+          )
+          .id(adjustment)
+          .transition(.push(from: .trailing))
         } else {
           ReceiptReviewView(
             draft: draft,

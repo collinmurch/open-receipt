@@ -132,7 +132,7 @@ private struct PersonBreakdown: View {
         ForEach(share.adjustments) { adjustment in
           BreakdownLine(
             title: adjustment.title,
-            detail: adjustment.fraction.sharePercentText,
+            detail: shareText(adjustment.fraction, of: adjustment.totalAmount),
             amount: adjustment.amount,
             currency: breakdown.currency)
         }
@@ -149,10 +149,17 @@ private struct PersonBreakdown: View {
     if item.quantity != 1 {
       parts.append("Quantity \(item.quantity.formatted(.number))")
     }
-    if item.fraction < 1 {
-      parts.append("\(item.fraction.sharePercentText) share")
+    if let share = shareText(item.fraction, of: item.lineTotal) {
+      parts.append(share)
     }
     return parts.isEmpty ? nil : parts.joined(separator: " · ")
+  }
+
+  /// A share of a whole amount, such as "25% of $48.00", or `nil` for all of it.
+  private func shareText(_ fraction: Double, of whole: Money) -> String? {
+    guard fraction < 1 else { return nil }
+    let percent = fraction.formatted(.percent.precision(.fractionLength(0...1)))
+    return "\(percent) of \(whole.formatted(.currency(code: breakdown.currency)))"
   }
 }
 
