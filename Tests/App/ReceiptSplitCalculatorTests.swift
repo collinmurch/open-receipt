@@ -17,6 +17,29 @@ final class ReceiptSplitCalculatorTests: XCTestCase {
     XCTAssertEqual(calculation.participantShares[0].items[0].fraction, 0.5)
   }
 
+  func testItemShareKeepsWholeLineTotal() {
+    let draft = makeDraft(
+      items: [ReceiptItem(description: "Pizza", quantity: 1, lineTotal: 10)], total: 10)
+    let secondPerson = draft.addManualParticipant(named: "Sam")
+    draft.items[0].participantIDs = [draft.ownerID, secondPerson.id]
+
+    let calculation = calculate(draft, .proportional)
+
+    XCTAssertEqual(calculation.participantShares[1].items[0].lineTotal, 10)
+  }
+
+  func testAdjustmentShareKeepsWholeAdjustmentAmount() {
+    let draft = makeDraft(
+      items: [ReceiptItem(description: "Pizza", quantity: 1, lineTotal: 10)], total: 11)
+    draft.tax = 1
+    let secondPerson = draft.addManualParticipant(named: "Sam")
+    draft.items[0].participantIDs = [draft.ownerID, secondPerson.id]
+
+    let calculation = calculate(draft, .proportional)
+
+    XCTAssertEqual(calculation.participantShares[1].adjustments[0].totalAmount, 1)
+  }
+
   func testItemShareKeepsItemQuantity() {
     let draft = makeDraft(
       items: [ReceiptItem(description: "Taco", quantity: 3, lineTotal: 9)], total: 9)

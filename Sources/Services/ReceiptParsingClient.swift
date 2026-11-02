@@ -84,9 +84,7 @@ nonisolated struct ReceiptParsingClient: Sendable {
     merchantName: "Juniper Market",
     date: "2026-08-10",
     subtotal: 29.50,
-    tax: 2.44,
-    tip: 5.00,
-    total: 36.94,
+    total: 29.50,
     currency: "USD",
     payment: ReceiptPayment(method: "Card", last4: "4242"),
     items: [

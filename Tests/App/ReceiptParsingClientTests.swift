@@ -12,7 +12,7 @@ final class ReceiptParsingClientTests: XCTestCase {
 
     XCTAssertEqual(receipt.merchantName, "Juniper Market")
     XCTAssertEqual(receipt.items.count, 3)
-    XCTAssertEqual(receipt.total, 36.94)
+    XCTAssertEqual(receipt.total, 29.50)
   }
 
   func testSampleClientStreamsItemsOneAtATime() async throws {
