@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Whether a screen shows a second pane beside its content.
-enum PaneLayout {
+nonisolated enum PaneLayout {
   /// Whether a view of `size` fits two panes. Only a landscape display as wide as iPhone Duo's
   /// inner one does, so iPhones and the Duo's cover keep a single column.
   static func fits(_ size: CGSize) -> Bool {

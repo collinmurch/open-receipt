@@ -165,14 +165,27 @@ final class StoreScreenshots: ScenarioTestCase {
     throw CaptureError.highlightNeverSettled(highlight)
   }
 
-  /// Scrolls the payments page down to its group breakdown button, which otherwise rests under
-  /// the page switcher. Beside the receipt, as on iPhone Duo's inner display, the page already
-  /// shows it, and a swipe would scroll the receipt instead.
+  /// Scrolls the payments page just far enough to bring its group breakdown button out from under
+  /// the page switcher, unless that would scroll the page's top away.
   @MainActor
   private func scrollPaymentsToEnd(_ app: XCUIApplication) {
-    let window = app.windows.firstMatch.frame.size
-    guard window.height > window.width else { return }
-    app.swipeUp()
+    let button = app.buttons["Share Group Breakdown"].firstMatch
+    let switcher = app.tabBars.firstMatch
+    guard button.exists, switcher.exists, button.frame.maxY > switcher.frame.minY else { return }
+    let distance = button.frame.maxY - switcher.frame.minY + 16
+    // On a screen too short for both, such as iPhone Duo's cover, the page's top matters more.
+    let top = app.staticTexts["Your Share"].firstMatch
+    let navigationBar = app.navigationBars.firstMatch
+    if top.exists, navigationBar.exists,
+      top.frame.minY - distance < navigationBar.frame.maxY
+    {
+      return
+    }
+    // A slow drag that holds before letting go scrolls just that far, where a swipe flings on.
+    let start = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+    start.press(
+      forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -distance)),
+      withVelocity: .slow, thenHoldForDuration: 0.5)
     settle(for: 1)
   }
 }

@@ -32,7 +32,8 @@ DEVICE_STATE         = $(BUILD_DIR)/simulator/device-state
 DUO_NAME             = $(or $(device),iPhone Duo)
 DUO_PREVIEW_NAME     = iPhone Duo
 DUO_PREVIEW_SIMULATOR = platform=iOS Simulator,name=$(DUO_PREVIEW_NAME),OS=latest
-# The App Store shots iPhone Duo also gets. The header, search, and paywall art is iPhone's alone.
+# The App Store shots iPhone Duo also gets, each captured both folded on its cover display and
+# unfolded on its inner one. The header, search, and paywall art is iPhone's alone.
 DUO_PREVIEW_SHOTS    = Library Reading Split Requests Share
 DEV_SCREENSHOTS      = $(BUILD_DIR)/screenshots
 DEV_SCREENSHOT_KINDS = $(filter-out breakdowns,$(shell awk '/enum Kind/,/^    }/' App/ScreenshotScenario.swift | grep -oE 'case [a-zA-Z]+' | cut -d' ' -f2))
@@ -121,8 +122,9 @@ $(ASSETS)/Icons/open-receipt-iOS-%-1024@1x.png: $(ICON)/icon.json $(wildcard $(I
 	@echo "Wrote $@"
 
 # Flags: cached=1 reuses the last capture and only composes. of=reading|split|requests|share|library|paywall|header|search limits both steps.
-# Captures iPhone, then iPhone Duo unfolded flat with its inner display in landscape, where the
-# app shows two panes. The Duo's captures go to $(SCREENSHOT_CAPTURES)/duo.
+# Captures iPhone, then iPhone Duo twice: folded on its cover display, and unfolded flat with its
+# inner display in landscape, where the app shows two panes. The Duo's captures go to
+# $(SCREENSHOT_CAPTURES)/duo-folded and duo-unfolded.
 .PHONY: previews
 previews: $(if $(cached),license,gen $(DEVICE_STATE)) ## Capture and compose App Store screenshots, header, and search artwork. cached=1 only composes.
 	@test_name="$$(echo "$(of)" | awk '{print toupper(substr($$0,1,1)) substr($$0,2)}')"; \
@@ -138,23 +140,31 @@ previews: $(if $(cached),license,gen $(DEVICE_STATE)) ## Capture and compose App
 			-derivedDataPath $(BUILD_DIR)/derived \
 			-only-testing:ScreenshotCapture/StoreScreenshots$(if $(of),/test$$test_name) \
 			2>&1 | xcbeautify || exit $$?; \
-		if [ -z "$(of)" ] || echo " $(DUO_PREVIEW_SHOTS) " | grep -q " $$test_name "; then \
-			mkdir -p "$(SCREENSHOT_CAPTURES)/duo"; \
+		shots="$(DUO_PREVIEW_SHOTS)"; \
+		if [ -n "$(of)" ]; then \
+			echo " $$shots " | grep -q " $$test_name " && shots="$$test_name" || shots=""; \
+		fi; \
+		tests=""; \
+		for shot in $$shots; do tests="$$tests -only-testing:ScreenshotCapture/StoreScreenshots/test$$shot"; done; \
+		for pass in "0:duo-folded" "180:duo-unfolded"; do \
+			[ -n "$$tests" ] || break; \
+			hinge="$${pass%%:*}"; directory="$${pass#*:}"; \
+			mkdir -p "$(SCREENSHOT_CAPTURES)/$$directory"; \
 			xcrun simctl boot "$(DUO_PREVIEW_NAME)" 2>/dev/null || true; \
 			xcrun simctl bootstatus "$(DUO_PREVIEW_NAME)" -b >/dev/null || exit $$?; \
-			xcrun simctl spawn "$(DUO_PREVIEW_NAME)" "$(abspath $(DEVICE_STATE))" hinge 180 || exit $$?; \
+			xcrun simctl spawn "$(DUO_PREVIEW_NAME)" "$(abspath $(DEVICE_STATE))" hinge "$$hinge" || exit $$?; \
 			xcrun simctl spawn "$(DUO_PREVIEW_NAME)" "$(abspath $(DEVICE_STATE))" orientation portrait || exit $$?; \
 			sleep 2; \
-			TEST_RUNNER_SCREENSHOTS_OUTPUT="$(abspath $(SCREENSHOT_CAPTURES))/duo" \
+			TEST_RUNNER_SCREENSHOTS_OUTPUT="$(abspath $(SCREENSHOT_CAPTURES))/$$directory" \
 			TEST_RUNNER_SCREENSHOTS_RECEIPT="$(abspath $(SCREENSHOT_RECEIPT))" \
 			xcodebuild test \
 				-project $(PROJECT) \
 				-scheme Screenshots \
 				-destination '$(DUO_PREVIEW_SIMULATOR)' \
 				-derivedDataPath $(BUILD_DIR)/derived \
-				$(if $(of),-only-testing:ScreenshotCapture/StoreScreenshots/test$$test_name,$(foreach shot,$(DUO_PREVIEW_SHOTS),-only-testing:ScreenshotCapture/StoreScreenshots/test$(shot))) \
+				$$tests \
 				2>&1 | xcbeautify || exit $$?; \
-		fi; \
+		done; \
 	elif [ ! -d "$(SCREENSHOT_CAPTURES)/light" ]; then \
 		echo "No capture in $(SCREENSHOT_CAPTURES). Run make previews first." >&2; exit 66; \
 	fi; \

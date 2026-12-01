@@ -5,34 +5,39 @@ enum StoreAppearance: String, CaseIterable {
   case dark
 }
 
-/// A device App Store Connect takes screenshots for, with where its captures are and how its
+/// A display App Store Connect takes screenshots for, with where its captures are and how its
 /// frames are laid out.
 enum StoreDevice: CaseIterable {
   case iPhone
-  /// iPhone Duo's inner display, unfolded flat in landscape, where the app shows two panes.
-  case duo
+  /// iPhone Duo folded, on its cover display.
+  case duoFolded
+  /// iPhone Duo unfolded flat, on its inner display in landscape, where the app shows two panes.
+  case duoUnfolded
 
-  /// Where the device's captures sit under the captures directory, and its frames under each
+  /// Where the display's captures sit under the captures directory, and its frames under each
   /// appearance's output directory.
   var directory: String? {
     switch self {
     case .iPhone: nil
-    case .duo: "duo"
+    case .duoFolded: "duo-folded"
+    case .duoUnfolded: "duo-unfolded"
     }
   }
 
-  /// The size App Store Connect takes for the device, in pixels.
+  /// The size App Store Connect takes for the display, in pixels.
   var size: CGSize {
     switch self {
     case .iPhone: CGSize(width: 1206, height: 2622)
-    case .duo: CGSize(width: 2853, height: 2007)
+    case .duoFolded: CGSize(width: 1398, height: 2034)
+    case .duoUnfolded: CGSize(width: 2853, height: 2007)
     }
   }
 
   var maxCardWidth: CGFloat {
     switch self {
     case .iPhone: 1042
-    case .duo: 2600
+    case .duoFolded: 1200
+    case .duoUnfolded: 2600
     }
   }
 
@@ -40,15 +45,16 @@ enum StoreDevice: CaseIterable {
   var cardTop: CGFloat {
     switch self {
     case .iPhone: 470
-    case .duo: 300
+    case .duoFolded: 440
+    case .duoUnfolded: 300
     }
   }
 
-  /// The headline as the device shows it. The Duo's width fits each on one line.
+  /// The headline as the display shows it. The unfolded Duo's width fits each on one line.
   func headline(_ text: String) -> String {
     switch self {
-    case .iPhone: text
-    case .duo: text.replacing("\n", with: " ")
+    case .iPhone, .duoFolded: text
+    case .duoUnfolded: text.replacing("\n", with: " ")
     }
   }
 }

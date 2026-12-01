@@ -1,6 +1,6 @@
 import SwiftUI
 
-enum ReadableWidth {
+nonisolated enum ReadableWidth {
   /// The widest a single column of text and controls grows, so a screen as wide as iPhone Duo's
   /// unfolded display keeps its rows short enough to read across.
   static let maximum: CGFloat = 640
