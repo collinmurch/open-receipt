@@ -31,6 +31,9 @@ struct ReceiptLibraryView: View {
   /// Whether the ways to start a receipt show beside the library, on a display wide enough for
   /// both.
   @State private var showsPanes = false
+  /// Whether the bars sit in a rail beside the content, as on iPhone Duo's cover display, rather
+  /// than above and below it.
+  @State private var hasSideRail = false
   @Environment(ReceiptLibraryModel.self) private var library
   @Environment(ReceiptRecognitionCenter.self) private var recognitions
   @Environment(ReadingAccess.self) private var access
@@ -137,6 +140,16 @@ struct ReceiptLibraryView: View {
       PaneLayout.fits($0.size)
     } action: { fits in
       showsPanes = fits
+      // The pane replaces the chooser and its button, which would otherwise come back raised.
+      if fits {
+        chooserPhase = .hidden
+        showsCloseSymbol = false
+      }
+    }
+    .onGeometryChange(for: Bool.self) {
+      $0.safeAreaInsets.trailing > 0
+    } action: { hasRail in
+      hasSideRail = hasRail
     }
     .navigationTitle("Receipts")
     .buildChannelSubtitle()
@@ -194,11 +207,20 @@ struct ReceiptLibraryView: View {
     DefaultToolbarItem(kind: .search, placement: .bottomBar)
     // Beside the library, the ways to start a receipt are always showing.
     if !showsPanes {
-      ToolbarSpacer(.flexible, placement: .bottomBar)
-      ToolbarItem(placement: .bottomBar) {
-        newReceiptButton
+      // A side rail holds only search at its foot, and floats any other bottom bar item over the
+      // list, so there the button joins the rail's top instead.
+      if hasSideRail {
+        ToolbarItem(placement: .topBarTrailing) {
+          newReceiptButton
+        }
+        .matchedTransitionSource(id: HomeZoomSource.newReceipt, in: transitionNamespace)
+      } else {
+        ToolbarSpacer(.flexible, placement: .bottomBar)
+        ToolbarItem(placement: .bottomBar) {
+          newReceiptButton
+        }
+        .matchedTransitionSource(id: HomeZoomSource.newReceipt, in: transitionNamespace)
       }
-      .matchedTransitionSource(id: HomeZoomSource.newReceipt, in: transitionNamespace)
     }
   }
 

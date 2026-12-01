@@ -24,6 +24,7 @@ struct PeopleView: View {
     }
     .scrollContentBackground(.hidden)
     .background { AppBackground() }
+    .readableWidth()
     .navigationTitle("People")
     .haptics(haptic)
     .task {

@@ -16,6 +16,8 @@
       case requests
       /// A completed split, sharing everyone's breakdowns with the group.
       case share
+      /// The share scenario's receipt with the group breakdown already open over its payments.
+      case groupShare
       /// A completed split whose breakdown slips are written as images for the App Store header.
       case breakdowns
       /// The receipt library with a few months of receipts.
@@ -121,7 +123,7 @@
           people: people,
           recognitions: recognitions,
           access: access,
-          contacts: kind == .share ? .cards(for: scene.people) : .unavailable,
+          contacts: isSharing ? .cards(for: scene.people) : .unavailable,
           showsUnlimitedReading: kind == .paywall,
           receiptListStart: receiptListStart)
       }
@@ -134,7 +136,7 @@
           scan, backgroundStyle: scene.backgroundStyle, isUserInitiated: false)
         return stage([.receipt(.recognition(recognition))], recognitions: readingCenter)
 
-      case .split, .splitSelecting, .requests, .share, .breakdowns:
+      case .split, .splitSelecting, .requests, .share, .groupShare, .breakdowns:
         let document = try await storeSplit(
           scan, storage: storage, people: people,
           completes: ![.split, .splitSelecting].contains(kind))
@@ -210,9 +212,13 @@
       case .reviewKeyboard: .typing(.amount(.subtotal))
       case .itemEditing: .firstItem
       case .splitSelecting: .selectingPerson
+      case .groupShare: .groupShare
       default: .top
       }
     }
+
+    /// Whether the scenario shares the receipt, so its people come from contact cards to message.
+    private var isSharing: Bool { kind == .share || kind == .groupShare }
 
     /// The scene's first three items with the city's sales tax, read with a mistake: the
     /// unbalanced scenario misses the second item, and the editing one misreads the tax on a
@@ -343,7 +349,7 @@
       // as the split screen.
       let groupName =
         switch kind {
-        case .share, .people: Kind.requests.rawValue
+        case .share, .groupShare, .people: Kind.requests.rawValue
         case .breakdowns, .splitSelecting: Kind.split.rawValue
         default: kind.rawValue
         }
@@ -360,7 +366,7 @@
       }
       let names = Set(group.assignments.values.joined())
       for participant in scene.people where names.contains(participant.name) {
-        let contactIdentifier = kind == .share ? participant.contactIdentifier : nil
+        let contactIdentifier = isSharing ? participant.contactIdentifier : nil
         var person = try await people.include(
           id: nil, displayName: participant.name, contactIdentifier: contactIdentifier,
           at: scan.capturedAt)

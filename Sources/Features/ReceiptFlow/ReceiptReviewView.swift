@@ -37,6 +37,9 @@ struct ReceiptReviewView: View {
   /// Whether the receipt's list stays built while the payments page shows.
   @State private var keepsReceiptList = false
   @State private var isPeoplePresented = false
+  @State private var viewedPerson: ViewedPerson?
+  /// Bumped when a viewed person closes, since they may have been edited.
+  @State private var peopleRevision = 0
   @State private var isPagesPresented = false
   /// Whether the receipt shows beside a second pane, on a display wide enough for both.
   @State private var showsPanes = false
@@ -98,12 +101,22 @@ struct ReceiptReviewView: View {
       )
       .navigationTransition(.zoom(sourceID: Self.peopleSheetID, in: sheetTransition))
     }
+    .sheet(item: $viewedPerson, onDismiss: { peopleRevision += 1 }) { viewed in
+      ReceiptPersonView(
+        draft: draft,
+        participantID: viewed.id,
+        peopleStorage: peopleStorage,
+        onRemove: removeParticipant)
+    }
     .sheet(isPresented: $isPagesPresented) {
       ReceiptPagesView(receiptID: draft.id, editor: pages, style: draft.backgroundStyle)
     }
     .haptics(haptic)
     .sensoryFeedback(.success, trigger: draft.isCompleted) { wasCompleted, isCompleted in
       !wasCompleted && isCompleted
+    }
+    .task {
+      if listStart == .groupShare, draft.isCompleted { isGroupSharePresented = true }
     }
     .task { await ReceiptCurrencyPicker.prepareCatalog() }
   }
@@ -119,14 +132,8 @@ struct ReceiptReviewView: View {
           .pageVisibility(!showsPayments)
       }
       if draft.isCompleted {
-        ReceiptRequestsView(
-          draft: draft,
-          peopleStorage: peopleStorage,
-          isGroupSharePresented: $isGroupSharePresented,
-          onFlush: onFlush,
-          onAssignItems: revealFirstUnassignedItem
-        )
-        .pageVisibility(showsPayments)
+        requestsView
+          .pageVisibility(showsPayments)
       }
     }
     .task(id: showsPayments) {
@@ -137,6 +144,20 @@ struct ReceiptReviewView: View {
       do { try await Task.sleep(for: .seconds(1)) } catch { return }
       keepsReceiptList = false
     }
+  }
+
+  private var requestsView: some View {
+    ReceiptRequestsView(
+      draft: draft,
+      peopleStorage: peopleStorage,
+      isGroupSharePresented: $isGroupSharePresented,
+      onFlush: onFlush,
+      peopleRevision: peopleRevision,
+      sharesOverScreen: showsPanes,
+      onAssignItems: revealFirstUnassignedItem,
+      onOpenPerson: viewPerson,
+      onRemove: removeParticipant
+    )
   }
 
   private var showsPayments: Bool {
@@ -157,13 +178,7 @@ struct ReceiptReviewView: View {
         if isEditing {
           ReceiptPhotosPane(receiptID: draft.id, pages: pages.pages)
         } else if draft.isCompleted {
-          ReceiptRequestsView(
-            draft: draft,
-            peopleStorage: peopleStorage,
-            isGroupSharePresented: $isGroupSharePresented,
-            onFlush: onFlush,
-            onAssignItems: revealFirstUnassignedItem
-          )
+          requestsView
         } else {
           // Done sits below the totals rather than over them, so it never covers their controls.
           VStack(spacing: 0) {
@@ -186,6 +201,7 @@ struct ReceiptReviewView: View {
     }
     .animation(.settle, value: draft.isCompleted)
     .animation(.settle, value: isEditing)
+    .overlayPreferenceValue(GroupShareOverlayKey.self) { $0?.view }
   }
 
   /// Whether the totals show in their own pane, beside the receipt being split.
@@ -292,6 +308,7 @@ struct ReceiptReviewView: View {
       selectedParticipantIDs: selectedParticipantIDs,
       onSelect: toggleParticipantSelection,
       onManagePeople: { isPeoplePresented = true },
+      personActions: ParticipantStrip.PersonActions(view: viewPerson, remove: removeParticipant),
       onClearSelection: clearParticipantSelection,
       addTransition: isFocusingItem ? nil : peopleSheetTransition
     )
@@ -570,6 +587,19 @@ struct ReceiptReviewView: View {
     }
   }
 
+  private func viewPerson(_ id: ReceiptParticipant.ID) {
+    viewedPerson = ViewedPerson(id: id)
+  }
+
+  private func removeParticipant(_ id: ReceiptParticipant.ID) {
+    haptic.play(.removal)
+    withAnimation(.selectionChange) {
+      draft.removeParticipant(id: id)
+    }
+    removeMissingParticipantSelections()
+    Task { await onFlush() }
+  }
+
   private func removeMissingParticipantSelections() {
     let participantIDs = Set(draft.participants.map(\.id))
     seededItemID = nil
@@ -593,6 +623,10 @@ struct ReceiptReviewView: View {
   }
 }
 
+private struct ViewedPerson: Identifiable {
+  let id: ReceiptParticipant.ID
+}
+
 /// Where a receipt's list starts, so screenshots can show more than its first screen.
 enum ReceiptListStart: Hashable {
   case top
@@ -604,11 +638,13 @@ enum ReceiptListStart: Hashable {
   case firstItem
   /// At the top, with the first person besides the owner selected to assign items to.
   case selectingPerson
+  /// On a completed receipt's payments, with the group breakdown open.
+  case groupShare
 
   /// The row the list scrolls to, or `nil` when it starts at the top.
   fileprivate var row: ReceiptEditField? {
     switch self {
-    case .top, .firstItem, .selectingPerson: nil
+    case .top, .firstItem, .selectingPerson, .groupShare: nil
     case .totals: ReceiptTotalsSection.scrollID
     case .typing(let field): field
     }

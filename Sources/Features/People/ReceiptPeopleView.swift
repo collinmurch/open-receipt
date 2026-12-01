@@ -63,6 +63,7 @@ struct ReceiptPeopleView: View {
           }
         }
       }
+      .readableWidth()
       .navigationTitle("People")
       .navigationBarTitleDisplayMode(.inline)
       .searchable(text: $contactModel.searchText, prompt: "Search people")
@@ -288,6 +289,7 @@ private struct NewPersonView: View {
           .focused($focusedField, equals: .name)
       }
       .keyboardNavigation($focusedField, through: [.name])
+      .readableWidth()
       .navigationTitle("New Person")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {

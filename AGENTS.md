@@ -53,6 +53,8 @@ Both the below screenshot targets launch the Debug app straight into a scenario:
 
 `make previews` captures and renders the App Store screenshots, the paywall shot for App Review, and the header and search result artwork in `Assets/Previews/artwork/`. The header's slips are drawn by the app itself, so they match what people are sent. For design or copy changes, use `cached=1` to re-render without capturing again.
 
+It captures the store shots twice: on iPhone, then on the iPhone Duo simulator unfolded flat with its inner display in landscape, where the app shows two panes. The Duo's frames are 2853 x 2007, App Store Connect's inner-display size, and go to `Assets/Previews/<appearance>/duo/`. `StoreDevice` in `Tools/Screenshots/Composer/StoreFrame.swift` holds each device's canvas. Captures wait for the lifted element to stop moving, since a screenshot taken mid-layout lifts the wrong pixels.
+
 ### Checking UI work
 
 After changing a screen, capture it with `make screenshot` and look at the PNG. The command prints the paths it wrote.

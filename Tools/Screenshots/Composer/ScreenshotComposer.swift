@@ -26,22 +26,32 @@ struct ScreenshotComposer {
       }
 
       let photo = try loadImage(options.photo)
-      for appearance in StoreAppearance.allCases {
-        let captures = options.captures.appending(path: appearance.rawValue)
-        let output = options.output.appending(path: appearance.rawValue)
-        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
-        let palette = try? Capture(directory: captures, name: StoreShot.paletteSource)
-        for shot in shots {
-          let capture = try Capture(directory: captures, name: shot.name)
-          let frame = StoreFrame(
-            shot: shot,
-            capture: capture,
-            backdrop: photo,
-            swatches: try (palette ?? capture).edgeSwatches(rows: 3),
-            appearance: appearance)
-          try write(
-            render(frame, size: StoreFrame.size, name: shot.name),
-            to: output.appending(path: "\(shot.name).png"))
+      for device in StoreDevice.allCases {
+        var deviceCaptures = options.captures
+        if let directory = device.directory { deviceCaptures.append(path: directory) }
+        guard FileManager.default.fileExists(atPath: deviceCaptures.path) else {
+          print("Skipped \(device): no captures in \(deviceCaptures.path(percentEncoded: false)).")
+          continue
+        }
+        for appearance in StoreAppearance.allCases {
+          let captures = deviceCaptures.appending(path: appearance.rawValue)
+          var output = options.output.appending(path: appearance.rawValue)
+          if let directory = device.directory { output.append(path: directory) }
+          try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+          let palette = try? Capture(directory: captures, name: StoreShot.paletteSource)
+          for shot in shots {
+            let capture = try Capture(directory: captures, name: shot.name)
+            let frame = StoreFrame(
+              device: device,
+              shot: shot,
+              capture: capture,
+              backdrop: photo,
+              swatches: try (palette ?? capture).edgeSwatches(rows: 3),
+              appearance: appearance)
+            try write(
+              render(frame, size: device.size, name: shot.name),
+              to: output.appending(path: "\(shot.name).png"))
+          }
         }
       }
 
