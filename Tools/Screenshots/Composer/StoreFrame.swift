@@ -5,11 +5,64 @@ enum StoreAppearance: String, CaseIterable {
   case dark
 }
 
+/// A display App Store Connect takes screenshots for, with where its captures are and how its
+/// frames are laid out.
+enum StoreDevice: CaseIterable {
+  case iPhone
+  /// iPhone Duo folded, on its cover display.
+  case duoFolded
+  /// iPhone Duo unfolded flat, on its inner display in landscape, where the app shows two panes.
+  case duoUnfolded
+
+  /// Where the display's captures sit under the captures directory, and its frames under each
+  /// appearance's output directory.
+  var directory: String? {
+    switch self {
+    case .iPhone: nil
+    case .duoFolded: "duo-folded"
+    case .duoUnfolded: "duo-unfolded"
+    }
+  }
+
+  /// The size App Store Connect takes for the display, in pixels.
+  var size: CGSize {
+    switch self {
+    case .iPhone: CGSize(width: 1206, height: 2622)
+    case .duoFolded: CGSize(width: 1398, height: 2034)
+    case .duoUnfolded: CGSize(width: 2853, height: 2007)
+    }
+  }
+
+  var maxCardWidth: CGFloat {
+    switch self {
+    case .iPhone: 1042
+    case .duoFolded: 1200
+    case .duoUnfolded: 2600
+    }
+  }
+
+  /// Where the card starts, below the headline.
+  var cardTop: CGFloat {
+    switch self {
+    case .iPhone: 470
+    case .duoFolded: 440
+    case .duoUnfolded: 300
+    }
+  }
+
+  /// The headline as the display shows it. The unfolded Duo's width fits each on one line.
+  func headline(_ text: String) -> String {
+    switch self {
+    case .iPhone, .duoFolded: text
+    case .duoUnfolded: text.replacing("\n", with: " ")
+    }
+  }
+}
+
 /// One App Store screenshot: a softened photo, a headline, the captured screen as a floating
 /// card, and one element of that screen lifted above it.
 struct StoreFrame: View {
-  static let size = CGSize(width: 1206, height: 2622)
-
+  let device: StoreDevice
   let shot: StoreShot
   let capture: Capture
   let backdrop: CGImage
@@ -17,8 +70,9 @@ struct StoreFrame: View {
   let swatches: (leading: [Swatch], trailing: [Swatch])
   let appearance: StoreAppearance
 
-  private let maxCardWidth: CGFloat = 1042
-  private let cardTop: CGFloat = 470
+  private var size: CGSize { device.size }
+  private var maxCardWidth: CGFloat { device.maxCardWidth }
+  private var cardTop: CGFloat { device.cardTop }
   private let cardBottomMargin: CGFloat = 60
   private let cardCornerRadius: CGFloat = 64
   private let liftScale: CGFloat = 1.12
@@ -30,7 +84,7 @@ struct StoreFrame: View {
       card
       lifted
     }
-    .frame(width: Self.size.width, height: Self.size.height)
+    .frame(width: size.width, height: size.height)
     .environment(\.colorScheme, appearance == .dark ? .dark : .light)
   }
 
@@ -39,7 +93,7 @@ struct StoreFrame: View {
     let content = capture.contentRect
     return min(
       maxCardWidth / content.width,
-      (Self.size.height - cardTop - cardBottomMargin) / content.height)
+      (size.height - cardTop - cardBottomMargin) / content.height)
   }
 
   private var cardWidth: CGFloat {
@@ -47,7 +101,7 @@ struct StoreFrame: View {
   }
 
   private var cardLeading: CGFloat {
-    (Self.size.width - cardWidth) / 2
+    (size.width - cardWidth) / 2
   }
 
   private var backdropLayer: some View {
@@ -63,14 +117,14 @@ struct StoreFrame: View {
       Image(decorative: backdrop, scale: 1)
         .resizable()
         .scaledToFill()
-        .frame(width: Self.size.width, height: Self.size.height)
+        .frame(width: size.width, height: size.height)
         .scaleEffect(1.4)
         .blur(radius: 48)
         .grayscale(1)
         .blendMode(.softLight)
         .opacity(0.2)
     }
-    .frame(width: Self.size.width, height: Self.size.height)
+    .frame(width: size.width, height: size.height)
     .clipped()
   }
 
@@ -89,7 +143,7 @@ struct StoreFrame: View {
   }
 
   private var headline: some View {
-    Text(shot.headline)
+    Text(device.headline(shot.headline))
       .font(.system(size: 83, weight: .bold))
       .kerning(-1.5)
       .lineSpacing(4)
@@ -97,7 +151,7 @@ struct StoreFrame: View {
       .foregroundStyle(
         appearance == .dark ? Color.white : Color(white: 0.1)
       )
-      .frame(width: Self.size.width, height: cardTop - 56)
+      .frame(width: size.width, height: cardTop - 56)
       .offset(y: 19)
   }
 

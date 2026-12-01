@@ -1,6 +1,13 @@
 import SwiftUI
 
 struct PersonDetailView: View {
+  /// Taking the person off the receipt they were opened from.
+  struct ReceiptRemoval {
+    /// What removing them changes on the receipt, if anything worth confirming.
+    let consequences: String?
+    let remove: () -> Void
+  }
+
   private nonisolated enum Field: Hashable {
     case name
     case venmoUsername
@@ -14,6 +21,9 @@ struct PersonDetailView: View {
   let showsReceipts: Bool
   let onSave: (Person) async -> Void
   let onDelete: (Person) async -> Bool
+  /// Offered in place of deleting the person, where they're opened from a receipt: deleting there
+  /// would leave them on it.
+  let receiptRemoval: ReceiptRemoval?
   private let savedPerson: Person
   /// What was last saved, so leaving for a receipt and then leaving the screen saves only once.
   @State private var lastSavedPerson: Person
@@ -21,6 +31,7 @@ struct PersonDetailView: View {
   @State private var paymentMethods: PaymentMethodsDraft
   @State private var contact: ContactSummary?
   @State private var isDeleteConfirmationPresented = false
+  @State private var isRemovalConfirmationPresented = false
   @State private var isDeleting = false
   @State private var isAppleContactPresented = false
   @State private var expandedMethod: PaymentMethod?
@@ -40,11 +51,13 @@ struct PersonDetailView: View {
     person: Person,
     showsReceipts: Bool,
     onSave: @escaping (Person) async -> Void,
-    onDelete: @escaping (Person) async -> Bool
+    onDelete: @escaping (Person) async -> Bool,
+    receiptRemoval: ReceiptRemoval? = nil
   ) {
     self.showsReceipts = showsReceipts
     self.onSave = onSave
     self.onDelete = onDelete
+    self.receiptRemoval = receiptRemoval
     savedPerson = person
     _lastSavedPerson = State(initialValue: person)
     _person = State(initialValue: person)
@@ -129,16 +142,40 @@ struct PersonDetailView: View {
           }
         }
       }
+
+      if receiptRemoval != nil {
+        Section {
+          Button("Remove From Receipt", systemImage: "person.badge.minus", role: .destructive) {
+            isRemovalConfirmationPresented = true
+          }
+        }
+      }
     }
+    .readableWidth()
     .navigationTitle(person.displayName)
     .navigationBarTitleDisplayMode(.inline)
     .dismissesKeyboardOnTap()
     .keyboardNavigation($focusedField, through: editableFields)
     .toolbar {
-      ToolbarItem(placement: .topBarTrailing) {
-        Button("Delete Person", systemImage: "trash", role: .destructive) {
-          isDeleteConfirmationPresented = true
+      if receiptRemoval == nil {
+        ToolbarItem(placement: .topBarTrailing) {
+          Button("Delete Person", systemImage: "trash", role: .destructive) {
+            isDeleteConfirmationPresented = true
+          }
         }
+      }
+    }
+    .confirmationDialog(
+      "Remove \(person.displayName) From Receipt?",
+      isPresented: $isRemovalConfirmationPresented,
+      titleVisibility: .visible
+    ) {
+      Button("Remove", role: .destructive) {
+        receiptRemoval?.remove()
+      }
+    } message: {
+      if let consequences = receiptRemoval?.consequences {
+        Text(consequences)
       }
     }
     .confirmationDialog(

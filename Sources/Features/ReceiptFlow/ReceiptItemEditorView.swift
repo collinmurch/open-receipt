@@ -109,6 +109,7 @@ struct ReceiptItemEditorView: View {
         }
       }
     }
+    .readableWidth()
     .navigationTitle(isNew ? "New Item" : "Edit Item")
     .navigationBarTitleDisplayMode(.inline)
     .scrollDismissesKeyboard(.interactively)
@@ -180,6 +181,7 @@ private struct ReceiptItemSplitSheet: View {
           )
         }
       }
+      .readableWidth()
       .navigationTitle("Split Item")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {

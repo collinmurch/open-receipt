@@ -57,26 +57,73 @@ class ScenarioTestCase: XCTestCase {
   func waitForHighlight(_ name: String) throws {
     let deadline = Date().addingTimeInterval(10)
     while Date() < deadline {
-      if let highlights,
-        let data = try? Data(contentsOf: highlights),
-        let frames = try? JSONDecoder().decode([String: CGRect].self, from: data),
-        frames[name] != nil
-      {
-        return
-      }
+      if highlightFrame(name) != nil { return }
       settle(for: 0.25)
     }
     throw CaptureError.highlightNeverDrawn(name)
   }
 
-  /// Writes the screen as `<name>-failure.png` and the app's accessibility tree as
+  /// Waits until `name` has stayed in one place for `duration`, so a screenshot matches the frame
+  /// the app recorded, and returns that frame. Layout can still move after a view first draws,
+  /// such as when images it waits on load.
+  func waitForStableHighlight(_ name: String, for duration: TimeInterval = 1) throws -> CGRect {
+    let deadline = Date().addingTimeInterval(15)
+    var frame = highlightFrame(name)
+    var stableSince = Date()
+    while Date() < deadline {
+      settle(for: 0.25)
+      let current = highlightFrame(name)
+      if current != frame {
+        frame = current
+        stableSince = Date()
+      } else if let frame, Date().timeIntervalSince(stableSince) >= duration {
+        return frame
+      }
+    }
+    throw CaptureError.highlightNeverSettled(name)
+  }
+
+  /// Where the running app last recorded `name`, in points.
+  func highlightFrame(_ name: String) -> CGRect? {
+    guard let highlights,
+      let data = try? Data(contentsOf: highlights),
+      let frames = try? JSONDecoder().decode([String: CGRect].self, from: data)
+    else { return nil }
+    return frames[name]
+  }
+
+  /// Writes the app as `<name>-failure.png` and its accessibility tree as
   /// `<name>-failure.txt`, for working out why a capture failed.
   @MainActor
   func writeFailure(of app: XCUIApplication, named name: String, to directory: URL) throws {
-    try XCUIScreen.main.screenshot().pngRepresentation.write(
-      to: directory.appending(path: "\(name)-failure.png"))
+    try capture(of: app).write(to: directory.appending(path: "\(name)-failure.png"))
     try Data(app.debugDescription.utf8).write(
       to: directory.appending(path: "\(name)-failure.txt"))
+  }
+
+  /// A PNG of the screen showing `app`, upright.
+  @MainActor
+  func capture(of app: XCUIApplication) -> Data {
+    screenshot(of: app).pngData() ?? Data()
+  }
+
+  /// The screen showing `app`, upright. On iPhone Duo, `XCUIScreen.main` is the cover display
+  /// even while the app runs on the inner one, and the inner display's pixels come back in the
+  /// panel's native portrait orientation with only `imageOrientation` saying so, which
+  /// `pngData()` ignores. Redrawing applies it.
+  @MainActor
+  func screenshot(of app: XCUIApplication) -> UIImage {
+    let window = app.windows.firstMatch.frame.size
+    let images = XCUIScreen.screens.map { $0.screenshot().image }
+    let image =
+      images.first {
+        abs($0.size.width - window.width) < 2 && abs($0.size.height - window.height) < 2
+      } ?? XCUIScreen.main.screenshot().image
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = image.scale
+    return UIGraphicsImageRenderer(size: image.size, format: format).image { _ in
+      image.draw(at: .zero)
+    }
   }
 
   func settle(for seconds: TimeInterval) {
@@ -99,12 +146,14 @@ enum Appearance: String, CaseIterable {
 
 enum CaptureError: Error, CustomStringConvertible {
   case highlightNeverDrawn(String)
+  case highlightNeverSettled(String)
   case breakdownsNeverWritten
   case unknownAppearance(String)
 
   var description: String {
     switch self {
     case .highlightNeverDrawn(let name): "The app never drew \(name)."
+    case .highlightNeverSettled(let name): "\(name) never stopped moving."
     case .breakdownsNeverWritten: "The app never wrote the breakdown slips."
     case .unknownAppearance(let name): "Unknown appearance \(name). Use light, dark, or both."
     }

@@ -143,7 +143,7 @@ struct NewReceiptChooser: View {
 }
 
 /// One way to start a receipt, as a wide glass button. Scan is tinted as the main way in.
-private struct NewReceiptSourceButton: View {
+struct NewReceiptSourceButton: View {
   let source: NewReceiptSource
   let action: () -> Void
   @ScaledMetric(relativeTo: .title3) private var iconSize: CGFloat = 48

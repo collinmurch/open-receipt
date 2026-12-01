@@ -5,13 +5,19 @@ struct ReceiptRequestsView: View {
   let onFlush: () async -> Void
   /// Takes the person back to the receipt to assign the items no one shares yet.
   let onAssignItems: () -> Void
+  /// Opens a participant's saved person, to add a payment method or take them off the receipt.
+  let onOpenPerson: (ReceiptParticipant.ID) -> Void
+  let onRemove: (ReceiptParticipant.ID) -> Void
+  /// Changes whenever saved people may have been edited elsewhere, so they're loaded again.
+  let peopleRevision: Int
+  /// Whether the group breakdown opens over the whole screen rather than this page, for when the
+  /// page is one pane of several. It's then passed up as a `GroupShareOverlayKey` preference.
+  let sharesOverScreen: Bool
   /// Whether the receipt's breakdown is open over the page, to message or share to everyone.
   @Binding var isGroupSharePresented: Bool
   @State private var people: SavedPeopleModel
   /// The participants the saved people were last loaded for.
   @State private var loadedParticipantIDs: Set<ReceiptParticipant.ID>?
-  /// A saved person opened from their card to add a payment method.
-  @State private var editedPerson: Person?
   /// Where each person's contact card says to message them.
   @State private var contactRecipients: [ReceiptParticipant.ID: Person.IMessage.Recipient] = [:]
   @State private var viewedBreakdown: ViewedBreakdown?
@@ -31,11 +37,19 @@ struct ReceiptRequestsView: View {
     peopleStorage: PeopleFileStorage,
     isGroupSharePresented: Binding<Bool>,
     onFlush: @escaping () async -> Void,
-    onAssignItems: @escaping () -> Void
+    peopleRevision: Int,
+    sharesOverScreen: Bool,
+    onAssignItems: @escaping () -> Void,
+    onOpenPerson: @escaping (ReceiptParticipant.ID) -> Void,
+    onRemove: @escaping (ReceiptParticipant.ID) -> Void
   ) {
     self.draft = draft
     self.onFlush = onFlush
+    self.peopleRevision = peopleRevision
+    self.sharesOverScreen = sharesOverScreen
     self.onAssignItems = onAssignItems
+    self.onOpenPerson = onOpenPerson
+    self.onRemove = onRemove
     _isGroupSharePresented = isGroupSharePresented
     _people = State(initialValue: SavedPeopleModel(storage: peopleStorage))
   }
@@ -72,24 +86,19 @@ struct ReceiptRequestsView: View {
       .padding(.horizontal, 16)
       .padding(.vertical, 12)
     }
-    .overlay { groupShare }
-    .sheet(item: $editedPerson) { person in
-      NavigationStack {
-        PersonDetailView(
-          person: person,
-          showsReceipts: false,
-          onSave: { await people.save($0) },
-          onDelete: deletePerson
-        )
-        .toolbar {
-          ToolbarItem(placement: .topBarLeading) {
-            Button(role: .close) { editedPerson = nil }
-          }
-        }
-      }
+    .overlay {
+      if !sharesOverScreen { groupShare }
     }
+    .preference(
+      key: GroupShareOverlayKey.self,
+      value: sharesOverScreen && isGroupSharePresented
+        ? GroupShareOverlay(view: AnyView(groupShare)) : nil
+    )
     .task(id: participantIDs) {
       await loadPeople()
+    }
+    .onChange(of: peopleRevision) {
+      Task { await people.load() }
     }
     .task(id: participantContactIdentifiers) {
       await loadMessageRecipients()
@@ -128,7 +137,7 @@ struct ReceiptRequestsView: View {
       blankPaymentMethod: contact?.paymentMethods.blankMethod,
       showsTotal: calculation.unassignedItemCount == 0,
       currency: draft.displayCurrency,
-      onOpenContact: contact.map { contact in { editedPerson = contact } }
+      onOpenContact: contact == nil ? nil : { onOpenPerson(share.participant.id) }
     ) {
       if let breakdown {
         let sourceID = "breakdown-\(share.id)"
@@ -141,6 +150,13 @@ struct ReceiptRequestsView: View {
     } actions: {
       if !isCurrentUser, let breakdown {
         requestAction(share, destination: destination, breakdown: breakdown)
+      }
+    }
+    .contextMenu {
+      if !isCurrentUser {
+        Button("Remove From Receipt", systemImage: "person.badge.minus", role: .destructive) {
+          onRemove(share.participant.id)
+        }
       }
     }
     .screenshotHighlight("request-\(share.participant.displayName)")
@@ -173,9 +189,9 @@ struct ReceiptRequestsView: View {
         ShareRequestButton(request: request) {
           sendRequest(request, for: share, breakdown: breakdown)
         }
-      } else if let contact {
+      } else if contact != nil {
         Button {
-          editedPerson = contact
+          onOpenPerson(share.participant.id)
         } label: {
           GlassActionLabel(title: "Add Payment Method", systemImage: "plus", isCompact: true)
         }
@@ -319,13 +335,6 @@ struct ReceiptRequestsView: View {
       onSent: { recordRequest(for: share.participant.id) })
   }
 
-  /// Plays the removal haptic here because the contact sheet dismisses itself on delete.
-  private func deletePerson(_ person: Person) async -> Bool {
-    let didDelete = await people.delete(person)
-    if didDelete { haptic.play(.removal) }
-    return didDelete
-  }
-
   private func recordRequest(for participantID: ReceiptParticipant.ID) {
     draft.recordRequest(for: participantID, at: Date())
     playSentHaptic()
@@ -334,5 +343,19 @@ struct ReceiptRequestsView: View {
 
   private func playSentHaptic() {
     haptic.play(.success)
+  }
+}
+
+/// The group breakdown, opened from a payments page that is one pane of several, for the screen
+/// holding the panes to draw over all of them.
+struct GroupShareOverlay {
+  let view: AnyView
+}
+
+struct GroupShareOverlayKey: PreferenceKey {
+  static let defaultValue: GroupShareOverlay? = nil
+
+  static func reduce(value: inout GroupShareOverlay?, nextValue: () -> GroupShareOverlay?) {
+    value = value ?? nextValue()
   }
 }

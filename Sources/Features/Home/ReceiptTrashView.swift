@@ -44,6 +44,7 @@ struct ReceiptTrashView: View {
       }
     }
     .overlay { trashFocus }
+    .readableWidth()
     .navigationTitle("Recently Deleted")
     .navigationBarTitleDisplayMode(.inline)
     .navigationBarBackButtonHidden(isFocusing || isSelecting)

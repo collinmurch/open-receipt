@@ -118,6 +118,7 @@ struct SettingsView: View {
         "This build reads receipts as if unlimited reading was never bought. Buy or restore it to get it back."
       )
     }
+    .readableWidth()
     .navigationTitle("Settings")
     .navigationBarTitleDisplayMode(.inline)
   }

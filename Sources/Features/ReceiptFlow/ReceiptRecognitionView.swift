@@ -45,6 +45,7 @@ struct ReceiptRecognitionView: View {
       }
     }
     .scrollContentBackground(.hidden)
+    .readableWidth()
     .animation(.smooth(duration: 0.3), value: preview.items.count)
     .animation(.smooth(duration: 0.3), value: preview.total)
     .safeAreaBar(edge: .top) {
@@ -53,6 +54,7 @@ struct ReceiptRecognitionView: View {
         height: ParticipantStrip.scaled(ParticipantStrip.baseHeight, for: dynamicTypeSize)
       )
       .dynamicTypeSize(...ParticipantStrip.maximumTypeSize)
+      .readableWidthFrame()
       .receiptTopBarPadding()
     }
     .receiptBottomBar {
