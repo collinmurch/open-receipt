@@ -41,14 +41,9 @@ final class StoreScreenshots: ScenarioTestCase {
   func testShare() throws {
     try capture(
       name: "05-share",
-      scenario: "share",
+      scenario: "groupShare",
       highlight: "group-message-button",
-      arguments: ["-groupShareIncludesEveryBreakdown", "YES"]
-    ) { app in
-      try self.waitForHighlight("request-Jillian")
-      self.scrollPaymentsToEnd(app)
-      app.buttons["Share Group Breakdown"].firstMatch.tap()
-    }
+      arguments: ["-groupShareIncludesEveryBreakdown", "YES"])
   }
 
   @MainActor
@@ -111,8 +106,10 @@ final class StoreScreenshots: ScenarioTestCase {
       name: "06-paywall", scenario: "paywall", highlight: "unlimited-reading-purchase")
   }
 
-  /// Launches `scenario`, runs `prepare`, waits for the app to draw `highlight`, and writes the
-  /// screen with its manifests in light appearance, then again in dark from the same launch.
+  /// Launches `scenario` in each appearance, runs `prepare`, waits for the app to draw
+  /// `highlight`, and writes the screen with its manifests. Each appearance gets its own launch
+  /// because changing XCUIDevice's appearance under a running app never reaches iPhone Duo's
+  /// inner display.
   @MainActor
   private func capture(
     name: String,
@@ -122,37 +119,31 @@ final class StoreScreenshots: ScenarioTestCase {
     prepare: (XCUIApplication) throws -> Void = { _ in }
   ) throws {
     let (root, receipt) = try makeEnvironment("previews")
-    let directories = try Appearance.allCases.map { appearance in
+    let highlights = root.appending(path: "\(name).highlights.json")
+    for appearance in Appearance.allCases {
       let directory = root.appending(path: appearance.rawValue, directoryHint: .isDirectory)
       try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
       try? FileManager.default.removeItem(at: directory.appending(path: "\(name).highlights.json"))
-      return directory
-    }
-    let highlights = root.appending(path: "\(name).highlights.json")
-    let app = launch(
-      scenario: scenario, receipt: receipt, highlights: highlights, arguments: arguments)
-    defer { app.terminate() }
 
-    for (appearance, directory) in zip(Appearance.allCases, directories) {
+      let app = launch(
+        scenario: scenario, receipt: receipt, highlights: highlights, appearance: appearance,
+        arguments: ["-ScreenshotAppearance", appearance.rawValue] + arguments)
+      defer { app.terminate() }
+      let screenshot: UIImage
       do {
-        if appearance == .light {
-          try prepare(app)
-        } else {
-          XCUIDevice.shared.appearance = .dark
-        }
-        try waitForHighlight(highlight)
+        try waitForHighlight(Self.readyHighlight)
+        try prepare(app)
+        screenshot = try settledScreenshot(of: app, highlight: highlight)
       } catch {
         try writeFailure(of: app, named: name, to: directory)
         throw error
       }
-      settle(for: 1)
 
-      let screenshot = XCUIScreen.main.screenshot()
       let navigationBar = app.navigationBars.firstMatch
       let manifest = CaptureManifest(
-        scale: screenshot.image.scale,
+        scale: screenshot.scale,
         contentTop: navigationBar.exists ? navigationBar.frame.minY : 0)
-      try screenshot.pngRepresentation.write(to: directory.appending(path: "\(name).png"))
+      try screenshot.pngData()?.write(to: directory.appending(path: "\(name).png"))
       let encoder = JSONEncoder()
       encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
       try encoder.encode(manifest).write(to: directory.appending(path: "\(name).json"))
@@ -162,10 +153,25 @@ final class StoreScreenshots: ScenarioTestCase {
     try FileManager.default.removeItem(at: highlights)
   }
 
+  /// The screen once `highlight` has stopped moving, retaken if it moves while the screenshot is
+  /// taken, so the frame the composer lifts matches the pixels under it.
+  @MainActor
+  private func settledScreenshot(of app: XCUIApplication, highlight: String) throws -> UIImage {
+    for _ in 0..<3 {
+      let frame = try waitForStableHighlight(highlight)
+      let screenshot = screenshot(of: app)
+      if highlightFrame(highlight) == frame { return screenshot }
+    }
+    throw CaptureError.highlightNeverSettled(highlight)
+  }
+
   /// Scrolls the payments page down to its group breakdown button, which otherwise rests under
-  /// the page switcher.
+  /// the page switcher. Beside the receipt, as on iPhone Duo's inner display, the page already
+  /// shows it, and a swipe would scroll the receipt instead.
   @MainActor
   private func scrollPaymentsToEnd(_ app: XCUIApplication) {
+    let window = app.windows.firstMatch.frame.size
+    guard window.height > window.width else { return }
     app.swipeUp()
     settle(for: 1)
   }

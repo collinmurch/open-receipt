@@ -1,6 +1,11 @@
 import SwiftUI
 
 struct ParticipantStrip: View {
+  struct PersonActions {
+    let view: (ReceiptParticipant.ID) -> Void
+    let remove: (ReceiptParticipant.ID) -> Void
+  }
+
   /// The strip's height at the default text size. Views that inset content below the strip scale
   /// it with `scaled(_:for:)`.
   static let baseHeight: CGFloat = 94
@@ -22,9 +27,12 @@ struct ParticipantStrip: View {
   let selectedParticipantIDs: Set<ReceiptParticipant.ID>
   let onSelect: (ReceiptParticipant.ID) -> Void
   let onManagePeople: () -> Void
+  /// Opens and takes off the receipt someone other than the owner, from their avatar's context
+  /// menu. Left nil where the strip only assigns, such as over a lifted item.
+  var personActions: PersonActions?
   /// Clears the selection from a button beside the strip, shown while anyone is selected.
   let onClearSelection: () -> Void
-  /// Where the people sheet zooms from when the Add button opens it.
+  /// Where the people sheet zooms from when the People button opens it.
   var addTransition: (id: AnyHashable, namespace: Namespace.ID)?
 
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -70,14 +78,15 @@ struct ParticipantStrip: View {
 
         Button(action: onManagePeople) {
           VStack(spacing: 4) {
-            addSymbol
-            Text("Add")
+            peopleSymbol
+            Text("People")
               .font(.caption2)
           }
           .frame(width: itemWidth)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Add people")
+        .accessibilityLabel("People")
+        .accessibilityHint("Add or remove people on this receipt")
         .accessibilityShowsLargeContentViewer()
       }
       .padding(.horizontal, horizontalPadding)
@@ -166,11 +175,21 @@ struct ParticipantStrip: View {
     .accessibilityAddTraits(isSelected ? .isSelected : [])
     .accessibilityShowsLargeContentViewer()
     .accessibilityHint("Select this person for item assignment")
+    .contextMenu {
+      if let personActions, !participant.source.isCurrentUser {
+        Button("View Person", systemImage: "person.crop.circle") {
+          personActions.view(participant.id)
+        }
+        Button("Remove", systemImage: "person.badge.minus", role: .destructive) {
+          personActions.remove(participant.id)
+        }
+      }
+    }
   }
 
   @ViewBuilder
-  private var addSymbol: some View {
-    let symbol = Image(systemName: "plus")
+  private var peopleSymbol: some View {
+    let symbol = Image(systemName: "person.2")
       .font(.headline)
       .frame(width: avatarSize, height: avatarSize)
       .background(.secondary.opacity(0.16), in: .circle)

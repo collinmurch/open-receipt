@@ -28,6 +28,12 @@ SCREENSHOT_SIMULATOR = platform=iOS Simulator,name=iPhone 17 Pro Max,OS=latest
 SCREENSHOT_CAPTURES  = $(ASSETS)/ScreenshotData
 SCREENSHOT_RECEIPT   = $(ASSETS)/Receipts/example-receipt.json
 SCREENSHOT_OUTPUT    = $(ASSETS)/Previews
+DEVICE_STATE         = $(BUILD_DIR)/simulator/device-state
+DUO_NAME             = $(or $(device),iPhone Duo)
+DUO_PREVIEW_NAME     = iPhone Duo
+DUO_PREVIEW_SIMULATOR = platform=iOS Simulator,name=$(DUO_PREVIEW_NAME),OS=latest
+# The App Store shots iPhone Duo also gets. The header, search, and paywall art is iPhone's alone.
+DUO_PREVIEW_SHOTS    = Library Reading Split Requests Share
 DEV_SCREENSHOTS      = $(BUILD_DIR)/screenshots
 DEV_SCREENSHOT_KINDS = $(filter-out breakdowns,$(shell awk '/enum Kind/,/^    }/' App/ScreenshotScenario.swift | grep -oE 'case [a-zA-Z]+' | cut -d' ' -f2))
 BASE_SPEC     = project.yml
@@ -55,8 +61,13 @@ help: ## Show available commands
 		awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-22s\033[0m %s\n", $$1, $$2}'
 
 # ─── Project ──────────────────────────────────────────────────────────────────
+.PHONY: license
+license:
+	@xcodebuild -license check >/dev/null 2>&1 || { \
+		echo "Xcode's license needs accepting. Run: sudo xcodebuild -license accept" >&2; exit 69; }
+
 .PHONY: gen
-gen: ## Generate the Xcode project
+gen: license ## Generate the Xcode project
 	@team='$(RESOLVED_TEAM)'; \
 	if [ -n "$$team" ] && { [ ! -f "$(LOCAL_SPEC)" ] || [ -n "$(TEAM_ID)" ]; }; then \
 		printf "targets:\n  open-receipt:\n    settings:\n      base:\n        DEVELOPMENT_TEAM: %s\n" "$$team" > "$(LOCAL_SPEC)"; \
@@ -110,9 +121,12 @@ $(ASSETS)/Icons/open-receipt-iOS-%-1024@1x.png: $(ICON)/icon.json $(wildcard $(I
 	@echo "Wrote $@"
 
 # Flags: cached=1 reuses the last capture and only composes. of=reading|split|requests|share|library|paywall|header|search limits both steps.
+# Captures iPhone, then iPhone Duo unfolded flat with its inner display in landscape, where the
+# app shows two panes. The Duo's captures go to $(SCREENSHOT_CAPTURES)/duo.
 .PHONY: previews
-previews: $(if $(cached),,gen) ## Capture and compose App Store screenshots, header, and search artwork. cached=1 only composes.
-	@if [ -z "$(cached)" ]; then \
+previews: $(if $(cached),license,gen $(DEVICE_STATE)) ## Capture and compose App Store screenshots, header, and search artwork. cached=1 only composes.
+	@test_name="$$(echo "$(of)" | awk '{print toupper(substr($$0,1,1)) substr($$0,2)}')"; \
+	if [ -z "$(cached)" ]; then \
 		$(if $(of),,rm -rf "$(SCREENSHOT_CAPTURES)";) \
 		mkdir -p "$(SCREENSHOT_CAPTURES)"; \
 		TEST_RUNNER_SCREENSHOTS_OUTPUT="$(abspath $(SCREENSHOT_CAPTURES))" \
@@ -122,8 +136,25 @@ previews: $(if $(cached),,gen) ## Capture and compose App Store screenshots, hea
 			-scheme Screenshots \
 			-destination '$(SCREENSHOT_SIMULATOR)' \
 			-derivedDataPath $(BUILD_DIR)/derived \
-			-only-testing:ScreenshotCapture/StoreScreenshots$(if $(of),/test$$(echo "$(of)" | awk '{print toupper(substr($$0,1,1)) substr($$0,2)}')) \
+			-only-testing:ScreenshotCapture/StoreScreenshots$(if $(of),/test$$test_name) \
 			2>&1 | xcbeautify || exit $$?; \
+		if [ -z "$(of)" ] || echo " $(DUO_PREVIEW_SHOTS) " | grep -q " $$test_name "; then \
+			mkdir -p "$(SCREENSHOT_CAPTURES)/duo"; \
+			xcrun simctl boot "$(DUO_PREVIEW_NAME)" 2>/dev/null || true; \
+			xcrun simctl bootstatus "$(DUO_PREVIEW_NAME)" -b >/dev/null || exit $$?; \
+			xcrun simctl spawn "$(DUO_PREVIEW_NAME)" "$(abspath $(DEVICE_STATE))" hinge 180 || exit $$?; \
+			xcrun simctl spawn "$(DUO_PREVIEW_NAME)" "$(abspath $(DEVICE_STATE))" orientation portrait || exit $$?; \
+			sleep 2; \
+			TEST_RUNNER_SCREENSHOTS_OUTPUT="$(abspath $(SCREENSHOT_CAPTURES))/duo" \
+			TEST_RUNNER_SCREENSHOTS_RECEIPT="$(abspath $(SCREENSHOT_RECEIPT))" \
+			xcodebuild test \
+				-project $(PROJECT) \
+				-scheme Screenshots \
+				-destination '$(DUO_PREVIEW_SIMULATOR)' \
+				-derivedDataPath $(BUILD_DIR)/derived \
+				$(if $(of),-only-testing:ScreenshotCapture/StoreScreenshots/test$$test_name,$(foreach shot,$(DUO_PREVIEW_SHOTS),-only-testing:ScreenshotCapture/StoreScreenshots/test$(shot))) \
+				2>&1 | xcbeautify || exit $$?; \
+		fi; \
 	elif [ ! -d "$(SCREENSHOT_CAPTURES)/light" ]; then \
 		echo "No capture in $(SCREENSHOT_CAPTURES). Run make previews first." >&2; exit 66; \
 	fi; \
@@ -175,8 +206,12 @@ screenshot: $(if $(clean),,gen) ## Capture one app screen to .build/screenshots 
 		-destination '$(SIMULATOR)' \
 		-derivedDataPath $(BUILD_DIR)/derived \
 		-only-testing:ScreenshotCapture/DevScreenshot/testScreen \
-		2>&1 | xcbeautify --quieter --is-ci --disable-logging; \
+		2>&1 | tee "$$dir/.xcodebuild.log" | xcbeautify --quieter --is-ci --disable-logging; \
 	status=$${PIPESTATUS[0]}; \
+	if [ $$status -ne 0 ]; then \
+		echo "xcodebuild exited $$status. End of $$dir/.xcodebuild.log:" >&2; \
+		grep -v '^[[:space:]]*{ platform:' "$$dir/.xcodebuild.log" | tail -n 25 >&2; \
+	fi; \
 	captures | while read -r path; do [ ! -f "$$path" ] || echo "$$path"; done; \
 	exit $$status
 
@@ -194,7 +229,7 @@ build: configuration gen ## Build the app. Set release=1 for a signed Release bu
 		2>&1 | xcbeautify
 
 .PHONY: test
-test: $(if $(fast),,gen) ## Run every test. fast=1 runs only the SPM tests.
+test: $(if $(fast),license,gen) ## Run every test. fast=1 runs only the SPM tests.
 	swift test
 ifndef fast
 	xcodebuild test \
@@ -206,6 +241,38 @@ ifndef fast
 endif
 
 # ─── Simulator ────────────────────────────────────────────────────────────────
+# Flags: device=<simulator name>
+.PHONY: screens
+screens: license ## List a booted simulator's screens, with each one's size and UI orientation.
+	@xcrun simctl io "$(SIM_NAME)" enumerate \
+		| awk '/Connected Screens:/ { shown = 1; next } /^Port:/ { shown = 0 } shown'
+
+$(DEVICE_STATE): Tools/Simulator/DeviceState.m
+	@mkdir -p $(@D)
+	@xcrun -sdk iphonesimulator clang -fobjc-arc -O2 -arch arm64 -mios-simulator-version-min=27.1 \
+		-framework Foundation -framework IOKit -framework CoreMotion $< -o $@
+	@codesign -f -s - $@ 2>/dev/null
+
+# Flags: pose=closed|half|open|<hinge degrees> orientation=portrait|pud|landscape-left|landscape-right
+#        device=<simulator name> (default: iPhone Duo)
+.PHONY: posture
+posture: license $(DEVICE_STATE) ## Fold, unfold, or rotate a booted iPhone Duo, then list its screens.
+	@case '$(pose)' in \
+		'') ;; closed) degrees=0;; half) degrees=90;; open) degrees=180;; \
+		*[!0-9.]*) echo "Use pose=closed, half, open, or a hinge angle from 0 to 180." >&2; exit 64;; \
+		*) degrees='$(pose)';; \
+	esac; \
+	case '$(orientation)' in ''|portrait|pud|landscape-left|landscape-right) ;; \
+		*) echo "Use orientation=portrait, pud, landscape-left, or landscape-right." >&2; exit 64;; \
+	esac; \
+	if [ -z "$(pose)$(orientation)" ]; then echo "Pass pose=, orientation=, or both." >&2; exit 64; fi; \
+	if [ -n "$(pose)" ]; then xcrun simctl spawn "$(DUO_NAME)" "$(abspath $(DEVICE_STATE))" hinge "$$degrees" || exit $$?; fi; \
+	if [ -n "$(orientation)" ]; then xcrun simctl spawn "$(DUO_NAME)" "$(abspath $(DEVICE_STATE))" orientation '$(orientation)' || exit $$?; fi; \
+	sleep 2; \
+	echo "Hinge: $$(xcrun simctl spawn "$(DUO_NAME)" "$(abspath $(DEVICE_STATE))" angle) degrees"; \
+	xcrun simctl io "$(DUO_NAME)" enumerate \
+		| awk '/^ +Name: LCD/ { name = $$2 } /UI Orientation:/ && name { sub(/^ +/, ""); print name ": " $$0; name = "" }'
+
 .PHONY: run
 run: build ## Build and run on simulator
 	@open "$(DEVICE_HUB)"

@@ -27,6 +27,7 @@ struct ReceiptAdjustmentQuestionView: View {
   var body: some View {
     ScrollView {
       content
+        .readableWidthFrame()
         .padding(.horizontal, 20)
         .padding(.vertical, 24)
     }

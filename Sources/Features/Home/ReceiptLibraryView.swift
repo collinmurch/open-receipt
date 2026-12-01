@@ -28,6 +28,12 @@ struct ReceiptLibraryView: View {
   @State private var focusedRowFrame: CGRect?
   @State private var riseCount = 0
   @State private var isUnlockPresented = false
+  /// Whether the ways to start a receipt show beside the library, on a display wide enough for
+  /// both.
+  @State private var showsPanes = false
+  /// Whether the bars sit in a rail beside the content, as on iPhone Duo's cover display, rather
+  /// than above and below it.
+  @State private var hasSideRail = false
   @Environment(ReceiptLibraryModel.self) private var library
   @Environment(ReceiptRecognitionCenter.self) private var recognitions
   @Environment(ReadingAccess.self) private var access
@@ -40,7 +46,7 @@ struct ReceiptLibraryView: View {
     let sections = query.isEmpty ? allSections : filtered(allSections, matching: query)
     let recents = query.isEmpty ? library.recentlyOpened : []
 
-    List {
+    let list = List {
       if recognitions.modelStatus != .available {
         Section {
           ReceiptModelNotice(
@@ -95,7 +101,6 @@ struct ReceiptLibraryView: View {
     }
     .headerProminence(.increased)
     .scrollContentBackground(.hidden)
-    .background { AppBackground() }
     .overlay {
       if library.hasLoaded, sections.isEmpty {
         if query.isEmpty {
@@ -116,7 +121,36 @@ struct ReceiptLibraryView: View {
       )
     )
     .overlay { libraryFocus(in: sections) }
-    .overlay { newReceiptChooser }
+
+    Group {
+      if showsPanes {
+        TwoPanes(primaryRatio: 0.55) {
+          list
+        } secondary: {
+          NewReceiptPane(transitionNamespace: transitionNamespace, onChoose: start(from:))
+            .disabled(isImporting || isFocusing)
+        }
+      } else {
+        list
+          .overlay { newReceiptChooser }
+      }
+    }
+    .background { AppBackground() }
+    .onGeometryChange(for: Bool.self) {
+      PaneLayout.fits($0.size)
+    } action: { fits in
+      showsPanes = fits
+      // The pane replaces the chooser and its button, which would otherwise come back raised.
+      if fits {
+        chooserPhase = .hidden
+        showsCloseSymbol = false
+      }
+    }
+    .onGeometryChange(for: Bool.self) {
+      $0.safeAreaInsets.trailing > 0
+    } action: { hasRail in
+      hasSideRail = hasRail
+    }
     .navigationTitle("Receipts")
     .buildChannelSubtitle()
     .searchable(text: $searchText, isPresented: $isSearchPresented, prompt: "Search receipts")
@@ -171,11 +205,23 @@ struct ReceiptLibraryView: View {
     }
 
     DefaultToolbarItem(kind: .search, placement: .bottomBar)
-    ToolbarSpacer(.flexible, placement: .bottomBar)
-    ToolbarItem(placement: .bottomBar) {
-      newReceiptButton
+    // Beside the library, the ways to start a receipt are always showing.
+    if !showsPanes {
+      // A side rail holds only search at its foot, and floats any other bottom bar item over the
+      // list, so there the button joins the rail's top instead.
+      if hasSideRail {
+        ToolbarItem(placement: .topBarTrailing) {
+          newReceiptButton
+        }
+        .matchedTransitionSource(id: HomeZoomSource.newReceipt, in: transitionNamespace)
+      } else {
+        ToolbarSpacer(.flexible, placement: .bottomBar)
+        ToolbarItem(placement: .bottomBar) {
+          newReceiptButton
+        }
+        .matchedTransitionSource(id: HomeZoomSource.newReceipt, in: transitionNamespace)
+      }
     }
-    .matchedTransitionSource(id: HomeZoomSource.newReceipt, in: transitionNamespace)
   }
 
   /// Raises the ways to start a receipt, and turns into a close button while they're up.
