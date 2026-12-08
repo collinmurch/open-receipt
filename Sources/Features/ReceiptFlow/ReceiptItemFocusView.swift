@@ -1,3 +1,4 @@
+import ReceiptKit
 import SwiftUI
 
 /// Lifts one item and the people strip out of the receipt so people can be assigned to that item

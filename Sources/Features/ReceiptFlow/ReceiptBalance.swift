@@ -1,4 +1,5 @@
 import Foundation
+import ReceiptKit
 
 /// How a receipt's amounts add up, in two steps: from the items to the printed subtotal, then from
 /// the subtotal and its adjustments to the printed total.

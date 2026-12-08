@@ -1,5 +1,6 @@
 import Foundation
 import ImageIO
+import ReceiptKit
 import UniformTypeIdentifiers
 
 /// Stores each receipt as a directory of its document and page images. New receipts are built in

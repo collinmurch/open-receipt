@@ -1,6 +1,8 @@
 # ─── Config ───────────────────────────────────────────────────────────────────
 SHELL         := /bin/bash
-.SHELLFLAGS   := -o pipefail -c
+# macOS ships GNU Make 3.81, which ignores .SHELLFLAGS. Bash turns on the options SHELLOPTS
+# lists, so a failing xcodebuild fails its recipe even when piped into xcbeautify.
+export SHELLOPTS := pipefail
 DEVELOPER_DIR ?= $(shell xcode-select -p)
 export DEVELOPER_DIR
 SCHEME        = open-receipt

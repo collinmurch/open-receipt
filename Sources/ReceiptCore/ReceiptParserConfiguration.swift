@@ -9,10 +9,12 @@ public nonisolated struct ReceiptParserConfiguration: Sendable, Equatable {
 
   public var reasoningLevel: ReasoningLevel
   /// The longest side, in pixels, that page images are scaled down to before they are sent.
-  /// `nil` sends pages at their captured size.
-  public var maxPixelDimension: Int?
+  public var maxPixelDimension: Int
 
-  public init(reasoningLevel: ReasoningLevel = .moderate, maxPixelDimension: Int? = nil) {
+  public init(
+    reasoningLevel: ReasoningLevel = .moderate,
+    maxPixelDimension: Int = ReceiptPage.maximumPixelDimension
+  ) {
     self.reasoningLevel = reasoningLevel
     self.maxPixelDimension = maxPixelDimension
   }
@@ -25,7 +27,7 @@ public nonisolated struct ReceiptParserConfiguration: Sendable, Equatable {
     if reasoningLevel != Self.standard.reasoningLevel {
       parts.append("reasoning=\(reasoningLevel.rawValue)")
     }
-    if maxPixelDimension != Self.standard.maxPixelDimension, let maxPixelDimension {
+    if maxPixelDimension != Self.standard.maxPixelDimension {
       parts.append("max-pixels=\(maxPixelDimension)")
     }
     return parts.isEmpty ? nil : parts.joined(separator: " ")

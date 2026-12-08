@@ -1,3 +1,4 @@
+import ReceiptKit
 import SwiftUI
 @preconcurrency import VisionKit
 

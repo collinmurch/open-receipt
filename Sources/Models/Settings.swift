@@ -1,4 +1,5 @@
 import Foundation
+import ReceiptKit
 
 nonisolated enum PaymentSettings {
   static let defaultMethodKey = "defaultPaymentMethod"
@@ -11,7 +12,7 @@ nonisolated enum CurrencySettings {
 
   /// The currency new receipts start with, or USD when none valid is stored.
   static func defaultCode(in defaults: UserDefaults = .standard) -> String {
-    guard let code = defaults.string(forKey: defaultCodeKey), ReceiptValidator.isCurrencyCode(code)
+    guard let code = defaults.string(forKey: defaultCodeKey), CurrencyCode.isWellFormed(code)
     else { return initialDefaultCode }
     return code
   }

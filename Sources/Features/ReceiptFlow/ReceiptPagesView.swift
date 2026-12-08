@@ -1,5 +1,6 @@
 import PhotosUI
 import QuickLook
+import ReceiptKit
 import SwiftUI
 import UniformTypeIdentifiers
 

@@ -1,3 +1,4 @@
+import ReceiptKit
 import UIKit
 import XCTest
 

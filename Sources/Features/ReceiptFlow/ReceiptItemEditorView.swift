@@ -1,3 +1,4 @@
+import ReceiptKit
 import SwiftUI
 
 struct ReceiptItemEditorView: View {

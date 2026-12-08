@@ -1,4 +1,5 @@
 import Foundation
+import ReceiptKit
 import Synchronization
 
 nonisolated enum ReceiptCurrency {
@@ -7,7 +8,7 @@ nonisolated enum ReceiptCurrency {
     _ code: String?,
     fallback: @autoclosure () -> String = CurrencySettings.defaultCode()
   ) -> String {
-    guard let code, ReceiptValidator.isCurrencyCode(code) else { return fallback() }
+    guard let code, CurrencyCode.isWellFormed(code) else { return fallback() }
     return code
   }
 

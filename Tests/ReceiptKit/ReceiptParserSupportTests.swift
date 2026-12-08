@@ -1,11 +1,7 @@
 import Foundation
 import XCTest
 
-#if SWIFT_PACKAGE
-  @testable import ReceiptKit
-#else
-  @testable import open_receipt
-#endif
+@testable import ReceiptKit
 
 #if os(macOS)
   import FoundationModels
@@ -68,7 +64,7 @@ final class ReceiptParserSupportTests: XCTestCase {
       let error = PrivateCloudComputeLanguageModel.Error.networkFailure(
         .init(debugDescription: "offline"))
 
-      XCTAssertEqual(ReceiptParser.parserError(for: error), .connectionUnavailable)
+      XCTAssertEqual(PrivateCloudCompute.parserError(for: error), .connectionUnavailable)
     }
 
     func testQuotaFailureKeepsResetDate() {
@@ -77,25 +73,25 @@ final class ReceiptParserSupportTests: XCTestCase {
         .init(resetDate: resetDate, debugDescription: "limit"))
 
       XCTAssertEqual(
-        ReceiptParser.parserError(for: error), .quotaLimitReached(resetDate: resetDate))
+        PrivateCloudCompute.parserError(for: error), .quotaLimitReached(resetDate: resetDate))
     }
 
     func testRateLimitMapsToRateLimited() {
       let error = LanguageModelError.rateLimited(.init(resetDate: nil, debugDescription: "slow"))
 
-      XCTAssertEqual(ReceiptParser.parserError(for: error), .rateLimited(resetDate: nil))
+      XCTAssertEqual(PrivateCloudCompute.parserError(for: error), .rateLimited(resetDate: nil))
     }
 
     func testContextOverflowMapsToTooManyPages() {
       let error = LanguageModelError.contextSizeExceeded(
         .init(contextSize: 10, tokenCount: 20, debugDescription: "large"))
 
-      XCTAssertEqual(ReceiptParser.parserError(for: error), .tooManyPages)
+      XCTAssertEqual(PrivateCloudCompute.parserError(for: error), .tooManyPages)
     }
 
     func testURLErrorMapsToConnectionFailure() {
       XCTAssertEqual(
-        ReceiptParser.parserError(for: URLError(.notConnectedToInternet)), .connectionUnavailable)
+        PrivateCloudCompute.parserError(for: URLError(.notConnectedToInternet)), .connectionUnavailable)
     }
   #endif
 }

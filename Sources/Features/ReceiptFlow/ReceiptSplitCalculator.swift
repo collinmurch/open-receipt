@@ -1,4 +1,5 @@
 import Foundation
+import ReceiptKit
 
 nonisolated struct ReceiptItemShare: Identifiable, Equatable {
   let itemID: ReceiptDraftItem.ID

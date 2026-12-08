@@ -1,3 +1,4 @@
+import ReceiptKit
 import SwiftUI
 
 /// A field typed in while editing a receipt.

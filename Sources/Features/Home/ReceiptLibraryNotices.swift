@@ -1,3 +1,4 @@
+import ReceiptKit
 import SwiftUI
 
 /// How many free reads are left, shown once the first one is used. Tapping it offers the

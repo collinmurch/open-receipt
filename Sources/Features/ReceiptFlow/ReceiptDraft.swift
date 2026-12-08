@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import ReceiptKit
 
 @Observable
 final class ReceiptDraft {

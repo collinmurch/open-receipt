@@ -46,11 +46,10 @@ struct ReceiptLab {
       cacheDirectory: URL(filePath: cache, directoryHint: .isDirectory),
       cachedOnly: cachedOnly,
       configuration: configuration,
-      respond: ReceiptModelClient.privateCloudCompute(
-        configuration: configuration,
-        onPreview: { [printer = live ? LivePreviewPrinter() : nil] preview in
-          await printer?.print(preview)
-        }))
+      model: .privateCloudCompute,
+      onPreview: { [printer = live ? LivePreviewPrinter() : nil] preview in
+        await printer?.print(preview)
+      })
     if format == .text && !quiet {
       write(
         ReceiptLabReporter.header(

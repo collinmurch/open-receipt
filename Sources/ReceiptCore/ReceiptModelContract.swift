@@ -4,7 +4,7 @@ import FoundationModels
 public nonisolated enum ReceiptModelContract {
   public static let version = 2
 
-  public static let instructions = """
+  static let instructions = """
     Read one purchase receipt from the supplied images. The images may show overlapping parts of the receipt in any order. Use only visible print.
     When overlapping images show the same printed row, return it once. Rows with identical text at different places on the receipt are separate charges.
     Return each nonzero purchase charge from the item section exactly once, in printed order. The item section ends at the printed subtotal, or at the first total when no subtotal is printed.
@@ -15,19 +15,32 @@ public nonisolated enum ReceiptModelContract {
     TaxComponents contains only tax lines printed in the receipt summary after the subtotal, which the subtotal does not include. Never return them as items. Transcribe each summary tax label and charged amount. Ignore percentage rates.
     """
 
-  public static let prompt =
+  static let prompt =
     "Parse the supplied images as one receipt into the requested structure."
+
+  /// Everything the model is told besides the pages and generation settings. The response schema
+  /// is part of it, because the order of its properties changes what the model writes.
+  public static var requestDescription: String {
+    ["v\(version)", instructions, prompt, description(of: Response.generationSchema)]
+      .joined(separator: "\n")
+  }
+
+  static func description(of schema: GenerationSchema) -> String {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = .sortedKeys
+    return (try? encoder.encode(schema)).map { String(decoding: $0, as: UTF8.self) } ?? ""
+  }
 
   public static func imageLabel(at index: Int) -> String {
     "receipt-image-\(index + 1)"
   }
 
-  public static func receipt(from data: Data) throws -> ParsedReceipt {
+  static func receipt(from data: Data) throws -> ParsedReceipt {
     receipt(from: try JSONDecoder().decode(Response.self, from: data))
   }
 
   static func receipt(from response: Response) -> ParsedReceipt {
-    var receipt = ParsedReceipt(
+    ParsedReceipt(
       merchantName: response.merchantName.trimmed,
       date: response.date.trimmed,
       subtotal: amount(response.subtotal),
@@ -38,21 +51,9 @@ public nonisolated enum ReceiptModelContract {
       currency: response.currency.trimmed.uppercased(),
       payment: response.payment?.parsedPayment,
       items: response.items.filter { $0.lineTotal != 0 }.map(\.parsedItem))
-    let totals =
-      [response.subtotal, response.tip, response.savings, response.total]
-      + response.taxComponents.map(\.amount)
-    if totals.contains(where: { Money($0) == nil }) {
-      receipt.warnings.append("One or more receipt totals are not finite numbers.")
-    }
-    if response.items.contains(where: { Money($0.lineTotal) == nil }) {
-      receipt.warnings.append("At least one item has an invalid line total.")
-    }
-    receipt.warnings.append(contentsOf: ReceiptValidator.warnings(for: receipt))
-    return receipt
   }
 
-  /// The amount the model wrote as `value`, or zero when it isn't one, which the receipt's
-  /// warnings note.
+  /// The amount the model wrote as `value`, or zero when it isn't a finite number.
   private static func amount(_ value: Double) -> Money {
     Money(value) ?? .zero
   }
@@ -63,7 +64,7 @@ public nonisolated enum ReceiptModelContract {
       merchantName: partial.merchantName.flatMap(nonEmpty),
       date: partial.date.flatMap(nonEmpty),
       total: partial.total.flatMap { Money($0) },
-      currency: currency.flatMap { ReceiptValidator.isCurrencyCode($0) ? $0 : nil },
+      currency: currency.flatMap { CurrencyCode.isWellFormed($0) ? $0 : nil },
       items: (partial.items ?? []).compactMap { item in
         guard let description = item.description.flatMap(nonEmpty) else { return nil }
         return ReceiptParsePreview.Item(

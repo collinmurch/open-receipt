@@ -1,3 +1,4 @@
+import ReceiptKit
 import SwiftUI
 
 /// Asks about tax or tip that a read didn't find, before the receipt is split. A segmented

@@ -1,4 +1,5 @@
 import Foundation
+import ReceiptKit
 
 nonisolated struct ReceiptDraftItem: Identifiable, Equatable, Sendable {
   let id: UUID

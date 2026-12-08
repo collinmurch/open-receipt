@@ -1,3 +1,4 @@
+import ReceiptKit
 import SwiftUI
 
 /// Whether an adjustment is entered as an amount or as a percentage of the items.

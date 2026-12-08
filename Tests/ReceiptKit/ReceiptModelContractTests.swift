@@ -1,10 +1,19 @@
+import FoundationModels
 import XCTest
 
-#if SWIFT_PACKAGE
-  @testable import ReceiptKit
-#else
-  @testable import open_receipt
-#endif
+@testable import ReceiptKit
+
+@Generable
+private struct ItemsFirst {
+  let items: [String]
+  let total: Double
+}
+
+@Generable
+private struct TotalFirst {
+  let total: Double
+  let items: [String]
+}
 
 final class ReceiptModelContractTests: XCTestCase {
   func testDecodesReceiptResponse() throws {
@@ -39,6 +48,19 @@ final class ReceiptModelContractTests: XCTestCase {
 
     XCTAssertNil(receipt.payment)
   }
+
+  // Generation schemas only exist at runtime on macOS, so these run with the SPM tests.
+  #if os(macOS)
+    func testRequestDescriptionIncludesTheResponseSchema() {
+      XCTAssertTrue(ReceiptModelContract.requestDescription.contains("taxComponents"))
+    }
+
+    func testSchemaDescriptionChangesWithPropertyOrder() {
+      XCTAssertNotEqual(
+        ReceiptModelContract.description(of: ItemsFirst.generationSchema),
+        ReceiptModelContract.description(of: TotalFirst.generationSchema))
+    }
+  #endif
 
   func testInstructionsKeepProductTaxRowsInTheItemSection() {
     XCTAssertTrue(
@@ -89,32 +111,6 @@ final class ReceiptModelContractTests: XCTestCase {
       ]))
 
     XCTAssertEqual(receipt.items.map(\.lineTotal), [-0.10])
-  }
-
-  func testValidatorReportsInconsistentTotals() throws {
-    let receipt = try ReceiptModelContract.receipt(from: responseData(total: 80))
-
-    XCTAssertTrue(
-      receipt.warnings.contains(
-        "Subtotal, tax, tip, and savings do not reconcile with the final total."))
-  }
-
-  func testValidatorUsesNormalizedSavingsInTotal() throws {
-    let receipt = try ReceiptModelContract.receipt(
-      from: responseData(total: 76.30, savings: -0.89))
-
-    XCTAssertFalse(
-      receipt.warnings.contains(
-        "Subtotal, tax, tip, and savings do not reconcile with the final total."))
-  }
-
-  func testValidatorAcceptsSubtotalAfterSavings() throws {
-    let receipt = try ReceiptModelContract.receipt(
-      from: responseData(total: 77.19, savings: 0.89))
-
-    XCTAssertFalse(
-      receipt.warnings.contains(
-        "Subtotal, tax, tip, and savings do not reconcile with the final total."))
   }
 
   func testKeepsPositivePrintedSavings() throws {

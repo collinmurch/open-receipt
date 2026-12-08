@@ -84,8 +84,8 @@ enum ReceiptLabReporter {
     if let receipt = fixture.receipt {
       out += "       merchant: \(receipt.merchantName.isEmpty ? "—" : receipt.merchantName)\n"
       out += "       totals:   \(formatTotals(receipt))\n"
-      if !receipt.warnings.isEmpty {
-        out += "       warnings: \(receipt.warnings.joined(separator: ", "))\n"
+      if case let warnings = ReceiptWarnings.warnings(for: receipt), !warnings.isEmpty {
+        out += "       warnings: \(warnings.joined(separator: ", "))\n"
       }
     }
     if let evaluation = fixture.evaluation {
@@ -167,7 +167,7 @@ enum ReceiptLabReporter {
       merchantName = fixture.receipt?.merchantName ?? ""
       totals = fixture.receipt.map(JSONTotals.init)
       items = fixture.receipt?.items.map(JSONItem.init) ?? []
-      warnings = fixture.receipt?.warnings ?? []
+      warnings = fixture.receipt.map(ReceiptWarnings.warnings) ?? []
       parseError = fixture.parseError
       evaluation = fixture.evaluation
       cached = fixture.wasCached

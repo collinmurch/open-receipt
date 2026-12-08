@@ -1,4 +1,5 @@
 import Foundation
+import ReceiptKit
 
 nonisolated struct ReceiptScan: Identifiable, Sendable {
   enum Source: String, Codable, Sendable {

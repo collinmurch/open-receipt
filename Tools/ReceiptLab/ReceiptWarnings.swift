@@ -1,13 +1,10 @@
-import Foundation
+import ReceiptKit
 
-nonisolated enum ReceiptValidator {
-  private static let totalReconciliationWarning =
+/// Problems in a read receipt that a fixture's expectations might not catch, shown with each
+/// result.
+enum ReceiptWarnings {
+  static let unreconciledTotals =
     "Subtotal, tax, tip, and savings do not reconcile with the final total."
-
-  /// Whether `code` has the shape of an ISO 4217 code: three letters.
-  static func isCurrencyCode(_ code: String) -> Bool {
-    code.count == 3 && code.unicodeScalars.allSatisfy(CharacterSet.letters.contains)
-  }
 
   static func warnings(for receipt: ParsedReceipt) -> [String] {
     var warnings: [String] = []
@@ -18,7 +15,7 @@ nonisolated enum ReceiptValidator {
     if receipt.total == 0 {
       warnings.append("No nonzero final total was extracted.")
     }
-    if !receipt.currency.isEmpty, !isCurrencyCode(receipt.currency) {
+    if !receipt.currency.isEmpty, !CurrencyCode.isWellFormed(receipt.currency) {
       warnings.append("Currency is not a three-letter ISO code.")
     }
     if receipt.items.contains(where: { $0.description.isEmpty }) {
@@ -28,7 +25,7 @@ nonisolated enum ReceiptValidator {
       warnings.append("At least one item has an invalid quantity.")
     }
     if receipt.subtotal > 0, reconciliationDifference(of: receipt).magnitude > 0.03 {
-      warnings.append(totalReconciliationWarning)
+      warnings.append(unreconciledTotals)
     }
     return warnings
   }
