@@ -16,9 +16,9 @@ extension ReceiptDraft {
     ReceiptSplitInput(
       items: items,
       participants: participants,
-      subtotal: subtotal,
+      subtotal: enteredSubtotal,
       adjustments: adjustments,
-      total: total,
+      total: enteredTotal,
       currency: displayCurrency,
       adjustmentMethod: adjustmentSplitMethod)
   }
@@ -173,9 +173,10 @@ extension ReceiptDraft {
     }
   }
 
-  /// Makes `change`, keeping a total that added up adding up: a receipt whose amounts were right
-  /// has its total follow a new tax, tip, savings, or subtotal. A total that didn't add up is left
-  /// as printed, since the change may be what fixes it. A change typed into `field` is judged by
+  /// Makes `change`, keeping an entered total that added up adding up: a receipt whose amounts
+  /// were right has its total follow a new tax, tip, savings, or subtotal, as when a tip is left
+  /// after the receipt was printed. A total that didn't add up is left as printed, since the
+  /// change may be what fixes it. A calculated total follows every change on its own. A change typed into `field` is judged by
   /// how the receipt balanced when typing began, and a tip chosen as a percentage follows its base.
   func keepingBalance(_ field: ReceiptAmountField? = nil, _ change: () -> Void) {
     let typing = amountEditing.flatMap { $0.field == field ? $0 : nil }
@@ -188,13 +189,20 @@ extension ReceiptDraft {
     guard follows else { return }
     let after = ReceiptBalance(splitInput, placement: before.placement)
     if after.totalDifferenceUnits != 0 {
-      total = after.calculatedTotal
+      enteredTotal = after.calculatedTotal
     }
   }
 
-  /// Sets the printed subtotal, which a total that added up follows.
-  func setSubtotal(_ amount: Money) {
-    keepingBalance(.subtotal) { subtotal = amount }
+  /// Enters the subtotal, which an entered total that added up follows. `nil` calculates it from
+  /// the items from now on.
+  func setSubtotal(_ amount: Money?) {
+    keepingBalance(.subtotal) { enteredSubtotal = amount }
+  }
+
+  /// Enters the total, or calculates it from the subtotal and adjustments from now on when it's
+  /// `nil`.
+  func setTotal(_ amount: Money?) {
+    enteredTotal = amount
   }
 
   /// Adds `adjustment` at `amount`, or sets it to `amount` when the receipt has it. A tip is entered

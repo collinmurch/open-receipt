@@ -92,9 +92,20 @@ nonisolated struct ReceiptDocument: Codable, Equatable, Identifiable, Sendable {
   }
 
   struct Amounts: Codable, Equatable, Sendable {
+    /// The subtotal the receipt shows, whether it's entered or calculated.
     var subtotal: DecimalString
     var adjustments: [Adjustment]
+    /// The total the receipt shows, whether it's entered or calculated.
     var total: DecimalString
+    /// The amounts worked out from the others rather than printed or entered. Absent when there
+    /// are none, and in receipts saved before amounts could be calculated, where a zero amount
+    /// is calculated.
+    var calculated: [CalculatedAmount]? = nil
+  }
+
+  enum CalculatedAmount: String, Codable, Sendable {
+    case subtotal
+    case total
   }
 
   struct Adjustment: Codable, Equatable, Identifiable, Sendable {

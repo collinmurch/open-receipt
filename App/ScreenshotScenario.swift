@@ -41,6 +41,8 @@ import ReceiptKit
       case unbalanced
       /// A short read receipt being edited, whose misread tax leaves its total off.
       case unbalancedEditing
+      /// A receipt entered by hand being edited at its totals, which are calculated from its items.
+      case manualEditing
       /// The saved people, after splitting the requests scenario's receipt with them.
       case people
       /// Settings.
@@ -146,7 +148,7 @@ import ReceiptKit
         return stage(opening(document))
 
       case .review, .reviewEditing, .reviewKeyboard, .itemEditing, .tip, .unbalanced,
-        .unbalancedEditing:
+        .unbalancedEditing, .manualEditing:
         return stage(opening(try await storeReview(scan, storage: storage)))
 
       case .library:
@@ -181,8 +183,10 @@ import ReceiptKit
 
     /// Opens the stored `document`, ready to edit in the scenarios that edit it.
     private func opening(_ document: ReceiptDocument) -> [HomeRoute] {
-      let startsInEditing = [.reviewEditing, .reviewKeyboard, .itemEditing, .unbalancedEditing]
-        .contains(kind)
+      let editingKinds: Set<Kind> = [
+        .reviewEditing, .reviewKeyboard, .itemEditing, .unbalancedEditing, .manualEditing,
+      ]
+      let startsInEditing = editingKinds.contains(kind)
       return [
         .receipt(
           .storedReceipt(
@@ -197,7 +201,11 @@ import ReceiptKit
       _ scan: ReceiptScan, storage: ReceiptStorageClient
     ) async throws -> ReceiptDocument {
       let receipt =
-        [.unbalanced, .unbalancedEditing].contains(kind) ? unbalancedReceipt : scene.receipt
+        switch kind {
+        case .unbalanced, .unbalancedEditing: unbalancedReceipt
+        case .manualEditing: manualReceipt
+        default: scene.receipt
+        }
       let read = try await Self.storeRead(
         receipt, scan: scan, backgroundStyle: scene.backgroundStyle, storage: storage)
       guard kind != .tip else { return read }
@@ -210,7 +218,7 @@ import ReceiptKit
 
     private var receiptListStart: ReceiptListStart {
       switch kind {
-      case .unbalanced, .unbalancedEditing: .totals
+      case .unbalanced, .unbalancedEditing, .manualEditing: .totals
       case .reviewKeyboard: .typing(.amount(.subtotal))
       case .itemEditing: .firstItem
       case .splitSelecting: .selectingPerson
@@ -242,6 +250,16 @@ import ReceiptKit
         receipt.tip = tip
         receipt.total = subtotal + tax + tip
       }
+      return receipt
+    }
+
+    /// The scene's first three items and tax, entered by hand: no subtotal or total was entered.
+    private var manualReceipt: ParsedReceipt {
+      var receipt = scene.receipt
+      receipt.items = Array(receipt.items.prefix(3))
+      receipt.subtotal = 0
+      receipt.tip = 0
+      receipt.total = 0
       return receipt
     }
 

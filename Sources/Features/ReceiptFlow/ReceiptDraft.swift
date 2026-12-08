@@ -8,14 +8,19 @@ final class ReceiptDraft {
   let backgroundStyle: ReceiptBackgroundStyle
   var merchantName: String { didSet { markPersistedChange() } }
   var date: String { didSet { markPersistedChange() } }
-  var subtotal: Money { didSet { markDurableChange() } }
+  /// The subtotal printed on the receipt or entered, or `nil` when it's calculated from the
+  /// items. Zero counts as calculated: it's only kept while the field is typed into, so the field
+  /// shows what was typed until editing ends.
+  var enteredSubtotal: Money? { didSet { markDurableChange() } }
   var adjustments: ReceiptTotalAdjustments {
     didSet {
       if !adjustments.contains(.tip) { tipPercentage = nil }
       markDurableChange()
     }
   }
-  var total: Money {
+  /// The total printed on the receipt or entered, or `nil` when it's calculated from the
+  /// subtotal and adjustments. Zero counts as calculated, as with `enteredSubtotal`.
+  var enteredTotal: Money? {
     didSet {
       markDurableChange()
       followTipBase()
@@ -77,12 +82,12 @@ final class ReceiptDraft {
     self.backgroundStyle = backgroundStyle
     merchantName = receipt.merchantName
     date = receipt.date
-    subtotal = receipt.subtotal
+    enteredSubtotal = receipt.subtotal != 0 ? receipt.subtotal : nil
     adjustments = ReceiptTotalAdjustments(
       tax: receipt.tax,
       tip: receipt.tip,
       savings: receipt.savings)
-    total = receipt.total
+    enteredTotal = receipt.total != 0 ? receipt.total : nil
     currency = receipt.currency
     payment = receipt.payment
     items = receipt.items.map { ReceiptDraftItem(item: $0) }
@@ -117,9 +122,9 @@ final class ReceiptDraft {
     backgroundStyle = state.backgroundStyle
     merchantName = state.merchantName
     date = state.date
-    subtotal = state.subtotal
+    enteredSubtotal = state.subtotal
     adjustments = state.adjustments
-    total = state.total
+    enteredTotal = state.total
     currency = state.currency
     payment = state.payment
     items = state.items
@@ -130,6 +135,24 @@ final class ReceiptDraft {
     unconfirmedAdjustments = state.unconfirmedAdjustments
     participants = state.participants
     if state.isTipPercentageUnknown { tipPercentage = suggestedTipPercentage }
+  }
+
+  /// The subtotal the receipt shows: the entered one, or what the items come to.
+  var subtotal: Money {
+    balance.subtotal
+  }
+
+  /// The total the receipt shows: the entered one, or what the subtotal and adjustments come to.
+  var total: Money {
+    balance.total
+  }
+
+  var isSubtotalCalculated: Bool {
+    balance.printedSubtotal == nil
+  }
+
+  var isTotalCalculated: Bool {
+    balance.printedTotal == nil
   }
 
   /// The tax. Setting it moves a total that added up along with it, as do `tip` and `savings`.
@@ -355,11 +378,20 @@ final class ReceiptDraft {
   /// follows each change to it is decided by how the receipt balanced now, so an amount that adds
   /// up partway through typing doesn't move a printed total that didn't.
   func beginEditing(_ field: ReceiptAmountField) {
+    settleClearedAmounts(except: field)
     amountEditing = (field, balance)
   }
 
   func endEditing() {
+    settleClearedAmounts()
     amountEditing = nil
+  }
+
+  /// Turns a subtotal or total typed down to zero back into a calculated one, once it's no longer
+  /// being typed into.
+  private func settleClearedAmounts(except field: ReceiptAmountField? = nil) {
+    if field != .subtotal, enteredSubtotal == 0 { enteredSubtotal = nil }
+    if field != .total, enteredTotal == 0 { enteredTotal = nil }
   }
 
   func complete() {

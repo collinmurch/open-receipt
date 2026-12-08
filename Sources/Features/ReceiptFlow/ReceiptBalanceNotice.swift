@@ -102,6 +102,25 @@ struct ReceiptBalanceNotice: Equatable {
   }
 }
 
+extension ReceiptDraft {
+  /// Makes `action`'s fix, besides adding an item, which needs naming first. The subtotal or total
+  /// it sets is calculated from then on when that comes to the same amount, so it keeps following
+  /// what it's made of.
+  func fix(with action: ReceiptBalanceNotice.Action) {
+    var calculated = splitInput
+    switch action {
+    case .addItem:
+      return
+    case .setSubtotal(let amount):
+      calculated.subtotal = nil
+      setSubtotal(ReceiptBalance(calculated).subtotal == amount ? nil : amount)
+    case .setTotal(let amount):
+      calculated.total = nil
+      setTotal(ReceiptBalance(calculated).total == amount ? nil : amount)
+    }
+  }
+}
+
 /// A notice's explanation and its fixes, shown in a row below the receipt's totals.
 struct ReceiptBalanceNoticeRow: View {
   let notice: ReceiptBalanceNotice

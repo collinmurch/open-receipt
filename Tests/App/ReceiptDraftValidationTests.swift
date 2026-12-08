@@ -1,3 +1,4 @@
+import ReceiptKit
 import XCTest
 
 @testable import open_receipt
@@ -80,10 +81,16 @@ final class ReceiptDraftValidationTests: XCTestCase {
   }
 
   func testZeroTotalIsShownBesideTotal() {
-    let draft = ReceiptDraft.fixture(items: ["Coffee": 4.5])
-    draft.total = 0
+    let draft = ReceiptDraft(receipt: ParsedReceipt(currency: "USD"))
 
     XCTAssertEqual(draft.issues(at: .amount(.total)), [.zeroTotal])
+  }
+
+  func testClearedTotalWithItemsIsNotZero() {
+    let draft = ReceiptDraft.fixture(items: ["Coffee": 4.5])
+    draft.setTotal(0)
+
+    XCTAssertTrue(draft.issues(at: .amount(.total)).isEmpty)
   }
 
   func testInvalidCurrencyIsShownBesideCurrency() {

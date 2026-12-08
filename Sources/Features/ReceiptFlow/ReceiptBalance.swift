@@ -34,8 +34,10 @@ nonisolated struct ReceiptBalance: Equatable, Sendable {
   let placement: SavingsPlacement
   /// What the items' line totals add up to.
   let itemsTotal: Money
-  /// The subtotal printed on the receipt, or `nil` when it doesn't show one.
+  /// The subtotal printed on the receipt or entered, or `nil` when it's calculated from the items.
   let printedSubtotal: Money?
+  /// The total printed on the receipt or entered, or `nil` when it's calculated.
+  let printedTotal: Money?
   /// The subtotal the items come to, with savings taken off where the receipt takes them off.
   /// `nil` when the receipt doesn't show a subtotal.
   let calculatedSubtotal: Money?
@@ -44,7 +46,8 @@ nonisolated struct ReceiptBalance: Equatable, Sendable {
   let calculatedTotal: Money
   /// How much the printed subtotal is over the items, negative when it's under.
   let subtotalDifference: Money
-  /// How much the printed total is over the subtotal and adjustments, negative when it's under.
+  /// How much the printed total is over the subtotal and adjustments, negative when it's under,
+  /// and zero for a calculated total.
   let totalDifference: Money
   /// `subtotalDifference` and `totalDifference` in the currency's smallest unit, which is what
   /// the split shares out.
@@ -81,19 +84,20 @@ nonisolated struct ReceiptBalance: Equatable, Sendable {
 
     let amounts = Amounts(
       items: input.items.reduce(0) { $0 + units($1.lineTotal) },
-      subtotal: input.subtotal > 0 ? units(input.subtotal) : nil,
+      subtotal: input.subtotal.flatMap { $0 != 0 ? units($0) : nil },
       charges: units(input.adjustments[.tax] ?? 0) + units(input.adjustments[.tip] ?? 0),
       savings: units(input.adjustments[.savings] ?? 0),
-      total: units(input.total))
+      total: input.total.flatMap { $0 != 0 ? units($0) : nil })
     let steps = amounts.steps(at: placement)
 
     self.placement = placement
     itemsTotal = amount(amounts.items)
     printedSubtotal = amounts.subtotal.map(amount)
+    printedTotal = amounts.total.map(amount)
     calculatedSubtotal = steps.subtotal.map(amount)
     calculatedTotal = amount(steps.total)
     subtotalDifferenceUnits = amounts.subtotal.map { $0 - (steps.subtotal ?? $0) } ?? 0
-    totalDifferenceUnits = amounts.total - steps.total
+    totalDifferenceUnits = amounts.total.map { $0 - steps.total } ?? 0
     subtotalDifference = amount(subtotalDifferenceUnits)
     totalDifference = amount(totalDifferenceUnits)
   }
@@ -102,7 +106,7 @@ nonisolated struct ReceiptBalance: Equatable, Sendable {
   /// whether they're in the item prices.
   private static func placements(for input: ReceiptSplitInput) -> [SavingsPlacement] {
     guard (input.adjustments[.savings] ?? 0) != 0 else { return [.afterSubtotal] }
-    return input.subtotal > 0
+    return (input.subtotal ?? 0) != 0
       ? SavingsPlacement.all : SavingsPlacement.all.filter { $0.isInItems == $0.isInSubtotal }
   }
 
@@ -142,6 +146,11 @@ nonisolated struct ReceiptBalance: Equatable, Sendable {
     printedSubtotal ?? itemsTotal
   }
 
+  /// The total the totals list shows: the printed one, or what its parts come to.
+  var total: Money {
+    printedTotal ?? calculatedTotal
+  }
+
   /// A receipt's amounts in the currency's smallest unit.
   private struct Amounts {
     let items: Int
@@ -149,7 +158,7 @@ nonisolated struct ReceiptBalance: Equatable, Sendable {
     /// Tax and tip.
     let charges: Int
     let savings: Int
-    let total: Int
+    let total: Int?
 
     func steps(at placement: SavingsPlacement) -> (subtotal: Int?, total: Int) {
       guard let subtotal else {

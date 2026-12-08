@@ -171,13 +171,13 @@ final class ReceiptAdjustmentQuestionTests: XCTestCase {
     XCTAssertEqual(draft.unconfirmedAdjustments, [.tax, .tip])
   }
 
-  func testConfirmingLeavesTotalThatWasNotRead() {
+  func testConfirmingRaisesTotalThatWasNotRead() {
     let draft = ReceiptDraft.fixture(items: ["Coffee": 4.5], total: 0)
     draft.askAboutMissingAdjustments()
 
     draft.confirm(.tip, amount: 0.90)
 
-    XCTAssertEqual(draft.total, 0)
+    XCTAssertEqual(draft.total, 5.40)
   }
 
   func testUnconfirmedAdjustmentsSurviveRoundTrip() throws {
