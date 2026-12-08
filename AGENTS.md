@@ -21,6 +21,7 @@ An iOS app that reads receipts and splits bills.
 - The simulator has no PCC, so it can only read sample receipts.
 - Reading is always an explicit action. Opening an unread receipt never calls PCC.
 - Users get a few free reads before buying Unlimited Reading. A retry or a resumed read counts as the same read, and a read that fails before any items appear gives its free read back. Keep this true when changing the read flow.
+- A receipt's subtotal and total are each either entered (printed on the receipt or typed) or calculated from their parts. Calculated ones follow every change. Entered ones never move with the items, which are checked against them instead; an entered total that adds up follows a new tax, tip, or savings, as when a tip is left after printing. Clearing a field calculates it again. A manual receipt starts with both calculated.
 - Debug builds can't reach StoreKit, so they use a stand-in purchase. Launch with `-DebugUnlimitedReading YES` to start unlocked.
 - The receipt background is a Metal shader, so builds need Xcode's Metal Toolchain component.
 

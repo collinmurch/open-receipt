@@ -54,7 +54,9 @@ struct ReceiptTotalsSection: View {
   private func editingRows(balance: ReceiptBalance) -> some View {
     amountField(
       "Subtotal", field: .subtotal,
-      value: Binding(get: { draft.subtotal }, set: { draft.setSubtotal($0) })
+      value: Binding(
+        get: { draft.enteredSubtotal ?? draft.subtotal }, set: { draft.setSubtotal($0) }),
+      caption: draft.isSubtotalCalculated ? "Calculated from the items" : nil
     )
     .id(Self.scrollID)
     ForEach(draft.adjustmentOrder) { adjustment in
@@ -65,8 +67,13 @@ struct ReceiptTotalsSection: View {
     }
     .onMove(perform: moveAdjustments)
     splitPicker
-    amountField("Total", field: .total, value: $draft.total, isEmphasized: true)
-      .id(ReceiptEditField.amount(.total))
+    amountField(
+      "Total", field: .total,
+      value: Binding(get: { draft.enteredTotal ?? draft.total }, set: { draft.setTotal($0) }),
+      isEmphasized: true,
+      caption: draft.isTotalCalculated ? "Calculated from the amounts above" : nil
+    )
+    .id(ReceiptEditField.amount(.total))
   }
 
   @ViewBuilder
@@ -262,15 +269,11 @@ struct ReceiptTotalsSection: View {
   private func perform(_ action: ReceiptBalanceNotice.Action) {
     focusedField.wrappedValue = nil
     draft.endEditing()
-    switch action {
-    case .addItem(let amount):
+    if case .addItem(let amount) = action {
       onAddItem(amount)
       return
-    case .setSubtotal(let amount):
-      withAnimation(.settle) { draft.setSubtotal(amount) }
-    case .setTotal(let amount):
-      withAnimation(.settle) { draft.total = amount }
     }
+    withAnimation(.settle) { draft.fix(with: action) }
     haptic.play(.success)
   }
 
@@ -278,10 +281,13 @@ struct ReceiptTotalsSection: View {
     _ title: String,
     field: ReceiptAmountField,
     value: Binding<Money>,
-    isEmphasized: Bool = false
+    isEmphasized: Bool = false,
+    caption: String? = nil
   ) -> some View {
     amountField(title, field: field, value: value, isEmphasized: isEmphasized) {
-      rowTitle(Text(title).fontWeight(isEmphasized ? .semibold : .regular), field: field)
+      rowTitle(
+        Text(title).fontWeight(isEmphasized ? .semibold : .regular), field: field,
+        caption: caption)
     }
   }
 

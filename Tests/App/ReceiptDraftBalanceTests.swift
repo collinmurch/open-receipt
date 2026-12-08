@@ -176,7 +176,7 @@ final class ReceiptDraftBalanceTests: XCTestCase {
     draft.addAdjustment(.tax)
     draft.beginEditing(.adjustment(.tax))
 
-    draft.total = 99
+    draft.setTotal(99)
     draft.tax = 2
 
     XCTAssertEqual(draft.total, 99)
@@ -217,7 +217,7 @@ final class ReceiptDraftBalanceTests: XCTestCase {
   func testTotalWithinHalfACentNeedsNoCorrection() {
     let draft = ReceiptDraft.fixture(items: ["Coffee": 4.5])
     draft.tip = 0.8125
-    draft.total = 5.31
+    draft.setTotal(5.31)
 
     XCTAssertTrue(draft.balance.isBalanced)
   }

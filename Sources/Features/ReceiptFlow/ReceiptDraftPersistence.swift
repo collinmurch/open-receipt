@@ -6,9 +6,11 @@ nonisolated struct ReceiptDraftPersistenceState {
   let backgroundStyle: ReceiptBackgroundStyle
   let merchantName: String
   let date: String
-  let subtotal: Money
+  /// The entered subtotal, or `nil` when it's calculated.
+  let subtotal: Money?
   let adjustments: ReceiptTotalAdjustments
-  let total: Money
+  /// The entered total, or `nil` when it's calculated.
+  let total: Money?
   let currency: String
   let payment: ReceiptPayment?
   let items: [ReceiptDraftItem]
@@ -31,14 +33,14 @@ nonisolated struct ReceiptDraftPersistenceState {
     backgroundStyle = document.presentation.backgroundStyle
     merchantName = receipt.merchant.name
     date = receipt.transaction.localDate
-    subtotal = try receipt.amounts.subtotal.requiredMoney()
+    subtotal = try receipt.amounts.entered(.subtotal, receipt.amounts.subtotal)
     var loadedAdjustments = ReceiptTotalAdjustments()
     for adjustment in receipt.amounts.adjustments {
       loadedAdjustments[adjustment.kind] = adjustment.kind.signed(
         try adjustment.amount.requiredMoney())
     }
     adjustments = loadedAdjustments
-    total = try receipt.amounts.total.requiredMoney()
+    total = try receipt.amounts.entered(.total, receipt.amounts.total)
     currency = receipt.currency
     payment = receipt.payment.map {
       ReceiptPayment(
@@ -138,7 +140,8 @@ nonisolated extension ReceiptDocument {
             label: kind.title,
             amount: DecimalString(draft.adjustments.signedAmount(of: kind)))
         },
-        total: DecimalString(draft.total)),
+        total: DecimalString(draft.total),
+        calculated: draft.calculatedAmounts),
       payment: draft.payment.map {
         Payment(
           method: $0.method,
@@ -163,6 +166,26 @@ nonisolated extension ReceiptDocument {
           participantIDs: $0.participantIDs.sorted { $0.uuidString < $1.uuidString })
       })
     return document
+  }
+}
+
+nonisolated extension ReceiptDocument.Amounts {
+  /// `amount` when it was entered, or `nil` when it's calculated. A zero amount is calculated,
+  /// which is how receipts saved before amounts could be calculated mark one.
+  fileprivate func entered(
+    _ kind: ReceiptDocument.CalculatedAmount, _ amount: DecimalString
+  ) throws -> Money? {
+    let money = try amount.requiredMoney()
+    return calculated?.contains(kind) == true || money == 0 ? nil : money
+  }
+}
+
+extension ReceiptDraft {
+  /// The amounts saved as calculated, or `nil` when there are none.
+  fileprivate var calculatedAmounts: [ReceiptDocument.CalculatedAmount]? {
+    let calculated: [ReceiptDocument.CalculatedAmount] =
+      (isSubtotalCalculated ? [.subtotal] : []) + (isTotalCalculated ? [.total] : [])
+    return calculated.isEmpty ? nil : calculated
   }
 }
 

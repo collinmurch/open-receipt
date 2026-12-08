@@ -20,7 +20,7 @@ final class ReceiptFlowSavingTests: XCTestCase, ReceiptFlowTesting {
     let recorder = Recorder<ReceiptDocument>()
     let (model, storage) = await reviewingModel(merchantName: "Saved", recorder: recorder)
     let draft = try XCTUnwrap(model.reviewingDraft)
-    draft.total = 12
+    draft.setTotal(12)
 
     let didSave = await model.flush(storage: storage)
 

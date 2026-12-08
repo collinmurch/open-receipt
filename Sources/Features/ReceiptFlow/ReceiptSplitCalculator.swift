@@ -53,9 +53,12 @@ nonisolated struct ReceiptParticipantShare: Identifiable, Equatable {
 nonisolated struct ReceiptSplitInput: Sendable {
   var items: [ReceiptDraftItem]
   var participants: [ReceiptParticipant]
-  var subtotal: Money
+  /// The subtotal printed on the receipt or entered, or `nil` (or zero) when it's calculated
+  /// from the items.
+  var subtotal: Money?
   var adjustments: ReceiptTotalAdjustments
-  var total: Money
+  /// The total printed on the receipt or entered, or `nil` (or zero) when it's calculated.
+  var total: Money?
   /// The currency whose smallest unit amounts are split in.
   var currency: String
   var adjustmentMethod: ReceiptAdjustmentSplitMethod
