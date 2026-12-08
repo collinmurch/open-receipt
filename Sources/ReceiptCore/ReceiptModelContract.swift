@@ -73,6 +73,42 @@ public nonisolated enum ReceiptModelContract {
       })
   }
 
+  /// The response the model was writing when `ReceiptStreamGuard` stopped it. It keeps the first
+  /// `itemCount` rows, then only those that make up the printed subtotal when some do.
+  static func response(
+    salvaging partial: Response.PartiallyGenerated,
+    itemCount: Int
+  ) -> Response {
+    let items = (partial.items ?? []).prefix(itemCount).map { item in
+      Item(
+        description: item.description ?? "",
+        quantity: item.quantity ?? 1,
+        lineTotal: item.lineTotal ?? 0)
+    }
+    let reconciled = ReceiptStreamGuard.reconciledCount(
+      lineTotals: items.map { amount($0.lineTotal) },
+      subtotal: amount(partial.subtotal ?? 0),
+      savings: amount(partial.savings ?? 0))
+    return Response(
+      merchantName: partial.merchantName ?? "",
+      date: partial.date ?? "",
+      subtotal: partial.subtotal ?? 0,
+      tip: partial.tip ?? 0,
+      savings: partial.savings ?? 0,
+      total: partial.total ?? 0,
+      currency: partial.currency ?? "",
+      payment: partial.payment.map { payment in
+        Payment(
+          method: payment.method ?? "",
+          last4: payment.last4 ?? "",
+          authCode: payment.authCode ?? "")
+      },
+      taxComponents: (partial.taxComponents ?? []).compactMap { component in
+        component.amount.map { TaxComponent(label: component.label ?? "", amount: $0) }
+      },
+      items: Array(items.prefix(reconciled ?? items.count)))
+  }
+
   private static func nonEmpty(_ value: String) -> String? {
     let trimmed = value.trimmed
     return trimmed.isEmpty ? nil : trimmed

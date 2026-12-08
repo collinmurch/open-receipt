@@ -17,6 +17,8 @@ public nonisolated enum ReceiptParserError: Error, LocalizedError, Equatable {
   case timedOut
   case refused
   case tooManyPages
+  /// The model stopped transcribing the receipt's items before it found any.
+  case unreadable
   case invalidResponse(String)
 
   public var errorDescription: String? {
@@ -41,6 +43,8 @@ public nonisolated enum ReceiptParserError: Error, LocalizedError, Equatable {
       "These photos couldn’t be read as a receipt. Try reading the receipt again."
     case .tooManyPages:
       "These photos are too large to read together. Remove a photo and try again."
+    case .unreadable:
+      "The items on this receipt couldn’t be read. Try a closer photo with the receipt upright."
     case .invalidResponse(let message):
       "The receipt response was invalid: \(message)"
     }
@@ -49,7 +53,7 @@ public nonisolated enum ReceiptParserError: Error, LocalizedError, Equatable {
   /// Whether the same request can succeed when it is tried again later.
   public var isRetryable: Bool {
     switch self {
-    case .emptyInput, .unsupportedModel, .refused, .tooManyPages: false
+    case .emptyInput, .unsupportedModel, .refused, .tooManyPages, .unreadable: false
     default: true
     }
   }
@@ -84,13 +88,15 @@ nonisolated enum ReceiptModelStatus: Sendable, Equatable {
         from: try await respond(pages: pages, configuration: .standard, onPreview: onPreview))
     }
 
-    /// Returns the model response encoded as the JSON that `ReceiptModelContract.receipt(from:)` decodes.
+    /// Returns the model response encoded as the JSON that `ReceiptModelContract.receipt(from:)`
+    /// decodes. It streams the way the app's reads do, reporting the receipt to `onPreview`.
     @concurrent public static func responseData(
       pages: [ReceiptPage],
-      configuration: ReceiptParserConfiguration = .standard
+      configuration: ReceiptParserConfiguration = .standard,
+      onPreview: @escaping @Sendable (ReceiptParsePreview) async -> Void = { _ in }
     ) async throws -> Data {
       try JSONEncoder().encode(
-        try await respond(pages: pages, configuration: configuration, onPreview: nil))
+        try await respond(pages: pages, configuration: configuration, onPreview: onPreview))
     }
 
     /// Prepares a session ahead of a likely request, such as when the scanner opens. The next
@@ -137,7 +143,7 @@ nonisolated enum ReceiptModelStatus: Sendable, Equatable {
     private static func respond(
       pages: [ReceiptPage],
       configuration: ReceiptParserConfiguration,
-      onPreview: (@Sendable (ReceiptParsePreview) async -> Void)?
+      onPreview: @Sendable (ReceiptParsePreview) async -> Void
     ) async throws -> ReceiptModelContract.Response {
       guard !pages.isEmpty else { throw ReceiptParserError.emptyInput }
 
@@ -162,15 +168,6 @@ nonisolated enum ReceiptModelStatus: Sendable, Equatable {
       let contextOptions = ContextOptions(reasoningLevel: configuration.reasoningLevel.modelValue)
 
       do {
-        guard let onPreview else {
-          let response = try await session.respond(
-            to: prompt,
-            generating: ReceiptModelContract.Response.self,
-            options: options,
-            contextOptions: contextOptions)
-          return response.content
-        }
-
         let stream = session.streamResponse(
           to: prompt,
           generating: ReceiptModelContract.Response.self,
@@ -182,6 +179,13 @@ nonisolated enum ReceiptModelStatus: Sendable, Equatable {
         var reportedAt = clock.now
         for try await snapshot in stream {
           latestContent = snapshot.rawContent
+          let lineTotals = (snapshot.content.items ?? []).map { $0.lineTotal.flatMap(Money.init) }
+          if let cutoff = ReceiptStreamGuard.cutoff(lineTotals: lineTotals) {
+            let response = ReceiptModelContract.response(
+              salvaging: snapshot.content, itemCount: cutoff)
+            guard !response.items.isEmpty else { throw ReceiptParserError.unreadable }
+            return response
+          }
           let preview = ReceiptModelContract.preview(from: snapshot.content)
           let isNewRow = preview.items.count != reported.items.count
           guard preview != reported, isNewRow || clock.now - reportedAt >= previewInterval

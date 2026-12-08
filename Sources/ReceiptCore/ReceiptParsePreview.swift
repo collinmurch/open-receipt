@@ -1,19 +1,19 @@
 /// A receipt as it is being read, built from a partially generated model response.
-nonisolated struct ReceiptParsePreview: Sendable, Equatable {
-  struct Item: Sendable, Equatable {
-    var description: String
-    var quantity: Double?
-    var lineTotal: Money?
+public nonisolated struct ReceiptParsePreview: Sendable, Equatable {
+  public struct Item: Sendable, Equatable {
+    public var description: String
+    public var quantity: Double?
+    public var lineTotal: Money?
   }
 
-  var merchantName: String?
-  var date: String?
-  var total: Money?
-  var currency: String?
-  var items: [Item] = []
+  public var merchantName: String?
+  public var date: String?
+  public var total: Money?
+  public var currency: String?
+  public var items: [Item] = []
 
   /// The sum of the line totals read so far.
-  var itemTotal: Money {
+  public var itemTotal: Money {
     items.reduce(.zero) { $0 + ($1.lineTotal ?? .zero) }
   }
 }

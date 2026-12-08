@@ -12,8 +12,14 @@ struct ReceiptModelResponse {
 enum ReceiptModelClient {
   typealias Respond = @Sendable ([ReceiptPage]) async throws -> Data
 
-  static func privateCloudCompute(configuration: ReceiptParserConfiguration) -> Respond {
-    { try await ReceiptParser.responseData(pages: $0, configuration: configuration) }
+  static func privateCloudCompute(
+    configuration: ReceiptParserConfiguration,
+    onPreview: @escaping @Sendable (ReceiptParsePreview) async -> Void = { _ in }
+  ) -> Respond {
+    {
+      try await ReceiptParser.responseData(
+        pages: $0, configuration: configuration, onPreview: onPreview)
+    }
   }
 
   static func response(
