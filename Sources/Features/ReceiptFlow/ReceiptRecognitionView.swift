@@ -1,3 +1,4 @@
+import ReceiptKit
 import SwiftUI
 
 /// A receipt while the model reads it. Rows appear as the model writes them, laid out like the

@@ -6,6 +6,7 @@ An iOS app that reads receipts and splits bills.
 
 - Apple platforms only: Swift, SwiftUI, and the iOS SDK.
 - Scanned or imported receipt images go straight to `PrivateCloudComputeLanguageModel` (PCC). The model reads the receipt; our code decodes and validates its response.
+- The receipt engine, `Sources/ReceiptCore`, builds as the ReceiptKit framework, and the app and ReceiptLab only see its public API. `ReceiptParser.read` is its single entry point: it scales pages to `ReceiptPage.maximumPixelDimension`, enforces `ReceiptParser.Limits`, reports previews, and decodes the result. The model behind it is a `ReceiptModel`, a stream of partial responses, so tests and the harness drive the same path with scripted or recorded responses.
 - Never add heuristics tailored to specific fixtures. Recognition must work from the images alone.
 
 ## Layout
@@ -39,8 +40,8 @@ Use `make` for everything, run from the repository root. Run `make help` to see 
 Example: `make receipts of=whole-foods-1 format=summary`
 
 - `of=` runs one fixture (`name`), one sample (`name/n`), or a path.
-- `cached=1` replays saved responses instead of calling PCC. A response is only reused when the prompt, instructions, image, and contract version all match exactly.
-- When you change generation options, bump `ReceiptModelContract.version`.
+- `cached=1` replays saved responses instead of calling PCC. Each live run records every partial response, so a replay streams through `ReceiptParser.read` just as the live read did. A recording is only reused when the pages sent, `ReceiptModelContract.requestDescription` (instructions, prompt, response schema, contract version), and the configuration all match exactly.
+- When you change generation options, bump `ReceiptModelContract.version`, since they aren't part of the cache key.
 - `live=1` prints each item as the model writes it. Use it when a read hangs or runs away: the harness streams through the same path as the app.
 - `filter=`, `head=`, and `tail=` trim the output, since you can't pipe it.
 - `reasoning=` and `max_pixels=` try settings other than the shipped `ReceiptParserConfiguration.standard`. Compare accuracy and speed before changing the standard.
@@ -74,8 +75,8 @@ Example: `make screenshot of=review appearance=both name=after`
 
 - No emojis in code, comments, logs, or commit messages unless asked.
 - Comment only public APIs or genuinely non-obvious logic.
-- The app target isolates to the main actor by default. Views, observable models, and UIKit bridges rely on that. Models, services, and pure logic are `nonisolated`, since storage actors and off-main work use them. `Sources/ReceiptCore` is `nonisolated` throughout, because the parser package compiles it too. Mark CPU-heavy async work `@concurrent`, since a `nonisolated` async function runs on its caller's actor.
+- The app target isolates to the main actor by default. Views, observable models, and UIKit bridges rely on that. Models, services, and pure logic are `nonisolated`, since storage actors and off-main work use them. `Sources/ReceiptCore` is `nonisolated` throughout, because the app and ReceiptLab call it from any isolation. Mark CPU-heavy async work `@concurrent`, since a `nonisolated` async function runs on its caller's actor.
 - Amounts are `Money`, an exact decimal without a currency. The model's `Double`s become `Money` once, in `ReceiptModelContract`, and a receipt's currency only matters where amounts are rounded to its smallest unit, through `ReceiptCurrency`. Keep `Double` for quantities, percentages, and drawing.
 - Prefer many small, focused tests over large table-driven ones.
 - In user-facing text, "scan" means only the document camera (and "Scan. Split. Settle."). "Read" means the model reading a scanned or imported receipt, and that's what free reads and Unlimited Reading count.
-- Tests must never call PCC, because it uses quota. In app tests, inject a `ReceiptParsingClient` (never `.standard` or `.live`). In harness tests, use a fake `ReceiptModelClient.Respond`. Only `make receipts` makes live calls.
+- Tests must never call PCC, because it uses quota. In app tests, inject a `ReceiptParsingClient` (never `.standard` or `.live`). In engine and harness tests, use a scripted `ReceiptModel`, such as `ReceiptModel.replaying`. Only `make receipts` makes live calls.

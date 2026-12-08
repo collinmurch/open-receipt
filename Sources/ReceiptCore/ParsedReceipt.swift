@@ -37,7 +37,6 @@ public nonisolated struct ParsedReceipt: Sendable {
   public var currency: String
   public var payment: ReceiptPayment?
   public var items: [ReceiptItem]
-  public var warnings: [String]
 
   public init(
     merchantName: String = "",
@@ -49,8 +48,7 @@ public nonisolated struct ParsedReceipt: Sendable {
     total: Money = 0,
     currency: String = "USD",
     payment: ReceiptPayment? = nil,
-    items: [ReceiptItem] = [],
-    warnings: [String] = []
+    items: [ReceiptItem] = []
   ) {
     self.merchantName = merchantName
     self.date = date
@@ -62,6 +60,5 @@ public nonisolated struct ParsedReceipt: Sendable {
     self.currency = currency
     self.payment = payment
     self.items = items
-    self.warnings = warnings
   }
 }

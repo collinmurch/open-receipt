@@ -3,6 +3,10 @@ import Foundation
 import ImageIO
 
 public nonisolated struct ReceiptPage: Sendable {
+  /// The longest side, in pixels, of a page the model reads. Larger pages are scaled down before
+  /// they are sent, so every way a page is made reaches the model at the same size.
+  public static let maximumPixelDimension = 4096
+
   public let image: CGImage
   public let orientation: CGImagePropertyOrientation
 
@@ -24,5 +28,12 @@ public nonisolated struct ReceiptPage: Sendable {
     self.init(
       image: image,
       orientation: rawOrientation.flatMap(CGImagePropertyOrientation.init(rawValue:)) ?? .up)
+  }
+
+  /// This page scaled down so its longest side is at most `maxPixelDimension`.
+  func prepared(maxPixelDimension: Int) -> ReceiptPage {
+    guard let image = ReceiptImageNormalizer.downscaled(image, maxPixelDimension: maxPixelDimension)
+    else { return self }
+    return ReceiptPage(image: image, orientation: orientation)
   }
 }

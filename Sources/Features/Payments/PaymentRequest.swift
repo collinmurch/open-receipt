@@ -1,4 +1,5 @@
 import Foundation
+import ReceiptKit
 
 /// A payment request ready to open.
 nonisolated struct PaymentRequest {
@@ -74,7 +75,7 @@ nonisolated struct PaymentRequest {
     note: String,
     locale: Locale = .autoupdatingCurrent
   ) -> String? {
-    guard ReceiptValidator.isCurrencyCode(currency) else { return nil }
+    guard CurrencyCode.isWellFormed(currency) else { return nil }
     let request =
       "Could you pay me \(amount.formatted(.currency(code: currency).locale(locale))) when you get a chance?"
     let note = note.trimmed

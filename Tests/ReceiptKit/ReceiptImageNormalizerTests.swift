@@ -3,11 +3,7 @@ import Foundation
 import ImageIO
 import XCTest
 
-#if SWIFT_PACKAGE
-  @testable import ReceiptKit
-#else
-  @testable import open_receipt
-#endif
+@testable import ReceiptKit
 
 final class ReceiptImageNormalizerTests: XCTestCase {
   func testNormalizesUpMirroredOrientation() throws {

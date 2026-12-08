@@ -1,3 +1,4 @@
+import ReceiptKit
 import SwiftUI
 
 nonisolated struct ReceiptParsingClient: Sendable {
@@ -106,11 +107,11 @@ nonisolated struct ReceiptParsingClient: Sendable {
   #else
     static let live = ReceiptParsingClient(
       stream: { pages, onPreview in
-        try await ReceiptParser.parse(pages: pages, onPreview: onPreview)
+        try await ReceiptParser.read(pages, onPreview: onPreview)
       },
-      prewarm: { ReceiptParser.prewarm() },
-      status: { ReceiptParser.status() },
-      showLimitIncrease: { ReceiptParser.showLimitIncrease() })
+      prewarm: { ReceiptModel.privateCloudCompute.prewarm() },
+      status: { ReceiptModel.privateCloudCompute.status() },
+      showLimitIncrease: { ReceiptModel.privateCloudCompute.showLimitIncrease() })
   #endif
 
   /// The live parser, or the sample while a testing build has sample receipts on. The setting is

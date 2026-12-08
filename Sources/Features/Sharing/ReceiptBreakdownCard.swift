@@ -1,3 +1,4 @@
+import ReceiptKit
 import SwiftUI
 
 /// A breakdown drawn as a torn receipt slip over the receipt's colors, for sharing as an image.

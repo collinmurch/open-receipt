@@ -1,4 +1,5 @@
 import Foundation
+import ReceiptKit
 
 extension ReceiptDraft {
   var normalizedCurrency: String {

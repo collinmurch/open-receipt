@@ -31,7 +31,8 @@ struct ReceiptLabRunner {
   let cacheDirectory: URL
   let cachedOnly: Bool
   let configuration: ReceiptParserConfiguration
-  let respond: ReceiptModelClient.Respond
+  let model: ReceiptModel
+  var onPreview: @Sendable (ReceiptParsePreview) async -> Void = { _ in }
 
   func run(
     at url: URL,
@@ -142,13 +143,15 @@ struct ReceiptLabRunner {
   private func runFixture(_ fixture: ResolvedFixture) async -> FixtureRunResult {
     do {
       let pages = try ReceiptInputLoader.loadFile(fixture.sourceURL)
-      let response = try await ReceiptModelClient.response(
-        pages: pages,
-        cacheDirectory: cacheDirectory,
-        cachedOnly: cachedOnly,
+      let clock = ContinuousClock()
+      let started = clock.now
+      let receipt = try await ReceiptParser.read(
+        pages,
+        model: ReceiptModelCache.model(
+          wrapping: model, in: cacheDirectory, cachedOnly: cachedOnly),
         configuration: configuration,
-        respond: respond)
-      let receipt = try ReceiptModelContract.receipt(from: response.content)
+        onPreview: onPreview)
+      let duration = cachedOnly ? 0 : (clock.now - started) / .seconds(1)
       let evaluation = try evaluationResult(for: receipt, fixture: fixture)
       return FixtureRunResult(
         label: fixture.label,
@@ -157,8 +160,8 @@ struct ReceiptLabRunner {
         receipt: receipt,
         evaluation: evaluation,
         parseError: nil,
-        durationSeconds: response.durationSeconds,
-        wasCached: response.wasCached)
+        durationSeconds: duration,
+        wasCached: cachedOnly)
     } catch {
       return FixtureRunResult(
         label: fixture.label,

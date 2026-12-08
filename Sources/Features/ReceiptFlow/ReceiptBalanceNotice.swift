@@ -1,3 +1,4 @@
+import ReceiptKit
 import SwiftUI
 
 /// Explains one step of a receipt that doesn't add up: what the receipt prints, what its parts

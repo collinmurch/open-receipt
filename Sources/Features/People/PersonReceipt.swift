@@ -1,4 +1,5 @@
 import Foundation
+import ReceiptKit
 
 /// A receipt a saved person is on, with what they owe on it.
 nonisolated struct PersonReceipt: Identifiable, Sendable {

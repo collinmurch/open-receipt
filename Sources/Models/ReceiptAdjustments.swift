@@ -1,4 +1,5 @@
 import Foundation
+import ReceiptKit
 
 nonisolated enum ReceiptTotalAdjustment: String, CaseIterable, Codable, Hashable, Identifiable,
   Sendable

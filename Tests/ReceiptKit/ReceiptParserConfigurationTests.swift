@@ -1,10 +1,6 @@
 import XCTest
 
-#if SWIFT_PACKAGE
-  @testable import ReceiptKit
-#else
-  @testable import open_receipt
-#endif
+@testable import ReceiptKit
 
 final class ReceiptParserConfigurationTests: XCTestCase {
   func testStandardConfigurationHasNoVariant() {

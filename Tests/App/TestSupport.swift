@@ -1,4 +1,5 @@
 import Foundation
+import ReceiptKit
 import Synchronization
 import XCTest
 
@@ -245,7 +246,8 @@ extension ReceiptRecognitionCenter {
     storage: ReceiptStorageClient = .recognizing(),
     access: ReadingAccess = .unlimited(),
     owner: ReceiptOwner? = nil,
-    connectivity: ReceiptConnectivity = .immediate
+    connectivity: ReceiptConnectivity = .immediate,
+    activity: ReceiptReadActivityClient = .inactive
   ) -> ReceiptRecognitionCenter {
     ReceiptRecognitionCenter(
       parsingClient: parsingClient,
@@ -253,6 +255,7 @@ extension ReceiptRecognitionCenter {
       access: access,
       owner: { owner },
       connectivity: connectivity,
+      activity: activity,
       connectionRetryDelay: .zero)
   }
 }

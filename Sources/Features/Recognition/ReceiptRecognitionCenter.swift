@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import Observation
+import ReceiptKit
 
 /// Owns every receipt being read. Recognition starts the moment pages exist, writes the scan to
 /// storage alongside the model request, and finishes even if the person leaves the receipt.
@@ -16,6 +17,7 @@ final class ReceiptRecognitionCenter {
   private let storage: ReceiptStorageClient
   private let access: ReadingAccess
   private let connectivity: ReceiptConnectivity
+  private let activity: ReceiptReadActivityClient
   private let connectionRetryDelay: Duration
   private let owner: @Sendable () async -> ReceiptOwner?
   @ObservationIgnored private var isResumingDeferredReads = false
@@ -27,6 +29,7 @@ final class ReceiptRecognitionCenter {
     access: ReadingAccess,
     owner: @escaping @Sendable () async -> ReceiptOwner? = { nil },
     connectivity: ReceiptConnectivity = .live,
+    activity: ReceiptReadActivityClient = .live,
     connectionRetryDelay: Duration = .seconds(2)
   ) {
     self.parsingClient = parsingClient
@@ -34,6 +37,7 @@ final class ReceiptRecognitionCenter {
     self.access = access
     self.owner = owner
     self.connectivity = connectivity
+    self.activity = activity
     self.connectionRetryDelay = connectionRetryDelay
   }
 
@@ -256,17 +260,17 @@ final class ReceiptRecognitionCenter {
 
   private func run(_ recognition: ReceiptRecognition) async -> ReceiptRecognition.Outcome {
     // A retry of a receipt that was already read only saves it, which needs no system progress.
-    let activity = ReceiptReadActivity(
-      continuesInBackground: recognition.isUserInitiated && recognition.parsedReceipt == nil,
-      onExpiration: { [weak recognition] in recognition?.task?.cancel() })
+    let activity = self.activity.begin(
+      recognition.isUserInitiated && recognition.parsedReceipt == nil
+    ) { [weak recognition] in recognition?.task?.cancel() }
     let outcome = await read(recognition, activity: activity)
-    activity.end(succeeded: outcome.isRecognized)
+    activity.end(outcome.isRecognized)
     return outcome
   }
 
   private func read(
     _ recognition: ReceiptRecognition,
-    activity: ReceiptReadActivity
+    activity: ReceiptReadActivityClient.Activity
   ) async -> ReceiptRecognition.Outcome {
     let storedDocument = self.storedDocument(for: recognition)
     let attemptedAt = Date()
@@ -324,7 +328,7 @@ final class ReceiptRecognitionCenter {
 
   private func parsedReceipt(
     for recognition: ReceiptRecognition,
-    activity: ReceiptReadActivity
+    activity: ReceiptReadActivityClient.Activity
   ) async throws -> ParsedReceipt {
     if let parsedReceipt = recognition.parsedReceipt { return parsedReceipt }
     if case .limitReached(let resetDate, _) = modelStatus {
@@ -336,7 +340,7 @@ final class ReceiptRecognitionCenter {
       do {
         return try await parsingClient.stream(recognition.scan.pages) { @MainActor preview in
           recognition.update(preview)
-          activity.reportProgress(itemCount: preview.items.count)
+          activity.reportProgress(preview.items.count)
         }
       } catch ReceiptParserError.connectionUnavailable
         where connectionRetries < Self.connectionRetryLimit

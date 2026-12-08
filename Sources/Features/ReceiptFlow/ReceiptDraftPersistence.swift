@@ -1,4 +1,5 @@
 import Foundation
+import ReceiptKit
 
 nonisolated struct ReceiptDraftPersistenceState {
   let id: UUID

@@ -1,4 +1,5 @@
 import CoreTransferable
+import ReceiptKit
 import SwiftUI
 import UniformTypeIdentifiers
 

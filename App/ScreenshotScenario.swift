@@ -1,3 +1,5 @@
+import ReceiptKit
+
 #if DEBUG
   import SwiftUI
 

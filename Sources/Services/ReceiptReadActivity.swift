@@ -2,6 +2,32 @@ import BackgroundTasks
 import Synchronization
 import UIKit
 
+/// Begins the system activity that keeps a read running in the background, so tests can read
+/// without one.
+struct ReceiptReadActivityClient {
+  struct Activity {
+    var reportProgress: @MainActor (_ itemCount: Int) -> Void
+    var end: @MainActor (_ succeeded: Bool) -> Void
+  }
+
+  /// Begins the activity for one read. `onExpiration` runs when the person stops the read from
+  /// its system progress or the system ends it, and must stop the read.
+  var begin:
+    @MainActor (
+      _ continuesInBackground: Bool, _ onExpiration: @escaping @MainActor @Sendable () -> Void
+    ) -> Activity
+
+  static let live = ReceiptReadActivityClient { continuesInBackground, onExpiration in
+    let activity = ReceiptReadActivity(
+      continuesInBackground: continuesInBackground, onExpiration: onExpiration)
+    return Activity(reportProgress: activity.reportProgress, end: activity.end)
+  }
+
+  static let inactive = ReceiptReadActivityClient { _, _ in
+    Activity(reportProgress: { _ in }, end: { _ in })
+  }
+}
+
 /// Keeps a receipt read running after the app moves to the background. A read someone started
 /// becomes a continued processing task, which the system shows with its progress and lets finish;
 /// otherwise the app asks for the short background time UIKit allows.
@@ -9,8 +35,6 @@ final class ReceiptReadActivity {
   private var backgroundTaskID = UIBackgroundTaskIdentifier.invalid
   private let continuedProcessing: ContinuedProcessing?
 
-  /// `onExpiration` runs when the person stops the read from its system progress or the system
-  /// ends it, and must stop the read.
   init(continuesInBackground: Bool, onExpiration: @escaping @MainActor @Sendable () -> Void) {
     continuedProcessing =
       continuesInBackground ? ContinuedProcessing.submit(onExpiration: onExpiration) : nil

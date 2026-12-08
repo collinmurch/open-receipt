@@ -1,4 +1,5 @@
 import CoreGraphics
+import ReceiptKit
 import XCTest
 
 @testable import open_receipt

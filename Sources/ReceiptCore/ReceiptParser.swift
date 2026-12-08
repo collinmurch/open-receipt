@@ -1,7 +1,6 @@
 import Foundation
 
 #if os(macOS) || !targetEnvironment(simulator)
-  import CoreGraphics
   import FoundationModels
   import Synchronization
 #endif
@@ -65,200 +64,121 @@ public nonisolated enum ReceiptParserError: Error, LocalizedError, Equatable {
 }
 
 /// Whether receipt reading can run right now, for showing persistent status before a read.
-nonisolated enum ReceiptModelStatus: Sendable, Equatable {
+public nonisolated enum ReceiptModelStatus: Sendable, Equatable {
   case available
   case approachingLimit(canIncreaseLimit: Bool)
   case limitReached(resetDate: Date?, canIncreaseLimit: Bool)
   case unavailable(String)
 }
 
-// The simulator runtime lacks the parser's FoundationModels symbols, so it reads sample receipts.
 #if os(macOS) || !targetEnvironment(simulator)
   public nonisolated enum ReceiptParser {
-    /// Parses `pages`, reporting the receipt to `onPreview` as it is read.
-    @concurrent static func parse(
-      pages: [ReceiptPage],
-      onPreview: @escaping @Sendable (ReceiptParsePreview) async -> Void
-    ) async throws -> ParsedReceipt {
-      ReceiptModelContract.receipt(
-        from: try await respond(pages: pages, configuration: .standard, onPreview: onPreview))
+    /// How long a read may run before it fails as `ReceiptParserError.timedOut`.
+    public struct Limits: Sendable {
+      /// Until the model writes anything, which includes sending the pages and reasoning.
+      public var firstResponse: Duration
+      /// Between two growths of the response once it has started.
+      public var stall: Duration
+      /// For the whole read. This also stops a model that keeps writing and never finishes.
+      public var total: Duration
+
+      public init(firstResponse: Duration, stall: Duration, total: Duration) {
+        self.firstResponse = firstResponse
+        self.stall = stall
+        self.total = total
+      }
+
+      public static let standard = Limits(
+        firstResponse: .seconds(120), stall: .seconds(45), total: .seconds(300))
     }
 
-    /// Returns the model response encoded as the JSON that `ReceiptModelContract.receipt(from:)`
-    /// decodes. It streams the way the app's reads do, reporting the receipt to `onPreview`.
-    @concurrent public static func responseData(
-      pages: [ReceiptPage],
+    /// Reads `pages` with `model`, reporting the receipt to `onPreview` as it is written.
+    @concurrent public static func read(
+      _ pages: [ReceiptPage],
+      model: ReceiptModel = .privateCloudCompute,
       configuration: ReceiptParserConfiguration = .standard,
+      limits: Limits = .standard,
       onPreview: @escaping @Sendable (ReceiptParsePreview) async -> Void = { _ in }
-    ) async throws -> Data {
-      try JSONEncoder().encode(
-        try await respond(pages: pages, configuration: configuration, onPreview: onPreview))
-    }
-
-    /// Prepares a session ahead of a likely request, such as when the scanner opens. The next
-    /// parse uses it. A session that is already warm is kept.
-    static func prewarm() {
-      guard model.isAvailable, prewarmedSession.withLock({ $0 == nil }) else { return }
-      let session = makeSession()
-      session.prewarm(promptPrefix: Prompt { ReceiptModelContract.prompt })
-      prewarmedSession.withLock { $0 = session }
-    }
-
-    /// The current availability and quota of the receipt model. Reading it inside a SwiftUI view
-    /// body tracks changes, because the model is observable.
-    static func status() -> ReceiptModelStatus {
-      if case .unavailable(let reason) = model.availability {
-        return .unavailable(description(of: reason))
+    ) async throws -> ParsedReceipt {
+      guard !pages.isEmpty else { throw ReceiptParserError.emptyInput }
+      let prepared = pages.map { $0.prepared(maxPixelDimension: configuration.maxPixelDimension) }
+      let responses = model.respond(prepared, configuration)
+      let content = try await withLimits(limits) { progress in
+        try await finalContent(of: responses, progress: progress, onPreview: onPreview)
       }
-      let quota = model.quotaUsage
-      let canIncreaseLimit = quota.limitIncreaseSuggestion != nil
-      switch quota.status {
-      case .limitReached:
-        return .limitReached(resetDate: quota.resetDate, canIncreaseLimit: canIncreaseLimit)
-      case .belowLimit(let usage):
-        return usage.isApproachingLimit
-          ? .approachingLimit(canIncreaseLimit: canIncreaseLimit) : .available
-      @unknown default:
-        return .available
+      do {
+        return ReceiptModelContract.receipt(from: try ReceiptModelContract.Response(content))
+      } catch {
+        throw ReceiptParserError.invalidResponse(error.localizedDescription)
       }
     }
 
-    /// Shows the system offer to raise the receipt reading limit, when one exists.
-    static func showLimitIncrease() {
-      model.quotaUsage.limitIncreaseSuggestion?.show()
-    }
-
-    private static let model = PrivateCloudComputeLanguageModel()
-    private static let prewarmedSession = Mutex<LanguageModelSession?>(nil)
     private static let previewInterval = Duration.milliseconds(60)
 
-    private static func makeSession() -> LanguageModelSession {
-      LanguageModelSession(model: model, instructions: ReceiptModelContract.instructions)
+    private final class Progress: Sendable {
+      private let lastResponse = Mutex<ContinuousClock.Instant?>(nil)
+
+      var last: ContinuousClock.Instant? { lastResponse.withLock { $0 } }
+
+      func record() {
+        lastResponse.withLock { $0 = .now }
+      }
     }
 
-    private static func respond(
-      pages: [ReceiptPage],
-      configuration: ReceiptParserConfiguration,
+    /// Runs `body` against a watchdog that throws once a limit passes, which cancels `body`.
+    private static func withLimits(
+      _ limits: Limits,
+      body: @escaping @Sendable (Progress) async throws -> GeneratedContent
+    ) async throws -> GeneratedContent {
+      let progress = Progress()
+      let started = ContinuousClock.now
+      return try await withThrowingTaskGroup(of: GeneratedContent?.self) { group in
+        group.addTask { try await body(progress) }
+        group.addTask {
+          while true {
+            let last = progress.last
+            let idleDeadline = last.map { $0 + limits.stall } ?? started + limits.firstResponse
+            let deadline = min(idleDeadline, started + limits.total)
+            let now = ContinuousClock.now
+            if now >= deadline { throw ReceiptParserError.timedOut }
+            // Responses only move the deadline later, except the first, whose stall deadline
+            // can come before the deadline for a first response.
+            let wake = last == nil ? min(deadline, now + limits.stall) : deadline
+            try await Task.sleep(until: wake, clock: .continuous)
+          }
+        }
+        defer { group.cancelAll() }
+        guard case let content?? = try await group.next() else { throw CancellationError() }
+        return content
+      }
+    }
+
+    private static func finalContent(
+      of responses: ReceiptModel.Responses,
+      progress: Progress,
       onPreview: @Sendable (ReceiptParsePreview) async -> Void
-    ) async throws -> ReceiptModelContract.Response {
-      guard !pages.isEmpty else { throw ReceiptParserError.emptyInput }
-
-      if case .unavailable(let reason) = model.availability {
-        throw ReceiptParserError.modelUnavailable(description(of: reason))
+    ) async throws -> GeneratedContent {
+      var latest: GeneratedContent?
+      var reported = ReceiptParsePreview()
+      var reportedAt = ContinuousClock.now
+      for try await content in responses {
+        progress.record()
+        latest = content
+        guard let partial = try? ReceiptModelContract.Response.PartiallyGenerated(content)
+        else { continue }
+        let preview = ReceiptModelContract.preview(from: partial)
+        let isNewRow = preview.items.count != reported.items.count
+        guard preview != reported, isNewRow || reportedAt.duration(to: .now) >= previewInterval
+        else { continue }
+        reported = preview
+        reportedAt = .now
+        await onPreview(preview)
       }
-      guard model.capabilities.contains(.guidedGeneration), model.capabilities.contains(.vision)
-      else {
-        throw ReceiptParserError.unsupportedModel
+      try Task.checkCancellation()
+      guard let latest else {
+        throw ReceiptParserError.invalidResponse("The model returned no content.")
       }
-
-      let attachments = pages.enumerated().map { index, page in
-        Attachment(image(for: page, configuration: configuration), orientation: page.orientation)
-          .label(ReceiptModelContract.imageLabel(at: index))
-      }
-      let prompt = Prompt {
-        ReceiptModelContract.prompt
-        attachments
-      }
-      let session = prewarmedSession.withLock { $0.take() } ?? makeSession()
-      let options = GenerationOptions(samplingMode: .greedy)
-      let contextOptions = ContextOptions(reasoningLevel: configuration.reasoningLevel.modelValue)
-
-      do {
-        let stream = session.streamResponse(
-          to: prompt,
-          generating: ReceiptModelContract.Response.self,
-          options: options,
-          contextOptions: contextOptions)
-        let clock = ContinuousClock()
-        var latestContent: GeneratedContent?
-        var reported = ReceiptParsePreview()
-        var reportedAt = clock.now
-        for try await snapshot in stream {
-          latestContent = snapshot.rawContent
-          let preview = ReceiptModelContract.preview(from: snapshot.content)
-          let isNewRow = preview.items.count != reported.items.count
-          guard preview != reported, isNewRow || clock.now - reportedAt >= previewInterval
-          else { continue }
-          reported = preview
-          reportedAt = clock.now
-          await onPreview(preview)
-        }
-        guard let latestContent else {
-          throw ReceiptParserError.invalidResponse("The model returned no content.")
-        }
-        return try ReceiptModelContract.Response(latestContent)
-      } catch let error as CancellationError {
-        throw error
-      } catch {
-        throw parserError(for: error)
-      }
-    }
-
-    private static func image(
-      for page: ReceiptPage,
-      configuration: ReceiptParserConfiguration
-    ) -> CGImage {
-      guard let maxPixelDimension = configuration.maxPixelDimension else { return page.image }
-      return ReceiptImageNormalizer.downscaled(page.image, maxPixelDimension: maxPixelDimension)
-        ?? page.image
-    }
-
-    static func parserError(for error: any Error) -> ReceiptParserError {
-      switch error {
-      case let error as ReceiptParserError:
-        return error
-      case let error as PrivateCloudComputeLanguageModel.Error:
-        switch error {
-        case .quotaLimitReached(let details):
-          return .quotaLimitReached(resetDate: details.resetDate)
-        case .networkFailure:
-          return .connectionUnavailable
-        case .serviceUnavailable:
-          return .serviceUnavailable
-        @unknown default:
-          return .invalidResponse(error.localizedDescription)
-        }
-      case let error as LanguageModelError:
-        switch error {
-        case .rateLimited(let details):
-          return .rateLimited(resetDate: details.resetDate)
-        case .timeout:
-          return .timedOut
-        case .guardrailViolation, .refusal:
-          return .refused
-        case .contextSizeExceeded:
-          return .tooManyPages
-        default:
-          return .invalidResponse(error.localizedDescription)
-        }
-      case is URLError:
-        return .connectionUnavailable
-      default:
-        return .invalidResponse(error.localizedDescription)
-      }
-    }
-
-    private static func description(
-      of reason: PrivateCloudComputeLanguageModel.Availability.UnavailableReason
-    ) -> String {
-      switch reason {
-      case .deviceNotEligible:
-        "Reading receipts needs a device that supports Apple Intelligence."
-      case .systemNotReady:
-        "Receipt reading isn’t ready yet. Make sure Apple Intelligence is turned on."
-      @unknown default:
-        "Receipt reading is unavailable on this device."
-      }
-    }
-  }
-
-  nonisolated extension ReceiptParserConfiguration.ReasoningLevel {
-    fileprivate var modelValue: ContextOptions.ReasoningLevel {
-      switch self {
-      case .light: .light
-      case .moderate: .moderate
-      case .deep: .deep
-      }
+      return latest
     }
   }
 #endif

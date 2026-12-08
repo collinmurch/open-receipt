@@ -1,4 +1,5 @@
 import Foundation
+import ReceiptKit
 
 /// One of a receipt's amounts outside its items.
 nonisolated enum ReceiptAmountField: Hashable {
@@ -64,7 +65,7 @@ extension ReceiptDraft {
 
   func uncachedIssues() -> [ReceiptIssue] {
     var issues: [ReceiptIssue] = []
-    if !ReceiptValidator.isCurrencyCode(normalizedCurrency) {
+    if !CurrencyCode.isWellFormed(normalizedCurrency) {
       issues.append(.invalidCurrency)
     }
     issues += items.flatMap(\.issues)

@@ -1,9 +1,9 @@
 import CoreGraphics
 import ImageIO
 
-nonisolated enum ReceiptImageNormalizer {
+public nonisolated enum ReceiptImageNormalizer {
   /// Returns an image whose pixels include the supplied display orientation.
-  static func normalized(
+  public static func normalized(
     _ image: CGImage,
     orientation: CGImagePropertyOrientation
   ) -> CGImage? {
@@ -57,7 +57,7 @@ nonisolated enum ReceiptImageNormalizer {
 
   /// Returns an image whose longest side is at most `maxPixelDimension`, or `image` itself when
   /// it already fits.
-  static func downscaled(_ image: CGImage, maxPixelDimension: Int) -> CGImage? {
+  public static func downscaled(_ image: CGImage, maxPixelDimension: Int) -> CGImage? {
     let longestSide = max(image.width, image.height)
     guard maxPixelDimension > 0, longestSide > maxPixelDimension else { return image }
 

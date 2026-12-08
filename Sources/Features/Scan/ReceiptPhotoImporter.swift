@@ -1,12 +1,9 @@
 import ImageIO
 import PhotosUI
+import ReceiptKit
 import SwiftUI
 
 nonisolated enum ReceiptPhotoImporter {
-  /// The longest side of an imported page. Photos are decoded straight to this size, which keeps
-  /// a 48-megapixel photo from being expanded to full resolution in memory.
-  static let maximumPixelDimension = 4096
-
   /// Why none of the selected photos became pages.
   static let unreadableDescription =
     "The selected images couldn’t be opened. Select different images."
@@ -32,10 +29,12 @@ nonisolated enum ReceiptPhotoImporter {
     return loaded.sorted { $0.index < $1.index }.map(\.page)
   }
 
-  /// Decodes an upright page no larger than `maximumPixelDimension` on its longest side.
+  /// Decodes an upright page no larger than `maximumPixelDimension` on its longest side. Photos
+  /// are decoded straight to the size the model reads, which keeps a 48-megapixel photo from
+  /// being expanded to full resolution in memory.
   static func page(
     from data: Data,
-    maximumPixelDimension: Int = ReceiptPhotoImporter.maximumPixelDimension
+    maximumPixelDimension: Int = ReceiptPage.maximumPixelDimension
   ) -> ReceiptPage? {
     let sourceOptions = [kCGImageSourceShouldCache: false] as CFDictionary
     guard let source = CGImageSourceCreateWithData(data as CFData, sourceOptions) else {

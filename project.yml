@@ -26,8 +26,10 @@ targets:
     type: application
     platform: iOS
     sources:
+      # The engine is linked as ReceiptKit, so the app only sees its public API.
       - path: Sources
-        excludes: &agentExcludes
+        excludes:
+          - "ReceiptCore"
           - "**/.claude"
           - "**/.cc-writes"
           - "**/.codex"
@@ -46,6 +48,7 @@ targets:
           - "**/AGENTS.md"
           - "**/CLAUDE.md"
     dependencies:
+      - target: ReceiptKit
       - sdk: BackgroundTasks.framework
       - sdk: Contacts.framework
       - sdk: ContactsUI.framework
@@ -81,7 +84,14 @@ targets:
     platform: iOS
     sources:
       - path: Tests/App
-        excludes: *agentExcludes
+        excludes: &agentExcludes
+          - "**/.claude"
+          - "**/.cc-writes"
+          - "**/.codex"
+          - "**/.agents"
+          - "**/.cursor"
+          - "**/AGENTS.md"
+          - "**/CLAUDE.md"
       - path: Tests/ReceiptKit
         excludes: *agentExcludes
     dependencies:
@@ -106,7 +116,7 @@ targets:
 
   ReceiptKit:
     type: framework
-    platform: macOS
+    supportedDestinations: [iOS, macOS]
     sources:
       - path: Sources/ReceiptCore
         group: Sources

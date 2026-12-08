@@ -1,3 +1,4 @@
+import ReceiptKit
 import SwiftUI
 
 nonisolated struct ReceiptStorageClient: Sendable {

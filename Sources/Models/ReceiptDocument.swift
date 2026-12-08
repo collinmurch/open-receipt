@@ -1,4 +1,5 @@
 import Foundation
+import ReceiptKit
 
 nonisolated struct ReceiptDocument: Codable, Equatable, Identifiable, Sendable {
   static let currentSchemaVersion = 4
