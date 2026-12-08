@@ -81,6 +81,7 @@ gen: license ## Generate the Xcode project
 
 # ─── Receipt evaluation ───────────────────────────────────────────────────────
 # Flags: of=<name|name/n|path> format=text|json|summary quiet=1 cached=1
+#        live=1 prints each item to stderr as the model writes it
 #        reasoning=light|moderate|deep max_pixels=<N>
 #        filter=<regex> head=<N> tail=<N>
 .PHONY: receipts
@@ -89,6 +90,7 @@ receipts: receiptlab ## Evaluate receipt fixtures with Private Cloud Compute
 		$(if $(format),--format $(format)) \
 		$(if $(quiet),--quiet) \
 		$(if $(cached),--cached) \
+		$(if $(live),--live) \
 		$(if $(reasoning),--reasoning $(reasoning)) \
 		$(if $(max_pixels),--max-pixels $(max_pixels)) \
 		2>&1 \

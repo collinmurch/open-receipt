@@ -84,13 +84,15 @@ nonisolated enum ReceiptModelStatus: Sendable, Equatable {
         from: try await respond(pages: pages, configuration: .standard, onPreview: onPreview))
     }
 
-    /// Returns the model response encoded as the JSON that `ReceiptModelContract.receipt(from:)` decodes.
+    /// Returns the model response encoded as the JSON that `ReceiptModelContract.receipt(from:)`
+    /// decodes. It streams the way the app's reads do, reporting the receipt to `onPreview`.
     @concurrent public static func responseData(
       pages: [ReceiptPage],
-      configuration: ReceiptParserConfiguration = .standard
+      configuration: ReceiptParserConfiguration = .standard,
+      onPreview: @escaping @Sendable (ReceiptParsePreview) async -> Void = { _ in }
     ) async throws -> Data {
       try JSONEncoder().encode(
-        try await respond(pages: pages, configuration: configuration, onPreview: nil))
+        try await respond(pages: pages, configuration: configuration, onPreview: onPreview))
     }
 
     /// Prepares a session ahead of a likely request, such as when the scanner opens. The next
@@ -137,7 +139,7 @@ nonisolated enum ReceiptModelStatus: Sendable, Equatable {
     private static func respond(
       pages: [ReceiptPage],
       configuration: ReceiptParserConfiguration,
-      onPreview: (@Sendable (ReceiptParsePreview) async -> Void)?
+      onPreview: @Sendable (ReceiptParsePreview) async -> Void
     ) async throws -> ReceiptModelContract.Response {
       guard !pages.isEmpty else { throw ReceiptParserError.emptyInput }
 
@@ -162,15 +164,6 @@ nonisolated enum ReceiptModelStatus: Sendable, Equatable {
       let contextOptions = ContextOptions(reasoningLevel: configuration.reasoningLevel.modelValue)
 
       do {
-        guard let onPreview else {
-          let response = try await session.respond(
-            to: prompt,
-            generating: ReceiptModelContract.Response.self,
-            options: options,
-            contextOptions: contextOptions)
-          return response.content
-        }
-
         let stream = session.streamResponse(
           to: prompt,
           generating: ReceiptModelContract.Response.self,

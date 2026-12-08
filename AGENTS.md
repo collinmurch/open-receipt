@@ -41,6 +41,7 @@ Example: `make receipts of=whole-foods-1 format=summary`
 - `of=` runs one fixture (`name`), one sample (`name/n`), or a path.
 - `cached=1` replays saved responses instead of calling PCC. A response is only reused when the prompt, instructions, image, and contract version all match exactly.
 - When you change generation options, bump `ReceiptModelContract.version`.
+- `live=1` prints each item as the model writes it. Use it when a read hangs or runs away: the harness streams through the same path as the app.
 - `filter=`, `head=`, and `tail=` trim the output, since you can't pipe it.
 - `reasoning=` and `max_pixels=` try settings other than the shipped `ReceiptParserConfiguration.standard`. Compare accuracy and speed before changing the standard.
 - Other flags are listed above the `receipts` target in the `Makefile`.

@@ -19,6 +19,7 @@ struct ReceiptLab {
     var cache = ".build/receiptlab-cache"
     var cachedOnly = false
     var quiet = false
+    var live = false
     var configuration = ReceiptParserConfiguration.standard
     var positional: [String] = []
     var iterator = rawArgs.makeIterator()
@@ -29,6 +30,7 @@ struct ReceiptLab {
       case "--cache": cache = required(iterator.next(), flag: "--cache")
       case "--cached": cachedOnly = true
       case "--quiet": quiet = true
+      case "--live": live = true
       case "--reasoning": configuration.reasoningLevel = parseReasoning(iterator.next())
       case "--max-pixels": configuration.maxPixelDimension = parsePixels(iterator.next())
       default: positional.append(argument)
@@ -44,7 +46,11 @@ struct ReceiptLab {
       cacheDirectory: URL(filePath: cache, directoryHint: .isDirectory),
       cachedOnly: cachedOnly,
       configuration: configuration,
-      respond: ReceiptModelClient.privateCloudCompute(configuration: configuration))
+      respond: ReceiptModelClient.privateCloudCompute(
+        configuration: configuration,
+        onPreview: { [printer = live ? LivePreviewPrinter() : nil] preview in
+          await printer?.print(preview)
+        }))
     if format == .text && !quiet {
       write(
         ReceiptLabReporter.header(
@@ -140,7 +146,7 @@ struct ReceiptLab {
 
       USAGE
         ReceiptLab run [<fixture|fixture/n|path>] [--root <fixtures>]
-                       [--format text|json|summary] [--cached] [--quiet]
+                       [--format text|json|summary] [--cached] [--quiet] [--live]
                        [--reasoning \(reasoningLevels(separator: "|"))] [--max-pixels N]
 
       Prefer `make receipts` over invoking this binary directly.
