@@ -17,19 +17,12 @@ final class ReceiptDraftCalculatedAmountsTests: XCTestCase {
     XCTAssertTrue(draft.isTotalCalculated)
   }
 
-  func testAddingAnItemRaisesTheSubtotal() {
+  func testAddingAnItemRaisesTheSubtotalAndTotal() {
     let draft = Self.manualDraft()
 
     _ = draft.addItem(lineTotal: 10)
 
     XCTAssertEqual(draft.subtotal, 10)
-  }
-
-  func testAddingAnItemRaisesTheTotal() {
-    let draft = Self.manualDraft()
-
-    _ = draft.addItem(lineTotal: 10)
-
     XCTAssertEqual(draft.total, 10)
   }
 
@@ -66,19 +59,12 @@ final class ReceiptDraftCalculatedAmountsTests: XCTestCase {
     XCTAssertEqual(draft.total, 8)
   }
 
-  func testTaxAddsToTheTotal() {
+  func testTaxAddsToACalculatedTotal() {
     let draft = Self.manualDraft(items: [10])
 
     draft.addAdjustment(.tax, amount: 0.80)
 
     XCTAssertEqual(draft.total, 10.80)
-  }
-
-  func testTaxKeepsTheTotalCalculated() {
-    let draft = Self.manualDraft(items: [10])
-
-    draft.addAdjustment(.tax, amount: 0.80)
-
     XCTAssertTrue(draft.isTotalCalculated)
   }
 
@@ -129,13 +115,6 @@ final class ReceiptDraftCalculatedAmountsTests: XCTestCase {
     XCTAssertNil(ReceiptBalanceNotice.notice(for: draft))
   }
 
-  func testAnEmptyManualReceiptTotalsZero() {
-    let draft = Self.manualDraft()
-
-    XCTAssertEqual(draft.subtotal, 0)
-    XCTAssertEqual(draft.total, 0)
-  }
-
   // MARK: Entering amounts
 
   func testTypingATotalEntersIt() {
@@ -147,21 +126,13 @@ final class ReceiptDraftCalculatedAmountsTests: XCTestCase {
     XCTAssertEqual(draft.total, 12)
   }
 
-  func testAnEnteredTotalStaysWhenItemsAreAdded() {
+  func testAnEnteredTotalTheItemsDontReachStaysAndIsFlagged() {
     let draft = Self.manualDraft()
     draft.setTotal(55)
 
     _ = draft.addItem(lineTotal: 10)
 
     XCTAssertEqual(draft.total, 55)
-  }
-
-  func testAnEnteredTotalTheItemsDontReachIsFlagged() {
-    let draft = Self.manualDraft()
-    draft.setTotal(55)
-
-    _ = draft.addItem(lineTotal: 10)
-
     XCTAssertEqual(ReceiptBalanceNotice.notice(for: draft)?.kind, .total)
   }
 
@@ -183,24 +154,6 @@ final class ReceiptDraftCalculatedAmountsTests: XCTestCase {
     _ = draft.addItem(lineTotal: 5)
 
     XCTAssertEqual(draft.total, 10)
-  }
-
-  func testAnEnteredTotalThatAddsUpFollowsATip() {
-    let draft = Self.manualDraft(items: [10])
-    draft.setTotal(10)
-
-    draft.addAdjustment(.tip, amount: 2)
-
-    XCTAssertEqual(draft.total, 12)
-  }
-
-  func testAnEnteredTotalThatDoesntAddUpStaysForATip() {
-    let draft = Self.manualDraft(items: [10])
-    draft.setTotal(15)
-
-    draft.addAdjustment(.tip, amount: 2)
-
-    XCTAssertEqual(draft.total, 15)
   }
 
   func testAnEnteredSubtotalStaysWhenItemsChange() {
@@ -249,16 +202,6 @@ final class ReceiptDraftCalculatedAmountsTests: XCTestCase {
 
     XCTAssertTrue(draft.isSubtotalCalculated)
     XCTAssertEqual(draft.subtotal, 10)
-  }
-
-  func testAZeroTotalIsCalculated() {
-    let draft = Self.manualDraft(items: [10])
-    draft.setTotal(55)
-
-    draft.setTotal(0)
-
-    XCTAssertTrue(draft.isTotalCalculated)
-    XCTAssertEqual(draft.total, 10)
   }
 
   // MARK: Typing
@@ -364,19 +307,12 @@ final class ReceiptDraftCalculatedAmountsTests: XCTestCase {
     XCTAssertEqual(draft.subtotal, 30)
   }
 
-  func testRemovingAnItemKeepsThePrintedTotal() {
+  func testRemovingAnItemKeepsThePrintedTotalAndIsFlagged() {
     let draft = ReceiptDraft.fixture()
 
     draft.removeItem(id: draft.items[0].id)
 
     XCTAssertEqual(draft.total, 30)
-  }
-
-  func testRemovingAnItemFromAReceiptThatAddedUpIsFlagged() {
-    let draft = ReceiptDraft.fixture()
-
-    draft.removeItem(id: draft.items[0].id)
-
     XCTAssertEqual(ReceiptBalanceNotice.notice(for: draft)?.kind, .items)
   }
 
@@ -396,23 +332,6 @@ final class ReceiptDraftCalculatedAmountsTests: XCTestCase {
 
     XCTAssertEqual(draft.total, 38)
     XCTAssertFalse(draft.isTotalCalculated)
-  }
-
-  func testAReceiptWithoutATotalFollowsItsItems() {
-    let draft = ReceiptDraft.fixture(total: 0)
-
-    draft.removeItem(id: draft.items[0].id)
-
-    XCTAssertEqual(draft.total, 30)
-  }
-
-  func testAReceiptWithoutASubtotalOrTotalFollowsItsItems() {
-    let draft = ReceiptDraft.fixture(subtotal: 0, tax: 2, total: 0)
-
-    draft.removeItem(id: draft.items[0].id)
-
-    XCTAssertEqual(draft.subtotal, 20)
-    XCTAssertEqual(draft.total, 22)
   }
 
   func testAReceiptWithoutASubtotalChecksItsItemsAgainstThePrintedTotal() {

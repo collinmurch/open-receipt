@@ -71,7 +71,6 @@ nonisolated struct ReceiptSummary: Codable, Identifiable, Equatable, Sendable {
 }
 
 nonisolated extension ReceiptSummary {
-  /// The summary of a stored `document`.
   /// The total the receipt shows. It's worked out like the open receipt's, since receipts saved
   /// before totals could be calculated stored zero for one that wasn't entered.
   private static func total(of document: ReceiptDocument) throws -> Money? {
@@ -82,6 +81,7 @@ nonisolated extension ReceiptSummary {
     return ReceiptBalance(state.splitInput).total
   }
 
+  /// The summary of a stored `document`.
   init(_ document: ReceiptDocument) throws {
     self.init(
       id: document.id,

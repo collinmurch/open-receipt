@@ -176,8 +176,9 @@ extension ReceiptDraft {
   /// Makes `change`, keeping an entered total that added up adding up: a receipt whose amounts
   /// were right has its total follow a new tax, tip, savings, or subtotal, as when a tip is left
   /// after the receipt was printed. A total that didn't add up is left as printed, since the
-  /// change may be what fixes it. A calculated total follows every change on its own. A change typed into `field` is judged by
-  /// how the receipt balanced when typing began, and a tip chosen as a percentage follows its base.
+  /// change may be what fixes it. A calculated total follows every change on its own. A change
+  /// typed into `field` is judged by how the receipt balanced when typing began, and a tip chosen
+  /// as a percentage follows its base.
   func keepingBalance(_ field: ReceiptAmountField? = nil, _ change: () -> Void) {
     let typing = amountEditing.flatMap { $0.field == field ? $0 : nil }
     defer { amountEditing = typing }

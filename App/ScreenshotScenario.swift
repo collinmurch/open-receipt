@@ -183,10 +183,9 @@ import ReceiptKit
 
     /// Opens the stored `document`, ready to edit in the scenarios that edit it.
     private func opening(_ document: ReceiptDocument) -> [HomeRoute] {
-      let editingKinds: Set<Kind> = [
+      let startsInEditing = [
         .reviewEditing, .reviewKeyboard, .itemEditing, .unbalancedEditing, .manualEditing,
-      ]
-      let startsInEditing = editingKinds.contains(kind)
+      ].contains(kind)
       return [
         .receipt(
           .storedReceipt(
