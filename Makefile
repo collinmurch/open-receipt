@@ -31,14 +31,25 @@ SCREENSHOT_CAPTURES  = $(ASSETS)/ScreenshotData
 SCREENSHOT_RECEIPT   = $(ASSETS)/Receipts/example-receipt.json
 SCREENSHOT_OUTPUT    = $(ASSETS)/Previews
 DEVICE_STATE         = $(BUILD_DIR)/simulator/device-state
-DUO_NAME             = $(or $(device),iPhone Duo)
 DUO_PREVIEW_NAME     = iPhone Duo
 DUO_PREVIEW_SIMULATOR = platform=iOS Simulator,name=$(DUO_PREVIEW_NAME),OS=latest
 # The App Store shots iPhone Duo also gets, each captured both folded on its cover display and
 # unfolded on its inner one. The header, search, and paywall art is iPhone's alone.
 DUO_PREVIEW_SHOTS    = Library Reading Split Requests Share
-DEV_SCREENSHOTS      = $(BUILD_DIR)/screenshots
-DEV_SCREENSHOT_KINDS = $(filter-out breakdowns,$(shell awk '/enum Kind/,/^    }/' App/ScreenshotScenario.swift | grep -oE 'case [a-zA-Z]+' | cut -d' ' -f2))
+# The scenarios make sim launches into. Breakdowns only writes slips for make previews.
+SCENARIOS            = $(filter-out breakdowns,$(shell awk '/enum Kind/,/^    }/' App/ScreenshotScenario.swift | grep -oE 'case [a-zA-Z]+' | cut -d' ' -f2))
+# Matches ScreenshotHighlights.readyName, which the app records once a scenario is staged.
+SCENARIO_READY       = scenario-ready
+SIM_HIGHLIGHTS       = $(abspath $(BUILD_DIR))/simulator/highlights.json
+DRIVE_SHOTS          = $(BUILD_DIR)/screenshots
+BOOTED_UDID          = xcrun simctl list devices booted | grep -F '    $(SIM_NAME) (' | grep -oE '[0-9A-F-]{36}' | head -1
+# Shell functions for recipes that set udid: screen prints the frontmost app's pid and the
+# screen's hash, and settle waits up to 5 seconds for both to stop changing.
+SCREEN_STATE = screen() { axe describe-ui --agent --udid "$$udid" \
+		| grep -oE '"(pid|screenHash)":"?[^",]+' | tr -d '\n'; }; \
+	settle() { local previous="" current; for _ in $$(seq 20); do \
+		current="$$(screen)"; [ -n "$$current" ] && [ "$$current" = "$$previous" ] && return; \
+		previous="$$current"; sleep 0.25; done; }
 BASE_SPEC     = project.yml
 LOCAL_SPEC    = project.local.yml
 CURRENT_TEAM  := $(shell if [ -f "$(PROJECT)/project.pbxproj" ]; then grep -oE 'DEVELOPMENT_TEAM = [A-Z0-9]+' "$(PROJECT)/project.pbxproj" | head -1 | awk '{print $$3}'; elif [ -f "$(LOCAL_SPEC)" ]; then awk '/DEVELOPMENT_TEAM:/ {print $$2; exit}' "$(LOCAL_SPEC)"; fi)
@@ -50,6 +61,17 @@ ASC_KEY_PATH  ?=
 ASC_AUTH_FLAGS = $(if $(strip $(ASC_KEY_PATH)),-authenticationKeyPath "$(ASC_KEY_PATH)" -authenticationKeyID "$(ASC_KEY_ID)" -authenticationKeyIssuerID "$(ASC_ISSUER_ID)",)
 
 .DEFAULT_GOAL := help
+
+ifneq ($(filter sim,$(MAKECMDGOALS)),)
+  ifneq ($(of),)
+    ifeq ($(filter $(of),$(SCENARIOS)),)
+      $(error Unknown scenario $(of). Choose one of: $(SCENARIOS))
+    endif
+    ifeq ($(CONFIGURATION),Release)
+      $(error Scenarios are only in Debug builds. Drop release=1 or of=)
+    endif
+  endif
+endif
 .PHONY: configuration
 configuration:
 	@if [ "$(CONFIGURATION)" = "Debug" ]; then \
@@ -179,56 +201,6 @@ previews: $(if $(cached),license,gen $(DEVICE_STATE)) ## Capture and compose App
 		--output "$(SCREENSHOT_OUTPUT)" \
 		$(if $(of),--only "$(of)")
 
-# Flags: of=<scenario> name=<file name> appearance=light|dark|both device=<simulator name>
-#        text_size=<DynamicTypeSize case, such as large or accessibility3>
-#        clean=1 deletes every capture, or only the one named by name= or of=.
-# Writes <name>-<appearance>.png and <name>.txt (the accessibility tree) to .build/screenshots.
-.PHONY: screenshot
-screenshot: $(if $(clean),,gen) ## Capture one app screen to .build/screenshots for checking UI work. clean=1 deletes captures.
-	@dir="$(abspath $(DEV_SCREENSHOTS))"; \
-	file='$(or $(name),$(of))'; \
-	captures() { for suffix in -light.png -dark.png .txt -failure.png -failure.txt; do \
-		echo "$$dir/$$file$$suffix"; done; }; \
-	if [ -n "$(clean)" ]; then \
-		if [ -n "$$file" ]; then \
-			captures | while read -r path; do rm -f "$$path"; done; \
-			echo "Removed $$file captures from $$dir"; \
-		else \
-			rm -rf "$$dir"; echo "Removed $$dir"; \
-		fi; \
-		exit 0; \
-	fi; \
-	if [ -z "$(of)" ] || ! echo " $(DEV_SCREENSHOT_KINDS) " | grep -q " $(of) "; then \
-		echo "Choose a screen with of=<scenario>: $(DEV_SCREENSHOT_KINDS)" >&2; exit 64; \
-	fi; \
-	case '$(appearance)' in ''|light|dark|both) ;; \
-		*) echo "Use appearance=light, dark, or both." >&2; exit 64;; \
-	esac; \
-	case '$(text_size)' in ''|xSmall|small|medium|large|xLarge|xxLarge|xxxLarge|accessibility[1-5]) ;; \
-		*) echo "Use text_size=xSmall through xxxLarge, or accessibility1 through accessibility5." >&2; exit 64;; \
-	esac; \
-	mkdir -p "$$dir"; \
-	TEST_RUNNER_SCREENSHOTS_SCENARIO='$(of)' \
-	TEST_RUNNER_SCREENSHOTS_NAME='$(name)' \
-	TEST_RUNNER_SCREENSHOTS_APPEARANCE='$(appearance)' \
-	TEST_RUNNER_SCREENSHOTS_TEXT_SIZE='$(text_size)' \
-	TEST_RUNNER_SCREENSHOTS_OUTPUT="$$dir" \
-	TEST_RUNNER_SCREENSHOTS_RECEIPT="$(abspath $(SCREENSHOT_RECEIPT))" \
-	xcodebuild test \
-		-project $(PROJECT) \
-		-scheme Screenshots \
-		-destination '$(SIMULATOR)' \
-		-derivedDataPath $(BUILD_DIR)/derived \
-		-only-testing:ScreenshotCapture/DevScreenshot/testScreen \
-		2>&1 | tee "$$dir/.xcodebuild.log" | xcbeautify --quieter --is-ci --disable-logging; \
-	status=$${PIPESTATUS[0]}; \
-	if [ $$status -ne 0 ]; then \
-		echo "xcodebuild exited $$status. End of $$dir/.xcodebuild.log:" >&2; \
-		grep -v '^[[:space:]]*{ platform:' "$$dir/.xcodebuild.log" | tail -n 25 >&2; \
-	fi; \
-	captures | while read -r path; do [ ! -f "$$path" ] || echo "$$path"; done; \
-	exit $$status
-
 # ─── Build / Test ─────────────────────────────────────────────────────────────
 .PHONY: build
 build: configuration gen ## Build the app. Set release=1 for a signed Release build.
@@ -255,46 +227,69 @@ ifndef fast
 endif
 
 # ─── Simulator ────────────────────────────────────────────────────────────────
-# Flags: device=<simulator name>
-.PHONY: screens
-screens: license ## List a booted simulator's screens, with each one's size and UI orientation.
-	@xcrun simctl io "$(SIM_NAME)" enumerate \
-		| awk '/Connected Screens:/ { shown = 1; next } /^Port:/ { shown = 0 } shown'
+# Flags: of=<scenario> device=<simulator name> args='<launch arguments>'
+#        appearance=light|dark text_size=<size, such as large or accessibility-large>
+# appearance= and text_size= change the simulator's settings, so they last until changed again.
+.PHONY: sim
+sim: axe build ## Build and launch the app on a simulator. of=<scenario> launches into a scenario.
+	@udid="$$($(BOOTED_UDID))"; \
+	if [ -z "$$udid" ]; then \
+		xcrun simctl boot "$(SIM_NAME)" || exit $$?; \
+		xcrun simctl bootstatus "$(SIM_NAME)" -b >/dev/null || exit $$?; \
+		udid="$$($(BOOTED_UDID))"; \
+	fi; \
+	open -g "$(DEVICE_HUB)" 2>/dev/null || true; \
+	$(if $(appearance)$(text_size),axe settings set --udid "$$udid" \
+		$(if $(appearance),--appearance $(appearance)) \
+		$(if $(text_size),--text-size $(text_size)) >/dev/null || exit $$?;) \
+	xcrun simctl install "$$udid" \
+		$(BUILD_DIR)/derived/Build/Products/$(CONFIGURATION)-iphonesimulator/$(SCHEME).app || exit $$?; \
+	mkdir -p "$(dir $(SIM_HIGHLIGHTS))"; \
+	: > "$(SIM_HIGHLIGHTS)"; \
+	launched="$$(xcrun simctl launch --terminate-running-process "$$udid" $(BUNDLE_ID) \
+		$(if $(of),-ScreenshotScenario $(of) \
+			-ScreenshotReceipt "$(abspath $(SCREENSHOT_RECEIPT))" \
+			-ScreenshotHighlights "$(SIM_HIGHLIGHTS)") \
+		$(args))" || exit $$?; \
+	$(SCREEN_STATE); \
+	for _ in $$(seq 60); do \
+		screen | grep -q "\"pid\":$${launched##*: }\"" && break; sleep 0.25; \
+	done; \
+	screen | grep -q "\"pid\":$${launched##*: }\"" \
+		|| { echo "The app never came to the front." >&2; exit 70; }; \
+	$(if $(of),for _ in $$(seq 60); do \
+		grep -q '"$(SCENARIO_READY)"' "$(SIM_HIGHLIGHTS)" && break; sleep 0.25; \
+	done; \
+	grep -q '"$(SCENARIO_READY)"' "$(SIM_HIGHLIGHTS)" \
+		|| { echo "The $(of) scenario never finished staging." >&2; exit 70; };) \
+	settle; \
+	echo "Running $(if $(of),the $(of) scenario,the app) on $(SIM_NAME) ($$udid)."
+
+# Flags: do='<axe command, without --udid>' shot=<name> device=<simulator name>
+# With neither do= nor shot=, prints the screen's accessibility tree with refs to act on. With
+# both, shot= waits for the screen to stop changing, since only --agent actions wait for it.
+.PHONY: drive
+drive: axe ## Drive the app on a booted simulator with AXe. do='<axe command>' acts, shot=<name> captures.
+	@udid="$$($(BOOTED_UDID))"; \
+	if [ -z "$$udid" ]; then echo "$(SIM_NAME) isn't booted. Run make sim first." >&2; exit 69; fi; \
+	$(SCREEN_STATE); \
+	$(if $(do),axe $(do) --udid "$$udid" || exit $$?;) \
+	$(if $(and $(do),$(shot)),settle;) \
+	$(if $(shot),mkdir -p "$(DRIVE_SHOTS)"; \
+		axe screenshot --udid "$$udid" --output "$(abspath $(DRIVE_SHOTS))/$(shot).png" || exit $$?;) \
+	$(if $(do)$(shot),,axe describe-ui --agent --udid "$$udid")
+
+.PHONY: axe
+axe:
+	@command -v axe >/dev/null || { \
+		echo "make sim and make drive need AXe. Install it with: brew install cameroncooke/axe/axe" >&2; \
+		exit 69; }
 
 $(DEVICE_STATE): Tools/Simulator/DeviceState.m
 	@mkdir -p $(@D)
 	@xcrun -sdk iphonesimulator clang -fobjc-arc -O2 -arch arm64 -mios-simulator-version-min=27.1 \
 		-framework Foundation -framework IOKit -framework CoreMotion $< -o $@
 	@codesign -f -s - $@ 2>/dev/null
-
-# Flags: pose=closed|half|open|<hinge degrees> orientation=portrait|pud|landscape-left|landscape-right
-#        device=<simulator name> (default: iPhone Duo)
-.PHONY: posture
-posture: license $(DEVICE_STATE) ## Fold, unfold, or rotate a booted iPhone Duo, then list its screens.
-	@case '$(pose)' in \
-		'') ;; closed) degrees=0;; half) degrees=90;; open) degrees=180;; \
-		*[!0-9.]*) echo "Use pose=closed, half, open, or a hinge angle from 0 to 180." >&2; exit 64;; \
-		*) degrees='$(pose)';; \
-	esac; \
-	case '$(orientation)' in ''|portrait|pud|landscape-left|landscape-right) ;; \
-		*) echo "Use orientation=portrait, pud, landscape-left, or landscape-right." >&2; exit 64;; \
-	esac; \
-	if [ -z "$(pose)$(orientation)" ]; then echo "Pass pose=, orientation=, or both." >&2; exit 64; fi; \
-	if [ -n "$(pose)" ]; then xcrun simctl spawn "$(DUO_NAME)" "$(abspath $(DEVICE_STATE))" hinge "$$degrees" || exit $$?; fi; \
-	if [ -n "$(orientation)" ]; then xcrun simctl spawn "$(DUO_NAME)" "$(abspath $(DEVICE_STATE))" orientation '$(orientation)' || exit $$?; fi; \
-	sleep 2; \
-	echo "Hinge: $$(xcrun simctl spawn "$(DUO_NAME)" "$(abspath $(DEVICE_STATE))" angle) degrees"; \
-	xcrun simctl io "$(DUO_NAME)" enumerate \
-		| awk '/^ +Name: LCD/ { name = $$2 } /UI Orientation:/ && name { sub(/^ +/, ""); print name ": " $$0; name = "" }'
-
-.PHONY: run
-run: build ## Build and run on simulator
-	@open "$(DEVICE_HUB)"
-	@xcrun simctl boot "$(SIM_NAME)" 2>/dev/null || true
-	@xcrun simctl bootstatus "$(SIM_NAME)" -b
-	xcrun simctl install "$(SIM_NAME)" \
-		$(BUILD_DIR)/derived/Build/Products/$(CONFIGURATION)-iphonesimulator/$(SCHEME).app
-	xcrun simctl launch --console "$(SIM_NAME)" $(BUNDLE_ID)
 
 # ─── Device ───────────────────────────────────────────────────────────────────
 .PHONY: build-device

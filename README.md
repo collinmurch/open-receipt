@@ -26,6 +26,7 @@ To develop the app:
 - Xcode 27+, selected with `xcode-select`
 - The iOS 27 simulator runtime (`xcodebuild -downloadPlatform iOS`)
 - Nix with `nix-command` and `flakes` enabled
+- [AXe](https://github.com/cameroncooke/AXe) to drive the simulator (`brew install cameroncooke/axe/axe`)
 
 `nix develop` checks these and tells you what's missing. It also installs Xcode's Metal Toolchain if needed.
 
@@ -33,7 +34,7 @@ To develop the app:
 
 ```
 nix develop
-make run
+make sim
 ```
 
 Run every `make` command from inside `nix develop`. The development shell provides the

@@ -108,6 +108,12 @@
                 return 1
               fi
 
+              if ! command -v axe >/dev/null 2>&1; then
+                echo "error: make sim and make drive need AXe." >&2
+                echo "Install it with: brew install cameroncooke/axe/axe" >&2
+                return 1
+              fi
+
               # xcrun always finds the metal stub, so run it to confirm the toolchain component exists.
               if ! /usr/bin/xcrun metal --version >/dev/null 2>&1; then
                 echo "Installing the Metal Toolchain, which the app's shaders need..." >&2
