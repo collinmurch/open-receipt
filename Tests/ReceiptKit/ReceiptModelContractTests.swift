@@ -40,17 +40,17 @@ final class ReceiptModelContractTests: XCTestCase {
     XCTAssertNil(receipt.payment)
   }
 
-  func testInstructionsKeepAdjustmentLabelsInTheItemSection() {
+  func testInstructionsKeepProductTaxRowsInTheItemSection() {
     XCTAssertTrue(
       ReceiptModelContract.instructions.contains(
-        "Never move a tax-labeled row from before the subtotal into taxComponents."
+        "A tax, fee, or deposit row printed under a product, before the next product, is an item."
       ))
   }
 
   func testInstructionsLimitTaxComponentsToTheSummary() {
     XCTAssertTrue(
       ReceiptModelContract.instructions.contains(
-        "TaxComponents contains only tax lines printed in the receipt summary after the subtotal."
+        "TaxComponents contains only tax lines printed in the receipt summary after the subtotal, which the subtotal does not include. Never return them as items."
       ))
   }
 

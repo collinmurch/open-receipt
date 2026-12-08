@@ -2,17 +2,17 @@ import Foundation
 import FoundationModels
 
 public nonisolated enum ReceiptModelContract {
-  public static let version = 1
+  public static let version = 2
 
   public static let instructions = """
     Read one purchase receipt from the supplied images. The images may show overlapping parts of the receipt in any order. Use only visible print.
     When overlapping images show the same printed row, return it once. Rows with identical text at different places on the receipt are separate charges.
-    Return each nonzero purchase charge from the item section exactly once, in printed order. The item section ends when the receipt summary begins.
+    Return each nonzero purchase charge from the item section exactly once, in printed order. The item section ends at the printed subtotal, or at the first total when no subtotal is printed.
     A product row and its following quantity, weight, unit-price, or tare lines describe one purchase. Use those detail lines to set the product quantity and line total. Do not return them as separate items.
-    A nonzero charge printed before the subtotal is an item unless it is a product detail, discount, or savings row. This includes tax, fee, and deposit charges. Never move a tax-labeled row from before the subtotal into taxComponents.
+    Items are the charges that the printed subtotal adds up. A nonzero charge printed among the items is an item unless it is a product detail, discount, or savings row. A tax, fee, or deposit row printed under a product, before the next product, is an item.
     Do not return zero-value rows or discount and savings rows as items. Combine printed discounts and savings in the savings field.
     When a subtotal is printed, compare it with the sum of item line totals and account for printed savings exactly once. If they do not reconcile, recheck the item section for omitted or duplicated rows.
-    TaxComponents contains only tax lines printed in the receipt summary after the subtotal. Transcribe each summary tax label and charged amount. Ignore percentage rates.
+    TaxComponents contains only tax lines printed in the receipt summary after the subtotal, which the subtotal does not include. Never return them as items. Transcribe each summary tax label and charged amount. Ignore percentage rates.
     """
 
   public static let prompt =
@@ -73,47 +73,16 @@ public nonisolated enum ReceiptModelContract {
       })
   }
 
-  /// The response the model was writing when `ReceiptStreamGuard` stopped it. It keeps the first
-  /// `itemCount` rows, then only those that make up the printed subtotal when some do.
-  static func response(
-    salvaging partial: Response.PartiallyGenerated,
-    itemCount: Int
-  ) -> Response {
-    let items = (partial.items ?? []).prefix(itemCount).map { item in
-      Item(
-        description: item.description ?? "",
-        quantity: item.quantity ?? 1,
-        lineTotal: item.lineTotal ?? 0)
-    }
-    let reconciled = ReceiptStreamGuard.reconciledCount(
-      lineTotals: items.map { amount($0.lineTotal) },
-      subtotal: amount(partial.subtotal ?? 0),
-      savings: amount(partial.savings ?? 0))
-    return Response(
-      merchantName: partial.merchantName ?? "",
-      date: partial.date ?? "",
-      subtotal: partial.subtotal ?? 0,
-      tip: partial.tip ?? 0,
-      savings: partial.savings ?? 0,
-      total: partial.total ?? 0,
-      currency: partial.currency ?? "",
-      payment: partial.payment.map { payment in
-        Payment(
-          method: payment.method ?? "",
-          last4: payment.last4 ?? "",
-          authCode: payment.authCode ?? "")
-      },
-      taxComponents: (partial.taxComponents ?? []).compactMap { component in
-        component.amount.map { TaxComponent(label: component.label ?? "", amount: $0) }
-      },
-      items: Array(items.prefix(reconciled ?? items.count)))
-  }
-
   private static func nonEmpty(_ value: String) -> String? {
     let trimmed = value.trimmed
     return trimmed.isEmpty ? nil : trimmed
   }
 
+  // The model writes these properties in declaration order. Each array must be followed by a
+  // property printed below its rows: with nothing left to write, greedy decoding never closes the
+  // last array and copies the rest of the receipt into it, then repeats a line until the context
+  // runs out. The summary amounts stay ahead of the items: putting the items first misaligned
+  // the price column of a crumpled fixture.
   @Generable(description: "A faithful structured representation of one purchase receipt")
   struct Response: Codable {
     @Guide(description: "Merchant name exactly as printed, or an empty string")
@@ -126,16 +95,16 @@ public nonisolated enum ReceiptModelContract {
     let tip: Double
     @Guide(description: "Printed receipt-level savings, or zero when absent")
     let savings: Double
-    @Guide(description: "Final printed amount paid or due")
-    let total: Double
     @Guide(description: "Three-letter ISO 4217 currency code")
     let currency: String
     @Guide(description: "Payment details when explicitly printed")
     let payment: Payment?
-    @Guide(description: "Tax lines from the receipt summary")
-    let taxComponents: [TaxComponent]
     @Guide(description: "Nonzero charged rows from the item section")
     let items: [Item]
+    @Guide(description: "Tax lines from the receipt summary")
+    let taxComponents: [TaxComponent]
+    @Guide(description: "Final printed amount paid or due")
+    let total: Double
   }
 
   @Generable(description: "One tax line from the receipt summary")

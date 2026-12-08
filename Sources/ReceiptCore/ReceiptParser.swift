@@ -17,8 +17,6 @@ public nonisolated enum ReceiptParserError: Error, LocalizedError, Equatable {
   case timedOut
   case refused
   case tooManyPages
-  /// The model stopped transcribing the receipt's items before it found any.
-  case unreadable
   case invalidResponse(String)
 
   public var errorDescription: String? {
@@ -43,8 +41,6 @@ public nonisolated enum ReceiptParserError: Error, LocalizedError, Equatable {
       "These photos couldn’t be read as a receipt. Try reading the receipt again."
     case .tooManyPages:
       "These photos are too large to read together. Remove a photo and try again."
-    case .unreadable:
-      "The items on this receipt couldn’t be read. Try a closer photo with the receipt upright."
     case .invalidResponse(let message):
       "The receipt response was invalid: \(message)"
     }
@@ -53,7 +49,7 @@ public nonisolated enum ReceiptParserError: Error, LocalizedError, Equatable {
   /// Whether the same request can succeed when it is tried again later.
   public var isRetryable: Bool {
     switch self {
-    case .emptyInput, .unsupportedModel, .refused, .tooManyPages, .unreadable: false
+    case .emptyInput, .unsupportedModel, .refused, .tooManyPages: false
     default: true
     }
   }
@@ -179,13 +175,6 @@ nonisolated enum ReceiptModelStatus: Sendable, Equatable {
         var reportedAt = clock.now
         for try await snapshot in stream {
           latestContent = snapshot.rawContent
-          let lineTotals = (snapshot.content.items ?? []).map { $0.lineTotal.flatMap(Money.init) }
-          if let cutoff = ReceiptStreamGuard.cutoff(lineTotals: lineTotals) {
-            let response = ReceiptModelContract.response(
-              salvaging: snapshot.content, itemCount: cutoff)
-            guard !response.items.isEmpty else { throw ReceiptParserError.unreadable }
-            return response
-          }
           let preview = ReceiptModelContract.preview(from: snapshot.content)
           let isNewRow = preview.items.count != reported.items.count
           guard preview != reported, isNewRow || clock.now - reportedAt >= previewInterval

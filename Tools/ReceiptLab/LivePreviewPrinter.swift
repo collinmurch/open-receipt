@@ -3,18 +3,40 @@ import ReceiptKit
 import Synchronization
 
 /// Prints each item to standard error once the model has moved past it, so a live run shows
-/// what the model writes while it writes it.
+/// what the model writes while it writes it. A row still being written is reported each time its
+/// description grows by `growthStep` characters, which shows a model stuck repeating text in one
+/// field.
 final class LivePreviewPrinter: Sendable {
-  private let printed = Mutex(0)
+  private static let growthStep = 200
+
+  private struct State {
+    var printed = 0
+    var reportedLength = 0
+  }
+
+  private let state = Mutex(State())
 
   func print(_ preview: ReceiptParsePreview) async {
     // The last row may still be growing, so it is printed when the next one starts.
     let complete = preview.items.dropLast()
-    let lines = printed.withLock { count -> [String] in
+    let growing = preview.items.last
+    let lines = state.withLock { state -> [String] in
       // A new read of the same printer starts over.
-      if complete.count < count { count = 0 }
-      defer { count = complete.count }
-      return complete.indices.dropFirst(count).map { Self.line(complete[$0], number: $0 + 1) }
+      if complete.count < state.printed { state = State() }
+      var lines = complete.indices.dropFirst(state.printed).map {
+        Self.line(complete[$0], number: $0 + 1)
+      }
+      if complete.count > state.printed { state.reportedLength = 0 }
+      state.printed = complete.count
+      if let growing,
+        growing.description.count >= state.reportedLength + Self.growthStep
+      {
+        state.reportedLength = growing.description.count
+        lines.append(
+          "  … \(preview.items.count). still writing, \(growing.description.count) characters: "
+            + String(growing.description.suffix(80)))
+      }
+      return lines
     }
     for line in lines {
       FileHandle.standardError.write(Data((line + "\n").utf8))
