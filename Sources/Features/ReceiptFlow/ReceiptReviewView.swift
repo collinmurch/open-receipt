@@ -44,6 +44,7 @@ struct ReceiptReviewView: View {
   @State private var isPagesPresented = false
   /// Whether the receipt shows beside a second pane, on a display wide enough for both.
   @State private var showsPanes = false
+  @State private var isListAtTop = true
   @FocusState private var focusedField: ReceiptEditField?
   @State private var haptic = HapticEvent()
   @Namespace private var sheetTransition
@@ -181,21 +182,19 @@ struct ReceiptReviewView: View {
         } else if draft.isCompleted {
           requestsView
         } else {
-          // Done sits below the totals rather than over them, so it never covers their controls.
-          VStack(spacing: 0) {
-            List {
-              ReceiptTotalsSection(
-                draft: draft,
-                isEditing: false,
-                focusedField: $focusedField,
-                haptic: $haptic,
-                onAddItem: addMissingItem
-              )
-            }
-            .scrollContentBackground(.hidden)
-            completionButton
-              .padding(.vertical, 12)
+          // Totals too tall for the pane, as at large text sizes, scroll under Done and fade
+          // beneath it, and can still scroll clear of it.
+          List {
+            ReceiptTotalsSection(
+              draft: draft,
+              isEditing: false,
+              focusedField: $focusedField,
+              haptic: $haptic,
+              onAddItem: addMissingItem
+            )
           }
+          .scrollContentBackground(.hidden)
+          .receiptBottomBar { completionButton }
         }
       }
       .transition(.opacity)
@@ -230,6 +229,13 @@ struct ReceiptReviewView: View {
           focusedField = field
         }
         .keyboardNavigation($focusedField, through: editableFields, scrollingWith: proxy)
+        .onChange(of: isEditing) { _, isEditing in
+          // Runs before the fields are laid out, so isListAtTop is still where editing began.
+          // Bringing the first field to the bottom of the screen scrolls past the top, which the
+          // list stops at exactly.
+          guard isEditing, isListAtTop else { return }
+          withAnimation(.settle) { proxy.scrollTo(ReceiptEditField.merchant, anchor: .bottom) }
+        }
         .task(id: revealedItemID) {
           guard let id = revealedItemID else { return }
           do { try await Task.sleep(for: Self.revealPause) } catch { return }
@@ -294,8 +300,15 @@ struct ReceiptReviewView: View {
     )
     // Editing adds the receipt's fields above the items. Holding the top edge still lets them push
     // the items down; holding the items still instead places the fields by estimated height and
-    // jumps once they're measured.
+    // jumps once they're measured. The anchor only holds a list exactly at its top, and the
+    // participant strip growing back after editing can leave it a pixel short, so a list within a
+    // point of its top is scrolled there as editing begins.
     .defaultScrollAnchor(.top, for: .sizeChanges)
+    .onScrollGeometryChange(for: Bool.self) { geometry in
+      geometry.contentOffset.y <= -geometry.contentInsets.top + 1
+    } action: { _, isAtTop in
+      isListAtTop = isAtTop
+    }
     .safeAreaBar(edge: .top) { participantStrip }
   }
 

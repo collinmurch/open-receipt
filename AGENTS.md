@@ -29,7 +29,7 @@ An iOS app that reads receipts and splits bills.
 
 Use `make` for everything, run from the repository root. Run `make help` to see the targets.
 
-- Never call `swift`, `xcodebuild`, `xcrun`, or the ReceiptLab binary directly.
+- Never call `swift`, `xcodebuild`, `xcrun`, `axe`, or the ReceiptLab binary directly.
 - Run each `make` call on its own. Don't pipe, redirect, env-prefix, or chain it with `cd`, `&&`, or `;`, because that triggers sandbox escalation. Use the built-in flags instead.
 - `make test` runs every test. `make test fast=1` runs only the SPM tests.
 - Builds use Debug by default. `release=1` signs a Release build, which you need to test live PCC and StoreKit on a device.
@@ -48,29 +48,27 @@ Example: `make receipts of=whole-foods-1 format=summary`
 - `reasoning=` and `max_pixels=` try settings other than the shipped `ReceiptParserConfiguration.standard`. Compare accuracy and speed before changing the standard.
 - Other flags are listed above the `receipts` target in the `Makefile`.
 
-## Screenshots
+## Checking app changes
 
-Both the below screenshot targets launch the Debug app straight into a scenario: a fixed app state staged from `Assets/Receipts/example-receipt.json` with fake storage and clients. Scenarios are the `ScreenshotScenario.Kind` cases in `App/ScreenshotScenario.swift`.
+Validate every change to what the app shows or does by driving it on a simulator with [AXe](https://github.com/cameroncooke/AXe): launch it, act on it as a person would, read the screen, and look at a screenshot. `make sim` and `make drive` wrap AXe, so don't call `axe` directly, except `axe help <command>` for a command's options.
 
-### App Store
+1. `make sim of=review` builds the Debug app and launches it into a scenario: a fixed app state staged from `Assets/Receipts/example-receipt.json` with fake storage and clients. Scenarios are the `ScreenshotScenario.Kind` cases in `App/ScreenshotScenario.swift`, and an unknown `of=` lists them. Without `of=`, the app launches as usual. It returns once the screen has settled.
+2. `make drive` prints the screen's accessibility tree, one `ref|actions|role|label|value` row per element.
+3. `make drive do='<axe command>'` runs an AXe command against the app, such as `do='tap --label Edit'`, `do='tap --id <identifier>'`, `do='type "12.50"'`, or `do='gesture scroll-down'`. Add `--element-type Button` when a label matches more than one element, and use `batch --step '...' --step '...'` for several steps in one call.
+4. `make drive shot=<name>` saves `.build/screenshots/<name>.png`. With `do=`, it waits for the screen to settle first. Name before and after captures differently to compare them.
 
-`make previews` captures and renders the App Store screenshots, the paywall shot for App Review, and the header and search result artwork in `Assets/Previews/artwork/`. The header's slips are drawn by the app itself, so they match what people are sent. For design or copy changes, use `cached=1` to re-render without capturing again.
+- `device=` picks another simulator, on every `make sim` and `make drive` call.
+- `appearance=light|dark` and `text_size=` (AXe's names, such as `large` or `accessibility-large`) on `make sim` change the simulator's settings, so they last until set again.
+- `args=` passes launch arguments, such as `args='-DebugUnlimitedReading YES'`.
+- On iPhone Duo, fold and rotate with `do='hinge set closed|tabletop|open'` and `do='rotate left|right'`. `do=displays` shows which display is active and its orientation.
+- Unfolded flat, the Duo's inner display is in landscape, where `TwoPanes` shows a second pane: the receipt's totals while splitting, its payments once done (the people strip stays over the items, as on iPhone), its photos while editing, and the ways to start a receipt beside the library. The cover and inner portrait keep the iPhone layout. Check both flat and `tabletop`, where the panes settle on either side of the fold.
+- Start from the scenario closest to the screen you changed. If reaching a screen takes more than a few taps, add a `Kind` case and stage its state there.
+
+## App Store previews
+
+`make previews` captures the same scenarios through XCTest and renders them as the App Store screenshots, the paywall shot for App Review, and the header and search result artwork in `Assets/Previews/artwork/`. The header's slips are drawn by the app itself, so they match what people are sent. For design or copy changes, use `cached=1` to re-render without capturing again.
 
 It captures the store shots on iPhone, then on the iPhone Duo simulator twice: folded on its cover display, and unfolded flat with its inner display in landscape, where the app shows two panes. Each Duo set is framed at App Store Connect's size for that display, 1398 x 2034 folded and 2853 x 2007 unfolded, and goes to `Assets/Previews/<appearance>/duo-folded/` and `duo-unfolded/`. `StoreDevice` in `Tools/Screenshots/Composer/StoreFrame.swift` holds each display's canvas. Captures wait for the lifted element to stop moving, since a screenshot taken mid-layout lifts the wrong pixels.
-
-### Checking UI work
-
-After changing a screen, capture it with `make screenshot` and look at the PNG. The command prints the paths it wrote.
-
-Example: `make screenshot of=review appearance=both name=after`
-
-- `of=` picks the scenario. Run it without `of=` to list them.
-- `appearance=light|dark|both` defaults to light. `text_size=` draws the app at a `DynamicTypeSize`, such as `accessibility3` to check large text; it defaults to the simulator's. `device=` picks another simulator. `name=` names the files (default: the scenario), so before and after captures can sit side by side.
-- Each capture writes `<name>-<appearance>.png` and `<name>.txt`, the app's accessibility tree, to `.build/screenshots/`. A failed capture writes `<name>-failure.png` and `<name>-failure.txt` instead, and prints the end of xcodebuild's log, `.build/screenshots/.xcodebuild.log`.
-- `device="iPhone Duo"` captures whichever display the app is on. Set the posture first with `make posture pose=closed|half|open` (or a hinge angle), and rotate with `orientation=portrait|landscape-left|landscape-right|pud`: device `landscape-left` puts the inner display in portrait. XCTest's appearance and orientation don't reach the inner display, so appearance goes to the app as `-ScreenshotAppearance`.
-- On the Duo's inner display in landscape, `TwoPanes` shows a second pane: the receipt's totals while splitting, its payments once done (the people strip stays over the items, as on iPhone), its photos while editing, and the ways to start a receipt beside the library. The cover and inner portrait keep the iPhone layout. Check both flat and `pose=half`, where the panes settle on either side of the fold.
-- Captures are scratch output and never committed. Delete them with `make screenshot clean=1`, or one with `make screenshot clean=1 name=<name>`.
-- If a screen has no scenario, add a `Kind` case and stage its state there. Don't tap through the UI to reach it.
 
 ## Conventions
 

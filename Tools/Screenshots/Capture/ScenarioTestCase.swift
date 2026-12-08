@@ -1,7 +1,7 @@
 import XCTest
 
 /// Launches the app into a screenshot scenario and waits on what it draws. `StoreScreenshots`
-/// and `DevScreenshot` build on it.
+/// builds on it.
 class ScenarioTestCase: XCTestCase {
   /// The highlight the app records once a scenario's screen is in place. It matches
   /// `ScreenshotHighlights.readyName` in the app.
@@ -148,14 +148,12 @@ enum CaptureError: Error, CustomStringConvertible {
   case highlightNeverDrawn(String)
   case highlightNeverSettled(String)
   case breakdownsNeverWritten
-  case unknownAppearance(String)
 
   var description: String {
     switch self {
     case .highlightNeverDrawn(let name): "The app never drew \(name)."
     case .highlightNeverSettled(let name): "\(name) never stopped moving."
     case .breakdownsNeverWritten: "The app never wrote the breakdown slips."
-    case .unknownAppearance(let name): "Unknown appearance \(name). Use light, dark, or both."
     }
   }
 }
