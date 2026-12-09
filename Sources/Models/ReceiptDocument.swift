@@ -89,6 +89,19 @@ nonisolated struct ReceiptDocument: Codable, Equatable, Identifiable, Sendable {
     var description: String
     var quantity: DecimalString
     var lineTotal: DecimalString
+    /// The item this one was split from. Absent for an item that wasn't split, and in receipts
+    /// saved before splits could be recombined.
+    var splitFrom: SplitOrigin? = nil
+  }
+
+  struct SplitOrigin: Codable, Equatable, Sendable {
+    let itemID: UUID
+    let description: String
+
+    enum CodingKeys: String, CodingKey {
+      case itemID = "itemId"
+      case description
+    }
   }
 
   struct Amounts: Codable, Equatable, Sendable {

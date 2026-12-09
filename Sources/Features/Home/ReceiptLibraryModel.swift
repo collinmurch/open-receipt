@@ -28,12 +28,15 @@ final class ReceiptLibraryModel {
   /// be opened, which they would only repeat.
   var recentlyOpened: [ReceiptSummary] {
     let openable = receipts.filter { !$0.isUnavailable }
-    let opened = recentIDs.compactMap { id in openable.first { $0.id == id } }
+    let opened = Array(
+      recentIDs.lazy.compactMap { id in openable.first { $0.id == id } }.prefix(Self.recentLimit))
     return opened.count < openable.count ? opened : []
   }
 
+  /// Notes that `id` was just opened. A new receipt is noted before it's saved, and may never be,
+  /// so more are kept than shown for one left blank not to push a saved one out.
   func markOpened(_ id: ReceiptSummary.ID) {
-    recentIDs = Array(([id] + recentIDs.filter { $0 != id }).prefix(Self.recentLimit))
+    recentIDs = Array(([id] + recentIDs.filter { $0 != id }).prefix(Self.storedRecentLimit))
   }
 
   func load() async {
@@ -171,6 +174,7 @@ final class ReceiptLibraryModel {
   }
 
   private static let recentLimit = 3
+  private static let storedRecentLimit = 12
   private static let trashPurgeCheckInterval: TimeInterval = 24 * 60 * 60
 }
 

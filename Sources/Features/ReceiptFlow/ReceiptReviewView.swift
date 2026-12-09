@@ -44,6 +44,7 @@ struct ReceiptReviewView: View {
   @State private var isPagesPresented = false
   /// Whether the receipt shows beside a second pane, on a display wide enough for both.
   @State private var showsPanes = false
+  @State private var hasStarted = false
   @State private var isListAtTop = true
   @FocusState private var focusedField: ReceiptEditField?
   @State private var haptic = HapticEvent()
@@ -213,11 +214,16 @@ struct ReceiptReviewView: View {
     ScrollViewReader { proxy in
       itemsList
         .task {
-          if listStart == .firstItem, let item = draft.items.first { editItem(item.id) }
-          if listStart == .selectingPerson,
-            let person = draft.participants.first(where: { !$0.source.isCurrentUser })
-          {
-            selectedParticipantIDs = [person.id]
+          // The list is built again when the panes first fit, and starting twice pushes the item
+          // editor twice, which leaves the item rows unable to open it again on iPhone Duo.
+          if !hasStarted {
+            hasStarted = true
+            if listStart == .firstItem, let item = draft.items.first { editItem(item.id) }
+            if listStart == .selectingPerson,
+              let person = draft.participants.first(where: { !$0.source.isCurrentUser })
+            {
+              selectedParticipantIDs = [person.id]
+            }
           }
           guard let row = listStart.row else { return }
           // The list lays out its rows after it first appears, and builds the row it scrolls to
@@ -503,8 +509,13 @@ struct ReceiptReviewView: View {
       ReceiptItemEditorView(
         item: item,
         currency: draft.displayCurrency,
+        splitParts: draft.splitParts(of: id),
         onSplit: { count in
           draft.splitItem(id: id, into: count)
+          haptic.play(.success)
+        },
+        onRecombine: {
+          draft.recombineItem(id: id)
           haptic.play(.success)
         },
         onDelete: {

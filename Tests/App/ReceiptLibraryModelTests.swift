@@ -187,6 +187,32 @@ final class ReceiptLibraryModelTests: XCTestCase {
     XCTAssertEqual(model.recentlyOpened, [receipts[4], receipts[3], receipts[2]])
   }
 
+  func testUnsavedReceiptDoesNotPushASavedOneOutOfRecentlyOpened() async {
+    let receipts = makeReceipts(5)
+    let model = makeModel(storage: makeStorage(receipts: receipts))
+    await model.load()
+
+    for receipt in receipts.prefix(3) { model.markOpened(receipt.id) }
+    model.markOpened(UUID())
+
+    XCTAssertEqual(model.recentlyOpened, [receipts[2], receipts[1], receipts[0]])
+  }
+
+  func testReceiptOpenedBeforeItIsListedIsRecentlyOpenedOnceListed() async {
+    let receipts = makeReceipts(4)
+    let listed = Locked(Array(receipts.dropLast()))
+    var storage = makeStorage(receipts: [])
+    storage.list = { listed.value }
+    let model = makeModel(storage: storage)
+    await model.load()
+
+    model.markOpened(receipts[3].id)
+    listed.value = receipts
+    await model.load()
+
+    XCTAssertEqual(model.recentlyOpened, [receipts[3]])
+  }
+
   func testRecentlyOpenedIsEmptyWhenItWouldBeTheWholeLibrary() async {
     let receipts = makeReceipts(2)
     let model = makeModel(storage: makeStorage(receipts: receipts))

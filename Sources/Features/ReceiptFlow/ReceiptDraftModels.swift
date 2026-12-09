@@ -2,11 +2,20 @@ import Foundation
 import ReceiptKit
 
 nonisolated struct ReceiptDraftItem: Identifiable, Equatable, Sendable {
+  /// The item a split item was split from. Every part of one split shares it, whatever they're
+  /// renamed to, so they can be put back together.
+  struct SplitOrigin: Equatable, Sendable {
+    /// The original item's identifier, which the recombined item takes back.
+    let id: UUID
+    let description: String
+  }
+
   let id: UUID
   var description: String
   var quantity: Double
   var lineTotal: Money
   var participantIDs: Set<ReceiptParticipant.ID>
+  var splitOrigin: SplitOrigin?
 
   init(item: ReceiptItem) {
     id = UUID()
@@ -14,6 +23,7 @@ nonisolated struct ReceiptDraftItem: Identifiable, Equatable, Sendable {
     quantity = item.quantity
     lineTotal = item.lineTotal
     participantIDs = []
+    splitOrigin = nil
   }
 
   init(
@@ -21,13 +31,15 @@ nonisolated struct ReceiptDraftItem: Identifiable, Equatable, Sendable {
     description: String,
     quantity: Double,
     lineTotal: Money,
-    participantIDs: Set<ReceiptParticipant.ID>
+    participantIDs: Set<ReceiptParticipant.ID>,
+    splitOrigin: SplitOrigin? = nil
   ) {
     self.id = id
     self.description = description
     self.quantity = quantity
     self.lineTotal = lineTotal
     self.participantIDs = participantIDs
+    self.splitOrigin = splitOrigin
   }
 }
 

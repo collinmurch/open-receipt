@@ -104,8 +104,8 @@ struct ReceiptPagesView: View {
       )
       .ignoresSafeArea()
     }
-    .receiptPhotoPicker(isPresented: $isPhotoPickerPresented) { items in
-      addPages { await ReceiptPhotoImporter.pages(from: items) }
+    .receiptPhotoPicker(isPresented: $isPhotoPickerPresented) { pages in
+      addPages { await pages() }
     }
     .errorAlert("Couldn’t Update Photos", message: $errorDescription)
   }

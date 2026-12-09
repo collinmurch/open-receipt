@@ -214,6 +214,120 @@ final class ReceiptDraftEditingTests: XCTestCase {
     XCTAssertEqual(draft.savings, 0)
   }
 
+  func testSplitPartsListsEveryPartOfTheSplit() {
+    let draft = ReceiptDraft.fixture(items: ["Coffee": 4.5])
+
+    let ids = draft.splitItem(id: draft.items[0].id, into: 3)
+
+    XCTAssertEqual(draft.splitParts(of: ids[1]).map(\.id), ids)
+  }
+
+  func testSplitPartsIsEmptyForAnItemThatWasntSplit() {
+    let draft = ReceiptDraft.fixture(items: ["Coffee": 4.5])
+
+    XCTAssertTrue(draft.splitParts(of: draft.items[0].id).isEmpty)
+  }
+
+  func testSplitPartsIsEmptyOnceTheOtherPartsAreDeleted() {
+    let draft = ReceiptDraft.fixture(items: ["Coffee": 4.5])
+    let ids = draft.splitItem(id: draft.items[0].id, into: 2)
+
+    draft.removeItem(id: ids[1])
+
+    XCTAssertTrue(draft.splitParts(of: ids[0]).isEmpty)
+  }
+
+  func testRenamedPartsStillRecombine() {
+    let draft = ReceiptDraft.fixture(items: ["Coffee": 4.5])
+    let ids = draft.splitItem(id: draft.items[0].id, into: 2)
+    draft.items[0].description = "Sam's coffee"
+    draft.items[1].description = "Alex's coffee"
+
+    draft.recombineItem(id: ids[0])
+
+    XCTAssertEqual(draft.items.map(\.description), ["Coffee"])
+  }
+
+  func testIdenticallyNamedItemsDontRecombine() {
+    let draft = ReceiptDraft.fixture(items: ["Coffee": 4.5])
+    let ids = draft.splitItem(id: draft.items[0].id, into: 2)
+    let addedID = draft.addItem(lineTotal: 2)
+    draft.items[2].description = "Coffee (1/2)"
+
+    draft.recombineItem(id: ids[0])
+
+    XCTAssertEqual(draft.items.map(\.description), ["Coffee", "Coffee (1/2)"])
+    XCTAssertEqual(draft.items.last?.id, addedID)
+  }
+
+  func testRecombineRestoresTheOriginalItem() throws {
+    let draft = ReceiptDraft.fixture(items: ["Coffee": 4.5])
+    let originalID = draft.items[0].id
+    let ids = draft.splitItem(id: originalID, into: 3)
+
+    draft.recombineItem(id: ids[2])
+
+    let item = try XCTUnwrap(draft.items.first)
+    XCTAssertEqual(draft.items.count, 1)
+    XCTAssertEqual(item.id, originalID)
+    XCTAssertEqual(item.description, "Coffee")
+    XCTAssertEqual(item.quantity, 1)
+    XCTAssertEqual(item.lineTotal, 4.5)
+    XCTAssertNil(item.splitOrigin)
+  }
+
+  func testRecombineTotalsWhatThePartsTotalNow() {
+    let draft = ReceiptDraft.fixture(items: ["Coffee": 4.5])
+    let ids = draft.splitItem(id: draft.items[0].id, into: 2)
+    draft.items[1].lineTotal = 3
+
+    draft.recombineItem(id: ids[0])
+
+    XCTAssertEqual(draft.items.map(\.lineTotal), [5.25])
+  }
+
+  func testRecombineSharesWithEveryoneSharingAPart() {
+    let draft = ReceiptDraft.fixture(items: ["Coffee": 4.5])
+    let sam = draft.addManualParticipant(named: "Sam")
+    let ids = draft.splitItem(id: draft.items[0].id, into: 2)
+    draft.items[0].participantIDs = [draft.ownerID]
+    draft.items[1].participantIDs = [sam.id]
+
+    draft.recombineItem(id: ids[1])
+
+    XCTAssertEqual(draft.items[0].participantIDs, [draft.ownerID, sam.id])
+  }
+
+  func testRecombineKeepsPositionAmongItems() {
+    let draft = ReceiptDraft.fixture(items: ["Coffee": 4.5])
+    _ = draft.addItem()
+    draft.items[1].description = "Bagel"
+    let ids = draft.splitItem(id: draft.items[0].id, into: 2)
+
+    draft.recombineItem(id: ids[1])
+
+    XCTAssertEqual(draft.items.map(\.description), ["Coffee", "Bagel"])
+  }
+
+  func testRecombiningAPartSplitAgainRestoresTheWholeItem() {
+    let draft = ReceiptDraft.fixture(items: ["Coffee": 4.5])
+    let ids = draft.splitItem(id: draft.items[0].id, into: 2)
+    let parts = draft.splitItem(id: ids[0], into: 3)
+
+    draft.recombineItem(id: parts[0])
+
+    XCTAssertEqual(draft.items.map(\.description), ["Coffee"])
+    XCTAssertEqual(draft.items.map(\.lineTotal), [4.5])
+    XCTAssertEqual(draft.items.map(\.quantity), [1])
+  }
+
+  func testRecombineIgnoresAnItemThatWasntSplit() {
+    let draft = ReceiptDraft.fixture(items: ["Coffee": 4.5])
+
+    XCTAssertNil(draft.recombineItem(id: draft.items[0].id))
+    XCTAssertEqual(draft.items.map(\.description), ["Coffee"])
+  }
+
   func testSplitItemInYenUsesWholeYen() {
     let draft = ReceiptDraft.fixture(items: ["Coffee": 4.5])
     draft.currency = "JPY"

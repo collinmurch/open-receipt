@@ -164,7 +164,18 @@
         "id": { "$ref": "#/$defs/uuid" },
         "description": { "type": "string" },
         "quantity": { "$ref": "#/$defs/decimal" },
-        "lineTotal": { "$ref": "#/$defs/decimal" }
+        "lineTotal": { "$ref": "#/$defs/decimal" },
+        "splitFrom": { "$ref": "#/$defs/splitOrigin" }
+      }
+    },
+    "splitOrigin": {
+      "$comment": "The item a split item was split from. Every part of one split shares it, so they can be recombined.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["itemId", "description"],
+      "properties": {
+        "itemId": { "$ref": "#/$defs/uuid" },
+        "description": { "type": "string" }
       }
     },
     "amounts": {

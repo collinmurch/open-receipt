@@ -74,6 +74,12 @@ struct HomeView: View {
       returnToLibrary(for: source)
       requestedSource = source
     }
+    .onChange(of: path) { oldPath, newPath in
+      guard newPath.count > oldPath.count, case .receipt(let input, _) = newPath.last else {
+        return
+      }
+      library.markOpened(input.id)
+    }
     .onChange(of: recognitions.finishedCount) {
       Task { await library.load() }
     }
