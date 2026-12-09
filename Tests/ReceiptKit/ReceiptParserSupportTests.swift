@@ -91,7 +91,8 @@ final class ReceiptParserSupportTests: XCTestCase {
 
     func testURLErrorMapsToConnectionFailure() {
       XCTAssertEqual(
-        PrivateCloudCompute.parserError(for: URLError(.notConnectedToInternet)), .connectionUnavailable)
+        PrivateCloudCompute.parserError(for: URLError(.notConnectedToInternet)),
+        .connectionUnavailable)
     }
   #endif
 }

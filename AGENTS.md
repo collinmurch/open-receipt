@@ -20,19 +20,27 @@ An iOS app that reads receipts and splits bills.
 - Debug and Release behave the same. `BuildChannel` decides behavior at runtime (development, TestFlight, or App Store), so don't add `#if DEBUG` branches for app behavior. Release is only signed and optimized.
 - The simulator has no PCC, so it can only read sample receipts.
 - Reading is always an explicit action. Opening an unread receipt never calls PCC.
-- Users get a few free reads before buying Unlimited Reading. A retry or a resumed read counts as the same read, and a read that fails before any items appear gives its free read back. Keep this true when changing the read flow.
-- A receipt's subtotal and total are each either entered (printed on the receipt or typed) or calculated from their parts. Calculated ones follow every change. Entered ones never move with the items, which are checked against them instead; an entered total that adds up follows a new tax, tip, or savings, as when a tip is left after printing. Clearing a field calculates it again. A manual receipt starts with both calculated.
-- Debug builds can't reach StoreKit, so they use a stand-in purchase. Launch with `-DebugUnlimitedReading YES` to start unlocked.
+- Users get a few free reads before buying Unlimited Reading. A retry or a resumed read counts as the same read, and a read that fails before any items appear gives its free read back. `ReadingAccessTests` and `ReceiptRecognitionCenterTests` pin this.
+- A receipt's subtotal and total are each either entered (printed on the receipt or typed) or calculated from their parts. Calculated ones follow every change. Entered ones never move with the items, which are checked against them instead; an entered total that adds up follows a new tax, tip, or savings, as when a tip is left after printing. Clearing a field calculates it again. A manual receipt starts with both calculated. `ReceiptDraftCalculatedAmountsTests` and `ReceiptDraftBalanceTests` pin this.
+- Debug builds can't reach StoreKit, so they use a stand-in purchase. Pass `args='-DebugUnlimitedReading YES'` to `make sim` to start unlocked.
 - The receipt background is a Metal shader, so builds need Xcode's Metal Toolchain component.
 
 ## Commands
 
-Use `make` for everything, run from the repository root. Run `make help` to see the targets.
+Use `make` for everything, run from the repository root. `make help` lists the targets and their flags.
 
-- Never call `swift`, `xcodebuild`, `xcrun`, `axe`, or the ReceiptLab binary directly.
+- Don't call `swift`, `xcodebuild`, `xcrun`, `axe`, or the ReceiptLab binary directly. The targets generate the Xcode project, sign, pick derived data paths and simulators, and keep a failing step's exit status through pipes.
 - Run every `make` call outside the sandbox from the start (in Claude Code, `dangerouslyDisableSandbox`). The Xcode toolchain and simulators need system services the sandbox blocks, so inside it `make` stops at once and says so.
-- `make test` runs every test. `make test fast=1` runs only the SPM tests.
+- `make test only=<class>` or `only=<class>/<test>` runs one XCTest class or test, wherever it lives.
 - Builds use Debug by default. `release=1` signs a Release build, which you need to test live PCC and StoreKit on a device.
+- Slow targets end by saying how long they took. On this Mac, with a warm build: `make test` takes about 15s, `fast=1` 3s, and `make sim` 10 to 20s. A cold build adds a minute or two. A live read takes about 5s a page, and replaying every fixture about 10s.
+- In a linked worktree, `make` reads and records the main checkout's fixtures, recordings, and signing team, which are gitignored. It also gives the worktree its own simulators, named after it, so parallel worktrees don't drive one another's app. `make clean` deletes them.
+
+## When a change is done
+
+- Every change: `make check` passes. It lints strictly and runs every test.
+- Parser changes: `make receipts` passes live for the fixtures the change affects, and no fixture that passed before fails. Replay with `cached=1` while iterating on decoding, since it costs no quota.
+- Changes to what the app shows or does: you've seen the change on the simulator, as below, and looked at a screenshot. Check layout changes on iPhone Duo too.
 
 ## Receipt harness
 
@@ -40,29 +48,21 @@ Use `make` for everything, run from the repository root. Run `make help` to see 
 
 Example: `make receipts of=whole-foods-1 format=summary`
 
-- `of=` runs one fixture (`name`), one sample (`name/n`), or a path.
-- `cached=1` replays saved responses instead of calling PCC. Each live run records every partial response, so a replay streams through `ReceiptParser.read` just as the live read did. A recording is only reused when the pages sent, `ReceiptModelContract.requestDescription` (instructions, prompt, response schema, contract version), and the configuration all match exactly.
+- Each live read uses PCC quota. The run first says how many reads it will make and whether PCC is near its quota, and it refuses to start once the quota is reached.
+- Each live run records every partial response, so a `cached=1` replay streams through `ReceiptParser.read` just as the live read did, and reports how long the live read took. A recording is only reused when the pages sent, `ReceiptModelContract.requestDescription` (instructions, prompt, response schema, contract version), and the configuration all match exactly.
 - When you change generation options, bump `ReceiptModelContract.version`, since they aren't part of the cache key.
 - `live=1` prints each item as the model writes it. Use it when a read hangs or runs away: the harness streams through the same path as the app.
-- `filter=`, `head=`, and `tail=` trim the output.
 - `reasoning=` and `max_pixels=` try settings other than the shipped `ReceiptParserConfiguration.standard`. Compare accuracy and speed before changing the standard.
-- Other flags are listed above the `receipts` target in the `Makefile`.
 
 ## Checking app changes
 
-Validate every change to what the app shows or does by driving it on a simulator with [AXe](https://github.com/cameroncooke/AXe): launch it, act on it as a person would, read the screen, and look at a screenshot. `make sim` and `make drive` wrap AXe, so don't call `axe` directly, except `axe help <command>` for a command's options.
+Unit tests don't see layout, so check what the app shows by driving it on a simulator with [AXe](https://github.com/cameroncooke/AXe), as a person would. `make sim` and `make drive` wrap AXe and find controls by what they say, so don't call `axe` directly, except `axe help <command>` for a command's options. `make help` lists their flags.
 
-1. `make sim of=review` builds the Debug app and launches it into a scenario: a fixed app state staged from `Assets/Receipts/example-receipt.json` with fake storage and clients. Scenarios are the `ScreenshotScenario.Kind` cases in `App/ScreenshotScenario.swift`, and an unknown `of=` lists them. Without `of=`, the app launches as usual. It returns once the screen has settled.
-2. `make drive` prints the screen, one element per line: its role, label, `= value`, and `#identifier`.
-3. `make drive tap='Mid East'` taps the control a person would call that: an exact label, value, or identifier first, then one that starts with it, then one that contains it, ignoring case. It waits up to 10 seconds for it to appear, so no step needs a sleep, and lists the choices when the text names more than one or none. `type='12.50'` then types into the focused field. Text passes through as is, `$` and quotes included.
-4. `make drive shot=<name>` saves `.build/screenshots/<name>.png` once the screen settles. `filter=<regex>` prints only the lines that match, after any action, so `make drive tap=Recombine filter=wings` acts and checks in one call.
-
-- One action per call reads best. `wait='<text>'` waits without tapping, and `do='<axe command>'` runs anything else, such as `do='gesture scroll-down'`.
-- `device=` picks another simulator, on every `make sim` and `make drive` call.
-- `appearance=light|dark` and `text_size=` (AXe's names, such as `large` or `accessibility-large`) on `make sim` change the simulator's settings, so they last until set again.
-- `args=` passes launch arguments, such as `args='-DebugUnlimitedReading YES'`.
-- Import picks `Assets/Receipts/example-receipt.jpg` at once instead of opening the photo library, whose picker runs outside the app. `make sim picker=1` brings the picker back.
-- On iPhone Duo, `posture=closed|tabletop|open` on `make sim` or `make drive` folds it, and lasts until set again, so pass it on `make sim` whenever the posture matters. `make sim` ends by naming the posture and active display. Rotate with `do='rotate left|right'`.
+- `make sim of=review` builds the Debug app and launches it into a scenario: a fixed app state staged from `Assets/Receipts/example-receipt.json` with fake storage and clients. Scenarios are the `ScreenshotScenario.Kind` cases in `App/ScreenshotScenario.swift`, and an unknown `of=` lists them. It returns once the screen has settled.
+- `make drive` prints the screen, one element per line: its role, label, `= value`, and `#identifier`. `make drive tap='Mid East'` taps the control a person would call that, waiting for it to appear, so no step needs a sleep. One action per call reads best, and `filter=` checks the result in the same call: `make drive tap=Recombine filter=wings`.
+- `make drive shot=<name>` saves `.build/screenshots/<name>.png` to look at.
+- Import picks `Assets/Receipts/example-receipt.jpg` at once instead of opening the photo library, whose picker runs outside the app.
+- On iPhone Duo (`device='iPhone Duo'`), `posture=` folds it and lasts until set again, so pass it on `make sim` whenever the posture matters. `make sim` ends by naming the posture and active display. Rotate with `do='rotate left|right'`.
 - Unfolded flat, the Duo's inner display is in landscape, where `TwoPanes` shows a second pane: the receipt's totals while splitting, its payments once done (the people strip stays over the items, as on iPhone), its photos while editing, and the ways to start a receipt beside the library. The cover and inner portrait keep the iPhone layout. Check both flat and `tabletop`, where the panes settle on either side of the fold.
 - Start from the scenario closest to the screen you changed. If reaching a screen takes more than a few taps, add a `Kind` case and stage its state there.
 
@@ -74,8 +74,6 @@ It captures the store shots on iPhone, then on the iPhone Duo simulator twice: f
 
 ## Conventions
 
-- No emojis in code, comments, logs, or commit messages unless asked.
-- Comment only public APIs or genuinely non-obvious logic.
 - The app target isolates to the main actor by default. Views, observable models, and UIKit bridges rely on that. Models, services, and pure logic are `nonisolated`, since storage actors and off-main work use them. `Sources/ReceiptCore` is `nonisolated` throughout, because the app and ReceiptLab call it from any isolation. Mark CPU-heavy async work `@concurrent`, since a `nonisolated` async function runs on its caller's actor.
 - Amounts are `Money`, an exact decimal without a currency. The model's `Double`s become `Money` once, in `ReceiptModelContract`, and a receipt's currency only matters where amounts are rounded to its smallest unit, through `ReceiptCurrency`. Keep `Double` for quantities, percentages, and drawing.
 - Prefer many small, focused tests over large table-driven ones.

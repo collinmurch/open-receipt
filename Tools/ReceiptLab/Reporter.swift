@@ -28,10 +28,15 @@ enum ReceiptLabReporter {
   /// A fixture's result on one line.
   static func summaryLine(_ fixture: FixtureRunResult) -> String {
     let color = Color.active
-    let duration = String(format: "%.2fs", fixture.durationSeconds)
-    let cache = fixture.wasCached ? ", cached" : ""
     let badge = Self.badge(for: fixture, color: color)
-    return "\(badge) \(fixture.label) \(color.dim("(\(duration)\(cache))"))\n"
+    return "\(badge) \(fixture.label) \(color.dim("(\(timing(of: fixture)))"))\n"
+  }
+
+  /// How long the read took, and for a replay, that it was replayed.
+  private static func timing(of fixture: FixtureRunResult) -> String {
+    let duration = fixture.durationSeconds.map { String(format: "%.2fs", $0) }
+    guard fixture.wasCached else { return duration ?? "" }
+    return duration.map { "\($0) live, replayed" } ?? "replayed"
   }
 
   /// How many fixtures ran, passed, and failed to parse.
@@ -70,10 +75,8 @@ enum ReceiptLabReporter {
   private static func renderFixtureText(_ fixture: FixtureRunResult, color: Color) -> String {
     var out = ""
     let badge = Self.badge(for: fixture, color: color, bracketed: true)
-    let duration = String(format: "%.2fs", fixture.durationSeconds)
     let pageWord = fixture.pages == 1 ? "page" : "pages"
-    let cache = fixture.wasCached ? ", cached" : ""
-    let details = color.dim("(\(duration), \(fixture.pages) \(pageWord)\(cache))")
+    let details = color.dim("(\(timing(of: fixture)), \(fixture.pages) \(pageWord))")
     out += "\(badge) \(color.bold(fixture.label))  \(details)\n"
 
     if let error = fixture.parseError {
@@ -150,7 +153,7 @@ enum ReceiptLabReporter {
     let label: String
     let source: String
     let pages: Int
-    let durationSeconds: Double
+    let durationSeconds: Double?
     let merchantName: String
     let totals: JSONTotals?
     let items: [JSONItem]

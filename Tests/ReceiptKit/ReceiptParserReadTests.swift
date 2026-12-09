@@ -12,7 +12,8 @@ import XCTest
   final class ReceiptParserReadTests: XCTestCase {
     func testReadsTheFinalResponse() async throws {
       let receipt = try await ReceiptParser.read(
-        [try Self.page()], model: .replaying([try Self.content(Self.partial), try Self.content(Self.complete)]))
+        [try Self.page()],
+        model: .replaying([try Self.content(Self.partial), try Self.content(Self.complete)]))
 
       XCTAssertEqual(receipt.merchantName, "Cafe")
       XCTAssertEqual(receipt.items.map(\.description), ["Tea", "Scone"])
@@ -24,7 +25,8 @@ import XCTest
       let previews = Captured<[ReceiptParsePreview]>([])
 
       _ = try await ReceiptParser.read(
-        [try Self.page()], model: .replaying([try Self.content(Self.partial), try Self.content(Self.complete)])
+        [try Self.page()],
+        model: .replaying([try Self.content(Self.partial), try Self.content(Self.complete)])
       ) { preview in
         previews.update { $0.append(preview) }
       }
