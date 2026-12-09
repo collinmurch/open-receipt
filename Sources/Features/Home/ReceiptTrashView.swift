@@ -232,7 +232,6 @@ struct ReceiptTrashView: View {
     haptic.play(.success)
     Task {
       guard await library.restore(deletedReceipt) else { return }
-      library.markOpened(deletedReceipt.id)
       onOpen(
         .receipt(
           await .opening(deletedReceipt.receipt, storage: storage, recognitions: recognitions)))

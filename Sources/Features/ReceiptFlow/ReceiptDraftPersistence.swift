@@ -58,7 +58,10 @@ nonisolated struct ReceiptDraftPersistenceState {
         description: item.description,
         quantity: try item.quantity.requiredDouble(),
         lineTotal: try item.lineTotal.requiredMoney(),
-        participantIDs: assignments[item.id, default: []])
+        participantIDs: assignments[item.id, default: []],
+        splitOrigin: item.splitFrom.map {
+          ReceiptDraftItem.SplitOrigin(id: $0.itemID, description: $0.description)
+        })
     }
     adjustmentSplitMethod = split.adjustmentMethod
     adjustmentOrder =
@@ -128,7 +131,10 @@ nonisolated extension ReceiptDocument {
           id: $0.id,
           description: $0.description,
           quantity: DecimalString($0.quantity),
-          lineTotal: DecimalString($0.lineTotal))
+          lineTotal: DecimalString($0.lineTotal),
+          splitFrom: $0.splitOrigin.map {
+            SplitOrigin(itemID: $0.id, description: $0.description)
+          })
       },
       amounts: Amounts(
         subtotal: DecimalString(draft.subtotal),

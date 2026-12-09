@@ -11,7 +11,10 @@ struct ReceiptItemEditorView: View {
   @Binding var item: ReceiptDraftItem
   /// The display currency code the item's amounts are formatted with.
   let currency: String
+  /// The parts split from the same item as this one, including it, or none.
+  let splitParts: [ReceiptDraftItem]
   let onSplit: (Int) -> Void
+  let onRecombine: () -> Void
   let onDelete: () -> Void
   /// Whether the item was blank when opened, which keeps the title from changing while typing.
   @State private var isNew: Bool
@@ -23,12 +26,16 @@ struct ReceiptItemEditorView: View {
   init(
     item: Binding<ReceiptDraftItem>,
     currency: String,
+    splitParts: [ReceiptDraftItem],
     onSplit: @escaping (Int) -> Void,
+    onRecombine: @escaping () -> Void,
     onDelete: @escaping () -> Void
   ) {
     _item = item
     self.currency = currency
+    self.splitParts = splitParts
     self.onSplit = onSplit
+    self.onRecombine = onRecombine
     self.onDelete = onDelete
     _isNew = State(initialValue: item.wrappedValue.description.isEmpty)
   }
@@ -89,6 +96,22 @@ struct ReceiptItemEditorView: View {
       Section {
         Button("Split Into Multiple Items", systemImage: "square.split.2x1") {
           isSplitPresented = true
+        }
+        if !splitParts.isEmpty {
+          Button("Recombine Split Items", systemImage: "arrow.trianglehead.merge") {
+            onRecombine()
+            dismiss()
+          }
+        }
+      } footer: {
+        if let origin = item.splitOrigin, !splitParts.isEmpty {
+          if origin.description.isEmpty {
+            Text("Puts its ^[\(splitParts.count) part](inflect: true) back together as one item.")
+          } else {
+            Text(
+              "Puts the ^[\(splitParts.count) part](inflect: true) of \(origin.description) back together."
+            )
+          }
         }
       }
 

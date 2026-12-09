@@ -185,11 +185,13 @@ private struct GroupBreakdown: View {
 
     Text(
       breakdown.adjustmentMethod == .proportional
-        ? "Extras like tax and tip split proportionally by each person’s item share."
-        : "Extras like tax and tip split equally."
+        ? "Tax and tip split by share"
+        : "Tax and tip split evenly"
     )
     .font(.footnote)
     .foregroundStyle(.secondary)
+    .lineLimit(1)
+    .minimumScaleFactor(0.8)
   }
 
   private func row(_ share: ReceiptParticipantShare, color: Color) -> some View {

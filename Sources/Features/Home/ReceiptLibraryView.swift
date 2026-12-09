@@ -1,4 +1,4 @@
-import PhotosUI
+import ReceiptKit
 import SwiftUI
 
 /// The receipt library, and the app's root screen. New receipts start from the bottom toolbar.
@@ -157,8 +157,8 @@ struct ReceiptLibraryView: View {
     .searchFocused($isSearchFocused)
     .toolbar { libraryToolbar }
     .toolbarVisibility(isFocusing ? .hidden : .automatic, for: .bottomBar)
-    .receiptPhotoPicker(isPresented: $isPhotoPickerPresented) { items in
-      Task { await importImages(items) }
+    .receiptPhotoPicker(isPresented: $isPhotoPickerPresented) { pages in
+      Task { await importImages(pages) }
     }
     .onChange(of: requestedSource, initial: true) { _, source in
       guard let source else { return }
@@ -393,7 +393,6 @@ struct ReceiptLibraryView: View {
       let input = await ReceiptFlowInput.opening(
         receipt, storage: storage, recognitions: recognitions)
       push(.receipt(input, zoomingFrom: .row(row)))
-      library.markOpened(receipt.id)
     }
   }
 
@@ -473,10 +472,10 @@ struct ReceiptLibraryView: View {
     }
   }
 
-  private func importImages(_ items: [PhotosPickerItem]) async {
+  private func importImages(_ loadPages: @Sendable () async -> [ReceiptPage]) async {
     isImporting = true
     defer { isImporting = false }
-    let pages = await ReceiptPhotoImporter.pages(from: items)
+    let pages = await loadPages()
     guard !pages.isEmpty else {
       importErrorDescription = ReceiptPhotoImporter.unreadableDescription
       return

@@ -232,11 +232,15 @@ extension ReceiptDraft {
   }
 
   /// Replaces an item with `count` items named "Name (n/count)" whose line totals sum to the
-  /// original, with any leftover units of the currency assigned to the first items.
+  /// original, with any leftover units of the currency assigned to the first items. Splitting a
+  /// part of an earlier split keeps that split's origin, so recombining restores the whole item.
   @discardableResult
   func splitItem(id: ReceiptDraftItem.ID, into count: Int) -> [ReceiptDraftItem.ID] {
     guard count > 1, let index = items.firstIndex(where: { $0.id == id }) else { return [] }
     let item = items[index]
+    let origin =
+      item.splitOrigin
+      ?? ReceiptDraftItem.SplitOrigin(id: item.id, description: item.description.trimmed)
     let currency = displayCurrency
     let totalUnits = ReceiptCurrency.minorUnits(item.lineTotal, code: currency)
     let baseUnits = totalUnits / count
@@ -249,11 +253,45 @@ extension ReceiptDraft {
         description: "\(name) (\(offset + 1)/\(count))",
         quantity: item.quantity / Double(count),
         lineTotal: ReceiptCurrency.amount(minorUnits: baseUnits + extraUnits, code: currency),
-        participantIDs: item.participantIDs)
+        participantIDs: item.participantIDs,
+        splitOrigin: origin)
     }
     items.replaceSubrange(index...index, with: splitItems)
     return splitItems.map(\.id)
   }
+
+  /// The items split from the same item as `id`, including it, in receipt order. Empty when `id`
+  /// wasn't split from anything or its other parts have all been deleted.
+  func splitParts(of id: ReceiptDraftItem.ID) -> [ReceiptDraftItem] {
+    guard let origin = items.first(where: { $0.id == id })?.splitOrigin else { return [] }
+    let parts = items.filter { $0.splitOrigin?.id == origin.id }
+    return parts.count > 1 ? parts : []
+  }
+
+  /// Replaces the parts split from the same item as `id` with one item, under the original's name
+  /// and identifier, where the first part was. It totals what the parts total now and is shared by
+  /// everyone sharing any of them.
+  @discardableResult
+  func recombineItem(id: ReceiptDraftItem.ID) -> ReceiptDraftItem.ID? {
+    let parts = splitParts(of: id)
+    guard let origin = parts.first?.splitOrigin,
+      let index = items.firstIndex(where: { $0.id == parts[0].id })
+    else { return nil }
+    let quantity = parts.reduce(0) { $0 + $1.quantity }
+    let combined = ReceiptDraftItem(
+      id: origin.id,
+      description: origin.description,
+      // Splitting divides the quantity, so adding the parts back can leave float noise.
+      quantity: (quantity * Self.quantityPrecision).rounded() / Self.quantityPrecision,
+      lineTotal: parts.reduce(.zero) { $0 + $1.lineTotal },
+      participantIDs: parts.reduce(into: []) { $0.formUnion($1.participantIDs) })
+    let partIDs = Set(parts.map(\.id))
+    items.removeAll { partIDs.contains($0.id) }
+    items.insert(combined, at: index)
+    return combined.id
+  }
+
+  private static let quantityPrecision = 1_000_000.0
 
   /// `amount` rounded to the smallest unit of the receipt's currency.
   private func rounded(_ amount: Money) -> Money {

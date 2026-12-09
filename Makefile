@@ -1,4 +1,9 @@
 # ─── Config ───────────────────────────────────────────────────────────────────
+# The Xcode toolchain and simulators need services an agent's sandbox blocks, and fail there
+# with misleading errors. Claude Code sets SANDBOX_RUNTIME inside its sandbox.
+ifdef SANDBOX_RUNTIME
+$(error make runs outside the sandbox. Rerun this command with the sandbox disabled)
+endif
 SHELL         := /bin/bash
 # macOS ships GNU Make 3.81, which ignores .SHELLFLAGS. Bash turns on the options SHELLOPTS
 # lists, so a failing xcodebuild fails its recipe even when piped into xcbeautify.
@@ -29,6 +34,8 @@ ICON_EXPORTS  = $(foreach rendition,$(ICON_RENDITIONS),$(ASSETS)/Icons/open-rece
 SCREENSHOT_SIMULATOR = platform=iOS Simulator,name=iPhone 17 Pro Max,OS=latest
 SCREENSHOT_CAPTURES  = $(ASSETS)/ScreenshotData
 SCREENSHOT_RECEIPT   = $(ASSETS)/Receipts/example-receipt.json
+# The photo make sim imports in place of the photo library's picker.
+SIM_PHOTO            = $(ASSETS)/Receipts/example-receipt.jpg
 SCREENSHOT_OUTPUT    = $(ASSETS)/Previews
 DEVICE_STATE         = $(BUILD_DIR)/simulator/device-state
 DUO_PREVIEW_NAME     = iPhone Duo
@@ -43,13 +50,11 @@ SCENARIO_READY       = scenario-ready
 SIM_HIGHLIGHTS       = $(abspath $(BUILD_DIR))/simulator/highlights.json
 DRIVE_SHOTS          = $(BUILD_DIR)/screenshots
 BOOTED_UDID          = xcrun simctl list devices booted | grep -F '    $(SIM_NAME) (' | grep -oE '[0-9A-F-]{36}' | head -1
-# Shell functions for recipes that set udid: screen prints the frontmost app's pid and the
-# screen's hash, and settle waits up to 5 seconds for both to stop changing.
-SCREEN_STATE = screen() { axe describe-ui --agent --udid "$$udid" \
-		| grep -oE '"(pid|screenHash)":"?[^",]+' | tr -d '\n'; }; \
-	settle() { local previous="" current; for _ in $$(seq 20); do \
-		current="$$(screen)"; [ -n "$$current" ] && [ "$$current" = "$$previous" ] && return; \
-		previous="$$current"; sleep 0.25; done; }
+# Runs Tools/Simulator/drive.sh against the booted simulator, in recipes that set udid.
+DRIVE                = Tools/Simulator/drive.sh "$$udid"
+DRIVE_ACTS           = $(posture)$(value wait)$(value tap)$(value type)$(value do)
+# Single-quotes a value for the shell, so make drive passes labels holding $ or quotes as is.
+shell_quote          = '$(subst ','\'',$1)'
 BASE_SPEC     = project.yml
 LOCAL_SPEC    = project.local.yml
 CURRENT_TEAM  := $(shell if [ -f "$(PROJECT)/project.pbxproj" ]; then grep -oE 'DEVELOPMENT_TEAM = [A-Z0-9]+' "$(PROJECT)/project.pbxproj" | head -1 | awk '{print $$3}'; elif [ -f "$(LOCAL_SPEC)" ]; then awk '/DEVELOPMENT_TEAM:/ {print $$2; exit}' "$(LOCAL_SPEC)"; fi)
@@ -228,8 +233,10 @@ endif
 
 # ─── Simulator ────────────────────────────────────────────────────────────────
 # Flags: of=<scenario> device=<simulator name> args='<launch arguments>'
+#        posture=closed|tabletop|open folds iPhone Duo before launch.
+#        picker=1 shows the photo library's picker, which otherwise imports $(SIM_PHOTO) at once.
 #        appearance=light|dark text_size=<size, such as large or accessibility-large>
-# appearance= and text_size= change the simulator's settings, so they last until changed again.
+# posture=, appearance= and text_size= change the simulator, so they last until changed again.
 .PHONY: sim
 sim: axe build ## Build and launch the app on a simulator. of=<scenario> launches into a scenario.
 	@udid="$$($(BOOTED_UDID))"; \
@@ -239,6 +246,7 @@ sim: axe build ## Build and launch the app on a simulator. of=<scenario> launche
 		udid="$$($(BOOTED_UDID))"; \
 	fi; \
 	open -g "$(DEVICE_HUB)" 2>/dev/null || true; \
+	$(if $(posture),$(DRIVE) posture $(posture) || exit $$?;) \
 	$(if $(appearance)$(text_size),axe settings set --udid "$$udid" \
 		$(if $(appearance),--appearance $(appearance)) \
 		$(if $(text_size),--text-size $(text_size)) >/dev/null || exit $$?;) \
@@ -250,34 +258,40 @@ sim: axe build ## Build and launch the app on a simulator. of=<scenario> launche
 		$(if $(of),-ScreenshotScenario $(of) \
 			-ScreenshotReceipt "$(abspath $(SCREENSHOT_RECEIPT))" \
 			-ScreenshotHighlights "$(SIM_HIGHLIGHTS)") \
+		$(if $(picker),,-SimulatedPhotoImport "$(abspath $(SIM_PHOTO))") \
 		$(args))" || exit $$?; \
-	$(SCREEN_STATE); \
-	for _ in $$(seq 60); do \
-		screen | grep -q "\"pid\":$${launched##*: }\"" && break; sleep 0.25; \
-	done; \
-	screen | grep -q "\"pid\":$${launched##*: }\"" \
-		|| { echo "The app never came to the front." >&2; exit 70; }; \
+	$(DRIVE) front "$${launched##*: }" || exit $$?; \
 	$(if $(of),for _ in $$(seq 60); do \
 		grep -q '"$(SCENARIO_READY)"' "$(SIM_HIGHLIGHTS)" && break; sleep 0.25; \
 	done; \
 	grep -q '"$(SCENARIO_READY)"' "$(SIM_HIGHLIGHTS)" \
 		|| { echo "The $(of) scenario never finished staging." >&2; exit 70; };) \
-	settle; \
-	echo "Running $(if $(of),the $(of) scenario,the app) on $(SIM_NAME) ($$udid)."
+	$(DRIVE) settle; \
+	display="$$($(DRIVE) display)"; \
+	echo "Running $(if $(of),the $(of) scenario,the app) on $(SIM_NAME)$${display:+, $$display}."
 
-# Flags: do='<axe command, without --udid>' shot=<name> device=<simulator name>
-# With neither do= nor shot=, prints the screen's accessibility tree with refs to act on. With
-# both, shot= waits for the screen to stop changing, since only --agent actions wait for it.
+# Flags: device=<simulator name>
+#        tap='<text>' taps the control whose label, value, or identifier is, starts with, or
+#          contains it, waiting up to 10 seconds for it to appear. wait='<text>' only waits.
+#        type='<text>' types into the focused field, after any tap=.
+#        posture=closed|tabletop|open folds iPhone Duo first.
+#        do='<axe command, without --udid>' runs anything else, such as do='gesture scroll-down'.
+#        shot=<name> saves .build/screenshots/<name>.png once the screen settles.
+#        filter=<regex> prints the screen's lines that match, after any action.
+# Actions run in that order: posture, wait, tap, type, do. With none and no shot=, it prints the
+# whole screen, one element per line. Text is passed as is, so a label may hold $ or quotes.
 .PHONY: drive
-drive: axe ## Drive the app on a booted simulator with AXe. do='<axe command>' acts, shot=<name> captures.
+drive: axe ## Drive the app on a booted simulator. tap='<label>' type='<text>' shot=<name>; none prints the screen.
 	@udid="$$($(BOOTED_UDID))"; \
 	if [ -z "$$udid" ]; then echo "$(SIM_NAME) isn't booted. Run make sim first." >&2; exit 69; fi; \
-	$(SCREEN_STATE); \
-	$(if $(do),axe $(do) --udid "$$udid" || exit $$?;) \
-	$(if $(and $(do),$(shot)),settle;) \
-	$(if $(shot),mkdir -p "$(DRIVE_SHOTS)"; \
-		axe screenshot --udid "$$udid" --output "$(abspath $(DRIVE_SHOTS))/$(shot).png" || exit $$?;) \
-	$(if $(do)$(shot),,axe describe-ui --agent --udid "$$udid")
+	$(if $(posture),$(DRIVE) posture $(posture) || exit $$?;) \
+	$(if $(value wait),$(DRIVE) wait $(call shell_quote,$(value wait)) || exit $$?;) \
+	$(if $(value tap),$(DRIVE) tap $(call shell_quote,$(value tap)) || exit $$?;) \
+	$(if $(value type),$(DRIVE) type $(call shell_quote,$(value type)) || exit $$?;) \
+	$(if $(value do),axe $(value do) --udid "$$udid" || exit $$?;) \
+	$(if $(DRIVE_ACTS),$(DRIVE) settle;) \
+	$(if $(shot),$(DRIVE) shot "$(DRIVE_SHOTS)/$(shot).png" || exit $$?;) \
+	$(if $(value filter)$(if $(DRIVE_ACTS)$(shot),,print),$(DRIVE) tree $(call shell_quote,$(value filter)))
 
 .PHONY: axe
 axe:

@@ -56,10 +56,10 @@ nonisolated enum ReceiptPhotoImporter {
 
 extension View {
   /// Presents the photo library to pick up to eight photos of a receipt, in the order they're
-  /// picked, and hands them to `onPick`.
+  /// picked, and hands `onPick` a way to read them into pages.
   func receiptPhotoPicker(
     isPresented: Binding<Bool>,
-    onPick: @escaping ([PhotosPickerItem]) -> Void
+    onPick: @escaping (_ pages: @escaping @Sendable () async -> [ReceiptPage]) -> Void
   ) -> some View {
     modifier(ReceiptPhotoPicker(isPresented: isPresented, onPick: onPick))
   }
@@ -67,13 +67,13 @@ extension View {
 
 private struct ReceiptPhotoPicker: ViewModifier {
   @Binding var isPresented: Bool
-  let onPick: ([PhotosPickerItem]) -> Void
+  let onPick: (_ pages: @escaping @Sendable () async -> [ReceiptPage]) -> Void
   @State private var items: [PhotosPickerItem] = []
 
   func body(content: Content) -> some View {
     content
       .photosPicker(
-        isPresented: $isPresented,
+        isPresented: simulatedPhoto == nil ? $isPresented : .constant(false),
         selection: $items,
         maxSelectionCount: 8,
         selectionBehavior: .ordered,
@@ -82,7 +82,25 @@ private struct ReceiptPhotoPicker: ViewModifier {
       .onChange(of: items) { _, items in
         guard !items.isEmpty else { return }
         self.items = []
-        onPick(items)
+        onPick { await ReceiptPhotoImporter.pages(from: items) }
       }
+      .onChange(of: isPresented) { _, isPresented in
+        guard isPresented, let simulatedPhoto else { return }
+        self.isPresented = false
+        onPick {
+          guard let data = try? Data(contentsOf: simulatedPhoto) else { return [] }
+          return ReceiptPhotoImporter.page(from: data).map { [$0] } ?? []
+        }
+      }
+  }
+
+  /// The photo `make sim` picks in place of the photo library, whose picker runs outside the app
+  /// where AXe can't find its photos by label. It's set with `-SimulatedPhotoImport <path>`.
+  private var simulatedPhoto: URL? {
+    #if DEBUG
+      UserDefaults.standard.string(forKey: "SimulatedPhotoImport").map { URL(filePath: $0) }
+    #else
+      nil
+    #endif
   }
 }

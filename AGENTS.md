@@ -30,7 +30,7 @@ An iOS app that reads receipts and splits bills.
 Use `make` for everything, run from the repository root. Run `make help` to see the targets.
 
 - Never call `swift`, `xcodebuild`, `xcrun`, `axe`, or the ReceiptLab binary directly.
-- Run each `make` call on its own. Don't pipe, redirect, env-prefix, or chain it with `cd`, `&&`, or `;`, because that triggers sandbox escalation. Use the built-in flags instead.
+- Run every `make` call outside the sandbox from the start (in Claude Code, `dangerouslyDisableSandbox`). The Xcode toolchain and simulators need system services the sandbox blocks, so inside it `make` stops at once and says so.
 - `make test` runs every test. `make test fast=1` runs only the SPM tests.
 - Builds use Debug by default. `release=1` signs a Release build, which you need to test live PCC and StoreKit on a device.
 
@@ -44,7 +44,7 @@ Example: `make receipts of=whole-foods-1 format=summary`
 - `cached=1` replays saved responses instead of calling PCC. Each live run records every partial response, so a replay streams through `ReceiptParser.read` just as the live read did. A recording is only reused when the pages sent, `ReceiptModelContract.requestDescription` (instructions, prompt, response schema, contract version), and the configuration all match exactly.
 - When you change generation options, bump `ReceiptModelContract.version`, since they aren't part of the cache key.
 - `live=1` prints each item as the model writes it. Use it when a read hangs or runs away: the harness streams through the same path as the app.
-- `filter=`, `head=`, and `tail=` trim the output, since you can't pipe it.
+- `filter=`, `head=`, and `tail=` trim the output.
 - `reasoning=` and `max_pixels=` try settings other than the shipped `ReceiptParserConfiguration.standard`. Compare accuracy and speed before changing the standard.
 - Other flags are listed above the `receipts` target in the `Makefile`.
 
@@ -53,14 +53,16 @@ Example: `make receipts of=whole-foods-1 format=summary`
 Validate every change to what the app shows or does by driving it on a simulator with [AXe](https://github.com/cameroncooke/AXe): launch it, act on it as a person would, read the screen, and look at a screenshot. `make sim` and `make drive` wrap AXe, so don't call `axe` directly, except `axe help <command>` for a command's options.
 
 1. `make sim of=review` builds the Debug app and launches it into a scenario: a fixed app state staged from `Assets/Receipts/example-receipt.json` with fake storage and clients. Scenarios are the `ScreenshotScenario.Kind` cases in `App/ScreenshotScenario.swift`, and an unknown `of=` lists them. Without `of=`, the app launches as usual. It returns once the screen has settled.
-2. `make drive` prints the screen's accessibility tree, one `ref|actions|role|label|value` row per element.
-3. `make drive do='<axe command>'` runs an AXe command against the app, such as `do='tap --label Edit'`, `do='tap --id <identifier>'`, `do='type "12.50"'`, or `do='gesture scroll-down'`. Add `--element-type Button` when a label matches more than one element, and use `batch --step '...' --step '...'` for several steps in one call.
-4. `make drive shot=<name>` saves `.build/screenshots/<name>.png`. With `do=`, it waits for the screen to settle first. Name before and after captures differently to compare them.
+2. `make drive` prints the screen, one element per line: its role, label, `= value`, and `#identifier`.
+3. `make drive tap='Mid East'` taps the control a person would call that: an exact label, value, or identifier first, then one that starts with it, then one that contains it, ignoring case. It waits up to 10 seconds for it to appear, so no step needs a sleep, and lists the choices when the text names more than one or none. `type='12.50'` then types into the focused field. Text passes through as is, `$` and quotes included.
+4. `make drive shot=<name>` saves `.build/screenshots/<name>.png` once the screen settles. `filter=<regex>` prints only the lines that match, after any action, so `make drive tap=Recombine filter=wings` acts and checks in one call.
 
+- One action per call reads best. `wait='<text>'` waits without tapping, and `do='<axe command>'` runs anything else, such as `do='gesture scroll-down'`.
 - `device=` picks another simulator, on every `make sim` and `make drive` call.
 - `appearance=light|dark` and `text_size=` (AXe's names, such as `large` or `accessibility-large`) on `make sim` change the simulator's settings, so they last until set again.
 - `args=` passes launch arguments, such as `args='-DebugUnlimitedReading YES'`.
-- On iPhone Duo, fold and rotate with `do='hinge set closed|tabletop|open'` and `do='rotate left|right'`. `do=displays` shows which display is active and its orientation.
+- Import picks `Assets/Receipts/example-receipt.jpg` at once instead of opening the photo library, whose picker runs outside the app. `make sim picker=1` brings the picker back.
+- On iPhone Duo, `posture=closed|tabletop|open` on `make sim` or `make drive` folds it, and lasts until set again, so pass it on `make sim` whenever the posture matters. `make sim` ends by naming the posture and active display. Rotate with `do='rotate left|right'`.
 - Unfolded flat, the Duo's inner display is in landscape, where `TwoPanes` shows a second pane: the receipt's totals while splitting, its payments once done (the people strip stays over the items, as on iPhone), its photos while editing, and the ways to start a receipt beside the library. The cover and inner portrait keep the iPhone layout. Check both flat and `tabletop`, where the panes settle on either side of the fold.
 - Start from the scenario closest to the screen you changed. If reaching a screen takes more than a few taps, add a `Kind` case and stage its state there.
 

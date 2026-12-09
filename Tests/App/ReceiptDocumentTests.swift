@@ -70,6 +70,29 @@ final class ReceiptDocumentTests: XCTestCase {
     XCTAssertEqual(loadedDraft.adjustmentOrder, [.savings, .tax, .tip])
   }
 
+  func testDraftRoundTripPreservesSplitParts() throws {
+    let draft = makeDraft()
+    let ids = draft.splitItem(id: draft.items[0].id, into: 2)
+    let document = ReceiptDocument.pending(id: draft.id).updating(from: draft)
+
+    let loadedDraft = try ReceiptDraft(
+      document: decoder.decode(ReceiptDocument.self, from: encoder.encode(document)))
+
+    XCTAssertEqual(loadedDraft.splitParts(of: ids[0]).map(\.id), ids)
+    loadedDraft.recombineItem(id: ids[0])
+    XCTAssertEqual(loadedDraft.items.map(\.description), ["Coffee"])
+  }
+
+  func testItemWithoutSplitOriginDecodesWithNone() throws {
+    let draft = makeDraft()
+    let document = ReceiptDocument.pending(id: draft.id).updating(from: draft)
+
+    let object = try JSONSerialization.jsonObject(with: encoder.encode(document.receipt?.items[0]))
+
+    XCTAssertNil((object as? [String: Any])?["splitFrom"])
+    XCTAssertNil(document.receipt?.items[0].splitFrom)
+  }
+
   func testSplitWithoutAdjustmentOrderDecodesWithNone() throws {
     let draft = makeDraft()
     let document = ReceiptDocument.pending(id: draft.id).updating(from: draft)
