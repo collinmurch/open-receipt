@@ -11,7 +11,6 @@ struct ReceiptTotalsSection: View {
   @Binding var haptic: HapticEvent
   /// Adds an item for the amount the items are short, and opens it to be named.
   let onAddItem: (Money) -> Void
-  @State private var savingsInputMode = AdjustmentInputMode.amount
 
   /// The amounts typed in while editing, in the order they're listed. A tip chosen as a
   /// percentage has no field.
@@ -175,7 +174,9 @@ struct ReceiptTotalsSection: View {
         .savings,
         amount: $draft.savings,
         percentage: $draft.savingsPercentage,
-        mode: $savingsInputMode,
+        mode: Binding(
+          get: { draft.isSavingsPercentage ? .percentage : .amount },
+          set: { draft.isSavingsPercentage = $0 == .percentage }),
         caption: caption(for: .savings, balance: balance))
     }
   }
@@ -322,17 +323,21 @@ struct ReceiptTotalsSection: View {
     caption: String?
   ) -> some View {
     let field = ReceiptEditField.amount(.adjustment(adjustment))
-    return LabeledContent {
-      HStack {
-        Picker("\(adjustment.title) format", selection: mode) {
-          ForEach(AdjustmentInputMode.allCases) { option in
-            Text(option.label(currencyCode: displayCurrency)).tag(option)
-          }
+    // A row rather than LabeledContent: with the segmented control in its content, LabeledContent
+    // is read as one unnamed element, so its remove button, format, and field can't be reached.
+    return HStack {
+      adjustmentLabel(adjustment, caption: caption)
+      Spacer()
+      Picker("\(adjustment.title) format", selection: mode) {
+        ForEach(AdjustmentInputMode.allCases) { option in
+          Text(option.label(currencyCode: displayCurrency)).tag(option)
         }
-        .pickerStyle(.segmented)
-        .frame(minWidth: 82)
-        .fixedSize()
+      }
+      .pickerStyle(.segmented)
+      .frame(minWidth: 82)
+      .fixedSize()
 
+      Group {
         if mode.wrappedValue == .amount {
           CurrencyAmountField(value: amount, currencyCode: displayCurrency)
             .focused(focusedField, equals: field)
@@ -350,8 +355,6 @@ struct ReceiptTotalsSection: View {
         }
       }
       .multilineTextAlignment(.trailing)
-    } label: {
-      adjustmentLabel(adjustment, caption: caption)
     }
     .focusesOnTap(focusedField, equals: field)
   }

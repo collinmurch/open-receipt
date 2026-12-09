@@ -201,7 +201,7 @@ struct ReceiptItemRowContent: View {
         VStack(alignment: .leading) {
           Text(item.description.isEmpty ? "New Item" : item.description)
           if isEditing || item.quantity != 1 {
-            Text("Quantity \(item.quantity, format: .number)")
+            Text("Quantity \(item.quantity, format: .quantity)")
               .font(.caption)
               .foregroundStyle(.secondary)
           }

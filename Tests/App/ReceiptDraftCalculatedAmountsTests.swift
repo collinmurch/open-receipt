@@ -413,6 +413,17 @@ final class ReceiptDraftCalculatedAmountsTests: XCTestCase {
     XCTAssertFalse(draft.isSubtotalCalculated)
   }
 
+  func testSettingTheSubtotalToTheItemsLeavesAnEnteredTotal() throws {
+    let draft = ReceiptDraft.fixture(subtotal: 25, tax: 2, total: 27)
+    let action = try XCTUnwrap(ReceiptBalanceNotice.notice(for: draft)?.actions.last)
+
+    draft.fix(with: action)
+
+    XCTAssertEqual(draft.subtotal, 30)
+    XCTAssertEqual(draft.total, 27)
+    XCTAssertEqual(ReceiptBalanceNotice.notice(for: draft)?.kind, .total)
+  }
+
   func testSettingTheSubtotalKeepsAnAmountCalculatingWouldntGive() {
     let draft = ReceiptDraft.fixture(subtotal: 40, total: 0)
 

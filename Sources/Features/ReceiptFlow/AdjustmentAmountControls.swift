@@ -39,24 +39,30 @@ nonisolated struct AdjustmentPreset: Hashable {
 
 /// The line under a tip that says what it's a percentage of, such as "20% of $44.70 before tax".
 nonisolated enum TipBaseCaption {
-  /// `isAfterSavings` says whether `base` has the receipt's savings taken off, and is `nil` when
-  /// the receipt has none.
+  /// `isAfterTax` and `isAfterSavings` say whether `base` has the receipt's tax added and its
+  /// savings taken off, and are `nil` when the receipt has none.
   static func text(
     tip: Money,
     base: Money,
-    isAfterTax: Bool,
+    isAfterTax: Bool?,
     isAfterSavings: Bool? = nil,
     currencyCode: String
   ) -> String? {
     guard tip > 0, base > 0 else { return nil }
     let percentage = tip.fraction(of: base).formatted(.percent.precision(.fractionLength(0...1)))
     let amount = base.formatted(.currency(code: currencyCode))
-    return
-      "\(percentage) of \(amount) \(phrase(isAfterTax: isAfterTax, isAfterSavings: isAfterSavings))"
+    let caption = "\(percentage) of \(amount)"
+    guard let phrase = phrase(isAfterTax: isAfterTax, isAfterSavings: isAfterSavings) else {
+      return caption
+    }
+    return "\(caption) \(phrase)"
   }
 
-  private static func phrase(isAfterTax: Bool, isAfterSavings: Bool?) -> String {
+  private static func phrase(isAfterTax: Bool?, isAfterSavings: Bool?) -> String? {
     switch (isAfterTax, isAfterSavings) {
+    case (nil, nil): nil
+    case (nil, false): "before savings"
+    case (nil, true): "after savings"
     case (false, nil): "before tax"
     case (false, false): "before tax and savings"
     case (false, true): "after savings, before tax"

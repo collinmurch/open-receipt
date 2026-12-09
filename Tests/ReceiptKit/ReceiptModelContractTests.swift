@@ -17,7 +17,7 @@ private struct TotalFirst {
 
 final class ReceiptModelContractTests: XCTestCase {
   func testDecodesReceiptResponse() throws {
-    let receipt = try ReceiptModelContract.receipt(from: responseData())
+    let receipt = try decodedReceipt(responseData())
 
     XCTAssertEqual(receipt.merchantName, "Target")
     XCTAssertEqual(receipt.currency, "USD")
@@ -29,7 +29,7 @@ final class ReceiptModelContractTests: XCTestCase {
   func testEncodedResponseDecodesToSameReceipt() throws {
     let response = try JSONDecoder().decode(
       ReceiptModelContract.Response.self, from: responseData())
-    let receipt = try ReceiptModelContract.receipt(from: JSONEncoder().encode(response))
+    let receipt = try decodedReceipt(JSONEncoder().encode(response))
 
     XCTAssertEqual(receipt.merchantName, "Target")
     XCTAssertEqual(receipt.total, 77.19)
@@ -44,7 +44,7 @@ final class ReceiptModelContractTests: XCTestCase {
     let response = try JSONDecoder().decode(
       ReceiptModelContract.Response.self,
       from: JSONSerialization.data(withJSONObject: object))
-    let receipt = try ReceiptModelContract.receipt(from: JSONEncoder().encode(response))
+    let receipt = try decodedReceipt(JSONEncoder().encode(response))
 
     XCTAssertNil(receipt.payment)
   }
@@ -95,8 +95,8 @@ final class ReceiptModelContractTests: XCTestCase {
   }
 
   func testDropsZeroValueItems() throws {
-    let receipt = try ReceiptModelContract.receipt(
-      from: responseData(items: [
+    let receipt = try decodedReceipt(
+      responseData(items: [
         ["description": "Ketel one", "quantity": 1, "lineTotal": 22],
         ["description": "Espresso Martini", "quantity": 1, "lineTotal": 0],
       ]))
@@ -105,8 +105,8 @@ final class ReceiptModelContractTests: XCTestCase {
   }
 
   func testKeepsNegativeItems() throws {
-    let receipt = try ReceiptModelContract.receipt(
-      from: responseData(items: [
+    let receipt = try decodedReceipt(
+      responseData(items: [
         ["description": "Bottle Return", "quantity": 1, "lineTotal": -0.10]
       ]))
 
@@ -114,29 +114,34 @@ final class ReceiptModelContractTests: XCTestCase {
   }
 
   func testKeepsPositivePrintedSavings() throws {
-    let receipt = try ReceiptModelContract.receipt(from: responseData(savings: 0.89))
+    let receipt = try decodedReceipt(responseData(savings: 0.89))
 
     XCTAssertEqual(receipt.savings, 0.89)
   }
 
   func testNormalizesNegativePrintedSavings() throws {
-    let receipt = try ReceiptModelContract.receipt(from: responseData(savings: -0.89))
+    let receipt = try decodedReceipt(responseData(savings: -0.89))
 
     XCTAssertEqual(receipt.savings, 0.89)
   }
 
   func testAddsPrintedTaxComponents() throws {
-    let receipt = try ReceiptModelContract.receipt(
-      from: responseData(taxAmounts: [0.51, 7.11, 0.40, 0.10]))
+    let receipt = try decodedReceipt(
+      responseData(taxAmounts: [0.51, 7.11, 0.40, 0.10]))
 
     XCTAssertEqual(receipt.tax, 8.12)
   }
 
   func testAddsTaxComponentsAsDecimals() throws {
-    let receipt = try ReceiptModelContract.receipt(
-      from: responseData(taxAmounts: [0.10, 0.20]))
+    let receipt = try decodedReceipt(
+      responseData(taxAmounts: [0.10, 0.20]))
 
     XCTAssertEqual(receipt.tax, 0.3)
+  }
+
+  private func decodedReceipt(_ data: Data) throws -> ParsedReceipt {
+    ReceiptModelContract.receipt(
+      from: try JSONDecoder().decode(ReceiptModelContract.Response.self, from: data))
   }
 
   private func responseData(

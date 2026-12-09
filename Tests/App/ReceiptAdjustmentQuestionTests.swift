@@ -133,6 +133,30 @@ final class ReceiptAdjustmentQuestionTests: XCTestCase {
     XCTAssertNil(draft.impliedTax)
   }
 
+  func testImpliedTipIsWhatTotalHasBeyondSubtotalAndTax() {
+    let draft = ReceiptDraft.fixture(items: ["Coffee": 10], tax: 1, total: 13)
+
+    XCTAssertEqual(draft.impliedTip, 2)
+  }
+
+  func testImpliedTipIgnoresItemsThatMissTheSubtotal() {
+    let draft = ReceiptDraft.fixture(items: ["Coffee": 10], subtotal: 12, tax: 1, total: 15)
+
+    XCTAssertEqual(draft.impliedTip, 2)
+  }
+
+  func testNoImpliedTipWhenTotalAddsUp() {
+    let draft = ReceiptDraft.fixture(items: ["Coffee": 10], tax: 1)
+
+    XCTAssertNil(draft.impliedTip)
+  }
+
+  func testNoImpliedTipWithoutPrintedSubtotal() {
+    let draft = ReceiptDraft.fixture(items: ["Coffee": 10], subtotal: 0, total: 12)
+
+    XCTAssertNil(draft.impliedTip)
+  }
+
   func testNoImpliedTaxWithoutPrintedSubtotal() {
     let draft = ReceiptDraft.fixture(items: ["Coffee": 4.5], subtotal: 0, total: 4.90)
 

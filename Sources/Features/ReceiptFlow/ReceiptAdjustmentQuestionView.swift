@@ -10,6 +10,8 @@ struct ReceiptAdjustmentQuestionView: View {
   let adjustment: ReceiptTotalAdjustment
   let pages: ReceiptPagesEditor
   private let presets: [AdjustmentPreset]
+  /// The tip the total implies, filled in to start with.
+  private let impliedTip: Money?
   @State private var choice: AdjustmentChoice
   @State private var customAmount: Money = 0
   @State private var isPagesPresented = false
@@ -22,7 +24,14 @@ struct ReceiptAdjustmentQuestionView: View {
     self.pages = pages
     let presets = Self.presets(for: adjustment, in: draft)
     self.presets = presets
-    _choice = State(initialValue: presets.middle.map(AdjustmentChoice.preset) ?? .custom)
+    impliedTip = adjustment == .tip ? draft.impliedTip : nil
+    if let impliedTip {
+      let preset = presets.first { $0.amount == impliedTip }
+      _choice = State(initialValue: preset.map(AdjustmentChoice.preset) ?? .custom)
+      _customAmount = State(initialValue: impliedTip)
+    } else {
+      _choice = State(initialValue: presets.middle.map(AdjustmentChoice.preset) ?? .custom)
+    }
   }
 
   var body: some View {
@@ -201,9 +210,13 @@ struct ReceiptAdjustmentQuestionView: View {
   }
 
   private var message: String {
-    adjustment == .tax
-      ? "This receipt doesn’t show any tax. Add it so it’s split with everything else."
-      : "Add a tip so it’s split along with the bill."
+    if adjustment == .tax {
+      return "This receipt doesn’t show any tax. Add it so it’s split with everything else."
+    }
+    guard let impliedTip else { return "Add a tip so it’s split along with the bill." }
+    let parts = draft.adjustments.contains(.tax) ? "subtotal and tax" : "subtotal"
+    let gap = formatted(impliedTip)
+    return "The total is \(gap) more than the \(parts), so that’s filled in as the tip."
   }
 
   private var systemImage: String {

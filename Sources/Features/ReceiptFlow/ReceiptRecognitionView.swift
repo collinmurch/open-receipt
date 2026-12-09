@@ -208,7 +208,7 @@ private struct ReceiptRecognitionItemRow: View {
       VStack(alignment: .leading) {
         Text(item.description)
         if let quantity = item.quantity, quantity != 1 {
-          Text("Quantity \(quantity, format: .number)")
+          Text("Quantity \(quantity, format: .quantity)")
             .font(.caption)
             .foregroundStyle(.secondary)
         }

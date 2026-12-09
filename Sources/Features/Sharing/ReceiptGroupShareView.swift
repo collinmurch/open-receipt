@@ -109,6 +109,16 @@ struct ReceiptGroupShareView: View {
         .padding(.horizontal, 20)
         .frame(width: proxy.size.width, height: proxy.size.height)
       }
+      .overlay(alignment: .topTrailing) {
+        // Tapping around the deck also closes it, but that's hard to find.
+        Button("Close", systemImage: "xmark", role: .close, action: dismiss)
+          .labelStyle(.iconOnly)
+          .buttonStyle(.glass)
+          .buttonBorderShape(.circle)
+          .controlSize(.large)
+          .padding(.horizontal, 20)
+          .opacity(isPresented ? 1 : 0)
+      }
     }
     .accessibilityElement(children: .contain)
     .accessibilityAddTraits(.isModal)

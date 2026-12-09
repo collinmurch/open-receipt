@@ -35,10 +35,6 @@ public nonisolated enum ReceiptModelContract {
     "receipt-image-\(index + 1)"
   }
 
-  static func receipt(from data: Data) throws -> ParsedReceipt {
-    receipt(from: try JSONDecoder().decode(Response.self, from: data))
-  }
-
   static func receipt(from response: Response) -> ParsedReceipt {
     ParsedReceipt(
       merchantName: response.merchantName.trimmed,

@@ -12,22 +12,23 @@ final class LivePreviewPrinter: Sendable {
   private struct State {
     var printed = 0
     var reportedLength = 0
+    var growing: ReceiptParsePreview.Item?
   }
 
   private let state = Mutex(State())
 
-  func print(_ preview: ReceiptParsePreview) async {
-    // The last row may still be growing, so it is printed when the next one starts.
+  func print(_ preview: ReceiptParsePreview) {
+    // The last row may still be growing, so it is printed when the next one starts, or when the
+    // read ends.
     let complete = preview.items.dropLast()
     let growing = preview.items.last
     let lines = state.withLock { state -> [String] in
-      // A new read of the same printer starts over.
-      if complete.count < state.printed { state = State() }
       var lines = complete.indices.dropFirst(state.printed).map {
         Self.line(complete[$0], number: $0 + 1)
       }
       if complete.count > state.printed { state.reportedLength = 0 }
-      state.printed = complete.count
+      state.printed = max(state.printed, complete.count)
+      state.growing = growing
       if let growing,
         growing.description.count >= state.reportedLength + Self.growthStep
       {
@@ -38,6 +39,19 @@ final class LivePreviewPrinter: Sendable {
       }
       return lines
     }
+    Self.write(lines)
+  }
+
+  /// Prints the row the read ended on and starts over for the next read.
+  func finish() {
+    let lines = state.withLock { state -> [String] in
+      defer { state = State() }
+      return state.growing.map { [Self.line($0, number: state.printed + 1)] } ?? []
+    }
+    Self.write(lines)
+  }
+
+  private static func write(_ lines: [String]) {
     for line in lines {
       FileHandle.standardError.write(Data((line + "\n").utf8))
     }

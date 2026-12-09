@@ -34,6 +34,20 @@ import XCTest
       XCTAssertEqual(previews.value.map(\.items.count), [1, 2])
     }
 
+    func testLastPreviewIsTheWholeReceiptWhenItCameTooSoon() async throws {
+      let previews = Captured<[ReceiptParsePreview]>([])
+      let unpriced = Self.complete.replacingOccurrences(of: "\"lineTotal\": 6", with: "\"x\": 0")
+
+      _ = try await ReceiptParser.read(
+        [try Self.page()],
+        model: .replaying([try Self.content(unpriced), try Self.content(Self.complete)])
+      ) { preview in
+        previews.update { $0.append(preview) }
+      }
+
+      XCTAssertEqual(previews.value.last?.items.last?.lineTotal, 6)
+    }
+
     func testNoPagesFailWithoutAskingTheModel() async throws {
       let asked = Captured(false)
       let model = ReceiptModel { _, _ in

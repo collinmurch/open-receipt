@@ -67,6 +67,10 @@ final class CurrencyAmountInputTests: XCTestCase {
     XCTAssertEqual(edit("$0.00", to: "$0.00$19.99"), 19.99)
   }
 
+  func testDigitsAddedTogetherAreKeystrokes() {
+    XCTAssertEqual(edit("$0.24", to: "$0.2450"), 24.50)
+  }
+
   func testTypingOverSelectedAmountStartsFresh() {
     XCTAssertEqual(edit("$12.34", to: "5", replacingAll: true), 0.05)
   }

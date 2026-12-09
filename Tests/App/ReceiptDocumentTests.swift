@@ -201,6 +201,27 @@ final class ReceiptDocumentTests: XCTestCase {
     XCTAssertNil(loadedDraft.tipPercentage)
   }
 
+  func testDraftRoundTripPreservesSavingsPercentage() throws {
+    let draft = makeDraft()
+    draft.savingsPercentage = 10
+    let document = ReceiptDocument.pending(id: draft.id).updating(from: draft)
+
+    let loadedDraft = try ReceiptDraft(document: document)
+
+    XCTAssertTrue(loadedDraft.isSavingsPercentage)
+    XCTAssertEqual(loadedDraft.savingsPercentage, 10)
+  }
+
+  func testDraftRoundTripKeepsEnteredSavingsAnAmount() throws {
+    let draft = makeDraft()
+    draft.addAdjustment(.savings, amount: 1)
+    let document = ReceiptDocument.pending(id: draft.id).updating(from: draft)
+
+    let loadedDraft = try ReceiptDraft(document: document)
+
+    XCTAssertFalse(loadedDraft.isSavingsPercentage)
+  }
+
   func testSplitWithoutTipPercentageDecodesWithNone() throws {
     let draft = makeDraft()
     draft.setTipPercentage(20)

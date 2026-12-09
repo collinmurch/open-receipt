@@ -148,7 +148,7 @@ private struct PersonBreakdown: View {
   private func detail(for item: ReceiptItemShare) -> String? {
     var parts: [String] = []
     if item.quantity != 1 {
-      parts.append("Quantity \(item.quantity.formatted(.number))")
+      parts.append("Quantity \(item.quantity.formatted(.quantity))")
     }
     if let share = shareText(item.fraction, of: item.lineTotal) {
       parts.append(share)

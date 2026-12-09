@@ -145,7 +145,7 @@ struct PersonDetailView: View {
 
       if receiptRemoval != nil {
         Section {
-          Button("Remove From Receipt", systemImage: "person.badge.minus", role: .destructive) {
+          Button("Remove From Receipt", role: .destructive) {
             isRemovalConfirmationPresented = true
           }
         }

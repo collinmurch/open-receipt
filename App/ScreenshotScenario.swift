@@ -3,9 +3,9 @@ import ReceiptKit
 #if DEBUG
   import SwiftUI
 
-  /// A fixed app state that `make previews` and `make screenshot` launch into. The capture tests
-  /// pass `-ScreenshotScenario <kind>` and `-ScreenshotReceipt <path to scene JSON>`, and
-  /// optionally `-ScreenshotTextSize <DynamicTypeSize case>` and `-ScreenshotAppearance light|dark`.
+  /// A fixed app state that `make previews` and `make sim` launch into. They pass
+  /// `-ScreenshotScenario <kind>` and `-ScreenshotReceipt <path to scene JSON>`, and the capture
+  /// tests also `-ScreenshotAppearance light|dark`.
   struct ScreenshotScenario {
     enum Kind: String {
       /// A receipt partway through being read.
@@ -52,8 +52,6 @@ import ReceiptKit
     }
 
     let kind: Kind
-    /// The text size the app is drawn at, when it isn't the device's.
-    let dynamicTypeSize: DynamicTypeSize?
     /// The appearance the app is drawn in, when it isn't the device's. XCUIDevice's appearance
     /// never reaches iPhone Duo's inner display.
     let colorScheme: ColorScheme?
@@ -75,12 +73,6 @@ import ReceiptKit
           scene.backgroundStyle = try ReceiptBackgroundStyle(screenshotArgument: style)
         }
         let rows = defaults.integer(forKey: "ScreenshotReadingRows")
-        let textSize = defaults.string(forKey: "ScreenshotTextSize").map { name in
-          guard let size = DynamicTypeSize.allCases.first(where: { "\($0)" == name }) else {
-            preconditionFailure("Unknown screenshot text size \(name).")
-          }
-          return size
-        }
         let colorScheme = defaults.string(forKey: "ScreenshotAppearance").map { name in
           switch name {
           case "light": ColorScheme.light
@@ -90,7 +82,6 @@ import ReceiptKit
         }
         return ScreenshotScenario(
           kind: kind,
-          dynamicTypeSize: textSize,
           colorScheme: colorScheme,
           scene: scene,
           readingRowCount: rows > 0 ? rows : 8,
@@ -478,9 +469,6 @@ import ReceiptKit
         } else {
           Color.clear
         }
-      }
-      .transformEnvironment(\.dynamicTypeSize) { size in
-        if let dynamicTypeSize = scenario.dynamicTypeSize { size = dynamicTypeSize }
       }
       .preferredColorScheme(scenario.colorScheme)
       .task {
