@@ -213,8 +213,7 @@ extension ReceiptDraft {
   /// Savings and a tip chosen as percentages still follow it.
   func matchSubtotal(_ amount: Money?) {
     enteredSubtotal = amount
-    followSavingsBase()
-    followTipBase()
+    followPercentages()
   }
 
   /// Enters the total, or calculates it from the subtotal and adjustments from now on when it's

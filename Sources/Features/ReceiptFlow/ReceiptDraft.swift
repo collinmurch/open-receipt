@@ -210,11 +210,7 @@ final class ReceiptDraft {
     get { savingsPercentageChoice != nil }
     set {
       guard newValue != isSavingsPercentage else { return }
-      if newValue {
-        savingsPercentageChoice = savingsPercentage
-      } else {
-        savingsPercentageChoice = nil
-      }
+      savingsPercentageChoice = newValue ? savingsPercentage : nil
     }
   }
 
@@ -226,7 +222,7 @@ final class ReceiptDraft {
   }
 
   /// Makes savings and a tip chosen as percentages follow what they're percentages of.
-  private func followPercentages() {
+  func followPercentages() {
     followSavingsBase()
     followTipBase()
   }

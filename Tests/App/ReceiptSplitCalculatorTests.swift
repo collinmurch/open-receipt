@@ -108,6 +108,28 @@ final class ReceiptSplitCalculatorTests: XCTestCase {
     XCTAssertEqual(calculation.participantShares[1].total, 36)
   }
 
+  func testUnassignedItemKeepsItsPartOfProportionalAdjustments() {
+    let draft = makeTwoPersonDraft()
+    draft.items[1].participantIDs = []
+
+    let calculation = calculate(draft, .proportional)
+
+    XCTAssertEqual(calculation.participantShares[0].total, 12)
+    XCTAssertEqual(calculation.participantShares[1].total, 0)
+  }
+
+  func testNothingAssignedOwesNoProportionalAdjustments() {
+    let draft = makeDraft(
+      items: [ReceiptItem(description: "Pasta", quantity: 1, lineTotal: 40)], total: 38)
+    draft.tax = 2
+    draft.savings = 4
+
+    let calculation = calculate(draft, .proportional)
+
+    XCTAssertEqual(calculation.participantShares[0].total, 0)
+    XCTAssertEqual(calculation.unassignedItemCount, 1)
+  }
+
   func testEvenAdjustmentsKeepItemsAssigned() {
     let draft = makeTwoPersonDraft()
 

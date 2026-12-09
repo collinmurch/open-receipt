@@ -520,7 +520,7 @@ struct ReceiptReviewView: View {
       ReceiptItemEditorView(
         item: item,
         currency: draft.displayCurrency,
-        splitParts: draft.splitParts(of: id),
+        splitPartCount: draft.splitParts(of: id).count,
         recombinedSharerNames: draft.recombinedSharers(of: id)?.map(\.displayName),
         onSplit: { count in
           draft.splitItem(id: id, into: count)

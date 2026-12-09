@@ -161,12 +161,14 @@ public nonisolated enum ReceiptModelStatus: Sendable, Equatable {
       var latest: GeneratedContent?
       var reported = ReceiptParsePreview()
       var reportedAt = ContinuousClock.now
+      func preview(of content: GeneratedContent) -> ReceiptParsePreview? {
+        (try? ReceiptModelContract.Response.PartiallyGenerated(content))
+          .map(ReceiptModelContract.preview(from:))
+      }
       for try await content in responses {
         progress.record()
         latest = content
-        guard let partial = try? ReceiptModelContract.Response.PartiallyGenerated(content)
-        else { continue }
-        let preview = ReceiptModelContract.preview(from: partial)
+        guard let preview = preview(of: content) else { continue }
         let isNewRow = preview.items.count != reported.items.count
         guard preview != reported, isNewRow || reportedAt.duration(to: .now) >= previewInterval
         else { continue }
@@ -177,6 +179,11 @@ public nonisolated enum ReceiptModelStatus: Sendable, Equatable {
       try Task.checkCancellation()
       guard let latest else {
         throw ReceiptParserError.invalidResponse("The model returned no content.")
+      }
+      // A response that came too soon after the last preview is reported once the read ends, so
+      // the last preview is the whole receipt.
+      if let preview = preview(of: latest), preview != reported {
+        await onPreview(preview)
       }
       return latest
     }

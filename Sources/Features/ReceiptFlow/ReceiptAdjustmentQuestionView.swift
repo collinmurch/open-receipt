@@ -26,10 +26,7 @@ struct ReceiptAdjustmentQuestionView: View {
     self.presets = presets
     impliedTip = adjustment == .tip ? draft.impliedTip : nil
     if let impliedTip {
-      let units = ReceiptCurrency.minorUnits(impliedTip, code: draft.displayCurrency)
-      let preset = presets.first {
-        ReceiptCurrency.minorUnits($0.amount, code: draft.displayCurrency) == units
-      }
+      let preset = presets.first { $0.amount == impliedTip }
       _choice = State(initialValue: preset.map(AdjustmentChoice.preset) ?? .custom)
       _customAmount = State(initialValue: impliedTip)
     } else {
@@ -218,8 +215,8 @@ struct ReceiptAdjustmentQuestionView: View {
     }
     guard let impliedTip else { return "Add a tip so it’s split along with the bill." }
     let parts = draft.adjustments.contains(.tax) ? "subtotal and tax" : "subtotal"
-    return "The total is \(formatted(impliedTip)) more than the \(parts), so that’s filled in as "
-      + "the tip."
+    let gap = formatted(impliedTip)
+    return "The total is \(gap) more than the \(parts), so that’s filled in as the tip."
   }
 
   private var systemImage: String {

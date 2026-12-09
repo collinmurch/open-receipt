@@ -11,8 +11,8 @@ struct ReceiptItemEditorView: View {
   @Binding var item: ReceiptDraftItem
   /// The display currency code the item's amounts are formatted with.
   let currency: String
-  /// The parts split from the same item as this one, including it, or none.
-  let splitParts: [ReceiptDraftItem]
+  /// How many parts were split from the same item as this one, including it, or zero.
+  let splitPartCount: Int
   /// The names of the people recombining would share the whole item evenly between, when the
   /// parts are shared by different people, or `nil` when recombining changes no one's share.
   let recombinedSharerNames: [String]?
@@ -30,15 +30,15 @@ struct ReceiptItemEditorView: View {
   init(
     item: Binding<ReceiptDraftItem>,
     currency: String,
-    splitParts: [ReceiptDraftItem],
-    recombinedSharerNames: [String]? = nil,
+    splitPartCount: Int,
+    recombinedSharerNames: [String]?,
     onSplit: @escaping (Int) -> Void,
     onRecombine: @escaping () -> Void,
     onDelete: @escaping () -> Void
   ) {
     _item = item
     self.currency = currency
-    self.splitParts = splitParts
+    self.splitPartCount = splitPartCount
     self.recombinedSharerNames = recombinedSharerNames
     self.onSplit = onSplit
     self.onRecombine = onRecombine
@@ -103,7 +103,7 @@ struct ReceiptItemEditorView: View {
         Button("Split Into Multiple Items", systemImage: "square.split.2x1") {
           isSplitPresented = true
         }
-        if !splitParts.isEmpty {
+        if splitPartCount > 0 {
           Button("Recombine Split Items", systemImage: "arrow.trianglehead.merge") {
             if recombinedSharerNames == nil {
               recombine()
@@ -126,12 +126,12 @@ struct ReceiptItemEditorView: View {
           }
         }
       } footer: {
-        if let origin = item.splitOrigin, !splitParts.isEmpty {
+        if let origin = item.splitOrigin, splitPartCount > 0 {
           if origin.description.isEmpty {
-            Text("Puts its ^[\(splitParts.count) part](inflect: true) back together as one item.")
+            Text("Puts its ^[\(splitPartCount) part](inflect: true) back together as one item.")
           } else {
             Text(
-              "Puts the ^[\(splitParts.count) part](inflect: true) of \(origin.description) back together."
+              "Puts the ^[\(splitPartCount) part](inflect: true) of \(origin.description) back together."
             )
           }
         }

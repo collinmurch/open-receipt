@@ -42,14 +42,13 @@ struct ReceiptLab {
     }
 
     let inputURL = input(positional.first, root: URL(filePath: root, directoryHint: .isDirectory))
+    let printer = live ? LivePreviewPrinter() : nil
     let runner = ReceiptLabRunner(
       cacheDirectory: URL(filePath: cache, directoryHint: .isDirectory),
       cachedOnly: cachedOnly,
       configuration: configuration,
       model: .privateCloudCompute,
-      onPreview: { [printer = live ? LivePreviewPrinter() : nil] preview in
-        await printer?.print(preview)
-      })
+      onPreview: { preview in printer?.print(preview) })
     if !cachedOnly, let refusal = refusal(for: runner.model.status()) {
       usageError(refusal, status: 69)
     }
@@ -63,6 +62,7 @@ struct ReceiptLab {
         guard !quiet else { return }
         writeError(plan(reading: count, cachedOnly: cachedOnly, status: runner.model.status()))
       } onFixture: { fixture, index, total in
+        printer?.finish()
         guard !quiet else { return }
         switch format {
         case .text: write(ReceiptLabReporter.fixture(fixture, index: index, total: total))

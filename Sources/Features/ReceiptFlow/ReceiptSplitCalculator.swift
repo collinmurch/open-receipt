@@ -91,11 +91,15 @@ nonisolated enum ReceiptSplitCalculator {
       ReceiptCurrency.amount(minorUnits: units, code: currency)
     }
 
+    // Unassigned items are held by one more participant, past the real ones, so they keep their
+    // part of the shared amounts until they're assigned.
+    let unassigned = participants.count
     let itemLines = input.items.compactMap { item -> (item: ReceiptDraftItem, line: Line)? in
       let sharers = participants.indices.filter {
         item.participantIDs.contains(participants[$0].id)
       }
-      return Line(units: units(item.lineTotal), weights: sharers.map { ($0, 1) }).map { (item, $0) }
+      let weights = (sharers.isEmpty ? [unassigned] : sharers).map { ($0, Int128(1)) }
+      return Line(units: units(item.lineTotal), weights: weights).map { (item, $0) }
     }
     let weights = adjustmentWeights(
       itemLines.map(\.line), participantCount: participants.count, method: input.adjustmentMethod)
@@ -105,14 +109,14 @@ nonisolated enum ReceiptSplitCalculator {
       }
     let allocation = SplitRounding.allocate(
       itemLines.map(\.line) + componentLines.map(\.line),
-      participantCount: participants.count,
+      participantCount: participants.count + 1,
       last: participants.firstIndex { $0.source.isCurrentUser })
 
     var itemShares = Array(repeating: [ReceiptItemShare](), count: participants.count)
     var adjustmentShares = Array(repeating: [ReceiptAdjustmentShare](), count: participants.count)
     var totals = Array(repeating: 0, count: participants.count)
     for ((item, line), lineUnits) in zip(itemLines, allocation) {
-      for (index, share) in line.shares.enumerated() {
+      for (index, share) in line.shares.enumerated() where share.participant != unassigned {
         itemShares[share.participant].append(
           ReceiptItemShare(
             itemID: item.id,
@@ -126,7 +130,7 @@ nonisolated enum ReceiptSplitCalculator {
     }
     for ((component, line), lineUnits) in zip(componentLines, allocation.dropFirst(itemLines.count))
     {
-      for (index, share) in line.shares.enumerated() {
+      for (index, share) in line.shares.enumerated() where share.participant != unassigned {
         adjustmentShares[share.participant].append(
           ReceiptAdjustmentShare(
             id: component.id,
@@ -150,14 +154,15 @@ nonisolated enum ReceiptSplitCalculator {
       participantShares: shares,
       amountsOwed: Dictionary(
         shares.map { ($0.id, $0.total) }, uniquingKeysWith: { first, _ in first }),
-      unassignedItemCount: input.items.count - itemLines.count)
+      unassignedItemCount: itemLines.count { $0.line.shares[0].participant == unassigned })
   }
 
   private typealias Line = SplitRounding.Line
 
-  /// How the shared amounts are weighted: by what each participant's items come to, or evenly. A
-  /// proportional split with no positive item subtotals to follow is even, so the shared amounts
-  /// are still paid. Item subtotals are counted over a common denominator, so they stay whole.
+  /// How the shared amounts are weighted: by what each participant's items come to, unassigned
+  /// ones included, or evenly. A proportional split with no positive item subtotals to follow is
+  /// even, so the shared amounts are still paid. Item subtotals are counted over a common
+  /// denominator, so they stay whole.
   private static func adjustmentWeights(
     _ itemLines: [Line],
     participantCount: Int,
@@ -166,7 +171,7 @@ nonisolated enum ReceiptSplitCalculator {
     let even = (0..<participantCount).map { ($0, Int128(1)) }
     guard method == .proportional else { return even }
     let denominator = SplitRounding.commonDenominator(of: itemLines)
-    var subtotals = Array(repeating: Int128(0), count: participantCount)
+    var subtotals = Array(repeating: Int128(0), count: participantCount + 1)
     for line in itemLines {
       for share in line.shares {
         subtotals[share.participant] +=
