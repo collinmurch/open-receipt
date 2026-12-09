@@ -13,6 +13,9 @@ struct ReceiptItemEditorView: View {
   let currency: String
   /// The parts split from the same item as this one, including it, or none.
   let splitParts: [ReceiptDraftItem]
+  /// The names of the people recombining would share the whole item evenly between, when the
+  /// parts are shared by different people, or `nil` when recombining changes no one's share.
+  let recombinedSharerNames: [String]?
   let onSplit: (Int) -> Void
   let onRecombine: () -> Void
   let onDelete: () -> Void
@@ -20,6 +23,7 @@ struct ReceiptItemEditorView: View {
   @State private var isNew: Bool
   @State private var isSplitPresented = false
   @State private var isDeleteConfirmationPresented = false
+  @State private var isRecombineConfirmationPresented = false
   @FocusState private var focusedField: Field?
   @Environment(\.dismiss) private var dismiss
 
@@ -27,6 +31,7 @@ struct ReceiptItemEditorView: View {
     item: Binding<ReceiptDraftItem>,
     currency: String,
     splitParts: [ReceiptDraftItem],
+    recombinedSharerNames: [String]? = nil,
     onSplit: @escaping (Int) -> Void,
     onRecombine: @escaping () -> Void,
     onDelete: @escaping () -> Void
@@ -34,6 +39,7 @@ struct ReceiptItemEditorView: View {
     _item = item
     self.currency = currency
     self.splitParts = splitParts
+    self.recombinedSharerNames = recombinedSharerNames
     self.onSplit = onSplit
     self.onRecombine = onRecombine
     self.onDelete = onDelete
@@ -58,7 +64,7 @@ struct ReceiptItemEditorView: View {
           NumberField(
             "Quantity",
             value: $item.quantity,
-            format: .number.precision(.fractionLength(0...3))
+            format: .quantity
           )
           .multilineTextAlignment(.trailing)
           .focused($focusedField, equals: .quantity)
@@ -99,8 +105,24 @@ struct ReceiptItemEditorView: View {
         }
         if !splitParts.isEmpty {
           Button("Recombine Split Items", systemImage: "arrow.trianglehead.merge") {
-            onRecombine()
-            dismiss()
+            if recombinedSharerNames == nil {
+              recombine()
+            } else {
+              isRecombineConfirmationPresented = true
+            }
+          }
+          .confirmationDialog(
+            "Recombine Split Items?",
+            isPresented: $isRecombineConfirmationPresented,
+            titleVisibility: .visible
+          ) {
+            Button("Recombine") { recombine() }
+          } message: {
+            if let names = recombinedSharerNames {
+              Text(
+                "Its parts are shared by different people. Recombined, \(recombinedName) is shared evenly by \(names.formatted(.list(type: .and)))."
+              )
+            }
           }
         }
       } footer: {
@@ -155,6 +177,19 @@ struct ReceiptItemEditorView: View {
   }
 }
 
+extension ReceiptItemEditorView {
+  /// The name the recombined item takes back.
+  private var recombinedName: String {
+    let name = item.splitOrigin?.description ?? ""
+    return name.isEmpty ? "the item" : name
+  }
+
+  private func recombine() {
+    onRecombine()
+    dismiss()
+  }
+}
+
 nonisolated extension ReceiptItemEditorView {
   /// `name` with each line break replaced by a space, since an item's name is one line.
   static func singleLine(_ name: String) -> String {
@@ -179,8 +214,30 @@ private struct ReceiptItemSplitSheet: View {
 
   private static let maximumCount = 50
 
+  /// What splitting makes, such as "Creates 3 items at $4.00 each." When the total doesn't divide
+  /// evenly, it says which parts take the leftover units.
+  private func footer(_ lineTotals: [Money]) -> String {
+    guard let first = lineTotals.first, let last = lineTotals.last else { return "" }
+    guard first != last else {
+      return String(
+        inflecting:
+          "Creates ^[\(lineTotals.count) item](inflect: true) at \(formatted(first)) each.")
+    }
+    let firstCount = lineTotals.count { $0 == first }
+    let lastCount = lineTotals.count - firstCount
+    return String(
+      inflecting:
+        "Creates ^[\(lineTotals.count) item](inflect: true): \(firstCount) at \(formatted(first)) and \(lastCount) at \(formatted(last))."
+    )
+  }
+
+  private func formatted(_ amount: Money) -> String {
+    amount.formatted(.currency(code: currency))
+  }
+
   var body: some View {
-    let amountEach = item.lineTotal / count
+    let lineTotals = ReceiptDraft.splitLineTotals(item.lineTotal, into: count, currency: currency)
+    let amounts = Set(lineTotals).sorted()
 
     NavigationStack {
       Form {
@@ -194,15 +251,13 @@ private struct ReceiptItemSplitSheet: View {
             }
           }
           LabeledContent("Each") {
-            Text(amountEach.decimal, format: .currency(code: currency))
+            Text(amounts.map(formatted).joined(separator: " or "))
               .monospacedDigit()
-              .contentTransition(.numericText(value: Double(amountEach)))
+              .contentTransition(.numericText(value: Double(amounts.first ?? 0)))
               .animation(.smooth, value: count)
           }
         } footer: {
-          Text(
-            "Creates ^[\(count) item](inflect: true) at \(amountEach.formatted(.currency(code: currency))) each."
-          )
+          Text(footer(lineTotals))
         }
       }
       .readableWidth()

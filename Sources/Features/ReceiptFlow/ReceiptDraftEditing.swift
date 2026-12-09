@@ -23,8 +23,10 @@ extension ReceiptDraft {
       adjustmentMethod: adjustmentSplitMethod)
   }
 
+  /// The printed day as the start of that day in UTC, or today when it has none. Show it in UTC,
+  /// as `ReceiptLocalDate` reads it, or the device's time zone moves it to another day.
   var purchaseDate: Date {
-    get { ReceiptLocalDate.date(from: date) ?? .now }
+    get { ReceiptLocalDate.date(from: date) ?? ReceiptLocalDate.day(of: .now, in: .current) }
     set { date = ReceiptLocalDate.string(from: newValue) }
   }
 
@@ -39,6 +41,18 @@ extension ReceiptDraft {
   var impliedTax: Money? {
     let balance = balance
     guard balance.printedSubtotal != nil, balance.subtotalDifferenceUnits == 0,
+      balance.totalDifferenceUnits > 0
+    else { return nil }
+    return balance.totalDifference
+  }
+
+  /// The tip a receipt that doesn't show one most likely got: what its printed total has beyond
+  /// the printed subtotal and the other adjustments, as when a tip is written in after printing.
+  /// `nil` without a printed subtotal, since the difference could then be an item that wasn't
+  /// read.
+  var impliedTip: Money? {
+    let balance = balance
+    guard !adjustments.contains(.tip), balance.printedSubtotal != nil,
       balance.totalDifferenceUnits > 0
     else { return nil }
     return balance.totalDifference
@@ -94,7 +108,8 @@ extension ReceiptDraft {
     let placement = tipPlacement(for: percentage)
     return TipBaseCaption.text(
       tip: amount, base: tipBaseAmount(at: placement),
-      isAfterTax: isTipAfterTax, isAfterSavings: isTipAfterSavings(at: placement),
+      isAfterTax: adjustments.contains(.tax) ? isTipAfterTax : nil,
+      isAfterSavings: isTipAfterSavings(at: placement),
       currencyCode: displayCurrency)
   }
 
@@ -161,24 +176,17 @@ extension ReceiptDraft {
     if adjustments[.tip] != amount { adjustments[.tip] = amount }
   }
 
-  /// The savings as a percentage of the subtotal, at most all of it.
-  var savingsPercentage: Double {
-    get {
-      let subtotal = balance.subtotal
-      guard subtotal > 0 else { return 0 }
-      return (savings * 100).fraction(of: subtotal)
-    }
-    set {
-      savings = rounded(balance.subtotal * min(max(newValue, 0), 100) / 100)
-    }
+  /// `percentage` percent of the subtotal, rounded to the currency.
+  func savingsAmount(_ percentage: Double) -> Money {
+    rounded(balance.subtotal * percentage / 100)
   }
 
   /// Makes `change`, keeping an entered total that added up adding up: a receipt whose amounts
   /// were right has its total follow a new tax, tip, savings, or subtotal, as when a tip is left
   /// after the receipt was printed. A total that didn't add up is left as printed, since the
   /// change may be what fixes it. A calculated total follows every change on its own. A change
-  /// typed into `field` is judged by how the receipt balanced when typing began, and a tip chosen
-  /// as a percentage follows its base.
+  /// typed into `field` is judged by how the receipt balanced when typing began, and savings and
+  /// a tip chosen as percentages follow their bases.
   func keepingBalance(_ field: ReceiptAmountField? = nil, _ change: () -> Void) {
     let typing = amountEditing.flatMap { $0.field == field ? $0 : nil }
     defer { amountEditing = typing }
@@ -186,6 +194,7 @@ extension ReceiptDraft {
     let tipPlacement = tipPlacement(for: tipPercentage)
     change()
     let follows = before.totalDifferenceUnits == 0
+    followSavingsBase()
     followTipBase(at: follows ? tipPlacement : nil)
     guard follows else { return }
     let after = ReceiptBalance(splitInput, placement: before.placement)
@@ -198,6 +207,14 @@ extension ReceiptDraft {
   /// the items from now on.
   func setSubtotal(_ amount: Money?) {
     keepingBalance(.subtotal) { enteredSubtotal = amount }
+  }
+
+  /// Enters the subtotal without moving an entered total, as when matching it to the items.
+  /// Savings and a tip chosen as percentages still follow it.
+  func matchSubtotal(_ amount: Money?) {
+    enteredSubtotal = amount
+    followSavingsBase()
+    followTipBase()
   }
 
   /// Enters the total, or calculates it from the subtotal and adjustments from now on when it's
@@ -241,23 +258,34 @@ extension ReceiptDraft {
     let origin =
       item.splitOrigin
       ?? ReceiptDraftItem.SplitOrigin(id: item.id, description: item.description.trimmed)
-    let currency = displayCurrency
-    let totalUnits = ReceiptCurrency.minorUnits(item.lineTotal, code: currency)
-    let baseUnits = totalUnits / count
-    let remainderUnits = totalUnits - baseUnits * count
     let name = item.description.trimmed
-    let splitItems = (0..<count).map { offset in
-      let extraUnits = offset < abs(remainderUnits) ? remainderUnits.signum() : 0
-      return ReceiptDraftItem(
+    let lineTotals = Self.splitLineTotals(item.lineTotal, into: count, currency: displayCurrency)
+    let splitItems = lineTotals.enumerated().map { offset, lineTotal in
+      ReceiptDraftItem(
         id: UUID(),
         description: "\(name) (\(offset + 1)/\(count))",
         quantity: item.quantity / Double(count),
-        lineTotal: ReceiptCurrency.amount(minorUnits: baseUnits + extraUnits, code: currency),
+        lineTotal: lineTotal,
         participantIDs: item.participantIDs,
         splitOrigin: origin)
     }
     items.replaceSubrange(index...index, with: splitItems)
     return splitItems.map(\.id)
+  }
+
+  /// The line totals of `count` items split from one of `lineTotal`: equal parts in `currency`'s
+  /// smallest unit, with any leftover units going one each to the first parts.
+  nonisolated static func splitLineTotals(
+    _ lineTotal: Money, into count: Int, currency: String
+  ) -> [Money] {
+    guard count > 0 else { return [] }
+    let totalUnits = ReceiptCurrency.minorUnits(lineTotal, code: currency)
+    let baseUnits = totalUnits / count
+    let remainderUnits = totalUnits - baseUnits * count
+    return (0..<count).map { offset in
+      let extraUnits = offset < abs(remainderUnits) ? remainderUnits.signum() : 0
+      return ReceiptCurrency.amount(minorUnits: baseUnits + extraUnits, code: currency)
+    }
   }
 
   /// The items split from the same item as `id`, including it, in receipt order. Empty when `id`
@@ -266,6 +294,17 @@ extension ReceiptDraft {
     guard let origin = items.first(where: { $0.id == id })?.splitOrigin else { return [] }
     let parts = items.filter { $0.splitOrigin?.id == origin.id }
     return parts.count > 1 ? parts : []
+  }
+
+  /// The people recombining `id` would share the whole item evenly between, when its parts aren't
+  /// all shared by the same people, so recombining changes what they pay. `nil` when it doesn't.
+  func recombinedSharers(of id: ReceiptDraftItem.ID) -> [ReceiptParticipant]? {
+    let parts = splitParts(of: id)
+    guard let first = parts.first,
+      parts.contains(where: { $0.participantIDs != first.participantIDs })
+    else { return nil }
+    let sharerIDs = parts.reduce(into: Set()) { $0.formUnion($1.participantIDs) }
+    return participants.filter { sharerIDs.contains($0.id) }
   }
 
   /// Replaces the parts split from the same item as `id` with one item, under the original's name

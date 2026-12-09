@@ -230,6 +230,7 @@
           "items": { "enum": ["tax", "tip", "savings"] }
         },
         "tipPercentage": { "type": "integer", "minimum": 0 },
+        "savingsPercentage": { "type": "number", "minimum": 0, "maximum": 100 },
         "participants": {
           "type": "array",
           "items": { "$ref": "#/$defs/participant" }

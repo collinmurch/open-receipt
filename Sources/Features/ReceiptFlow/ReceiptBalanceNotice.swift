@@ -105,7 +105,8 @@ struct ReceiptBalanceNotice: Equatable {
 extension ReceiptDraft {
   /// Makes `action`'s fix, besides adding an item, which needs naming first. The subtotal or total
   /// it sets is calculated from then on when that comes to the same amount, so it keeps following
-  /// what it's made of.
+  /// what it's made of. Setting the subtotal to the items leaves an entered total as it is, since
+  /// it's the items the subtotal is being matched to; the total is checked against them next.
   func fix(with action: ReceiptBalanceNotice.Action) {
     var calculated = splitInput
     switch action {
@@ -113,7 +114,7 @@ extension ReceiptDraft {
       return
     case .setSubtotal(let amount):
       calculated.subtotal = nil
-      setSubtotal(ReceiptBalance(calculated).subtotal == amount ? nil : amount)
+      matchSubtotal(ReceiptBalance(calculated).subtotal == amount ? nil : amount)
     case .setTotal(let amount):
       calculated.total = nil
       setTotal(ReceiptBalance(calculated).total == amount ? nil : amount)

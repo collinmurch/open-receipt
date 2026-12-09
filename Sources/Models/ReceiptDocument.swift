@@ -143,6 +143,9 @@ nonisolated struct ReceiptDocument: Codable, Equatable, Identifiable, Sendable {
     /// read from the receipt. Absent without a tip, and in receipts saved before tips followed
     /// their base.
     var tipPercentage: Int? = nil
+    /// The percentage of the subtotal the savings were entered as, which they follow. Absent for
+    /// savings entered as an amount or read from the receipt.
+    var savingsPercentage: Double? = nil
     var participants: [Participant]
     var itemAssignments: [ItemAssignment]
 

@@ -20,6 +20,8 @@ nonisolated struct ReceiptDraftPersistenceState {
   /// Whether the tip was saved before tips could follow a percentage, so whether it was chosen
   /// as one is unknown.
   let isTipPercentageUnknown: Bool
+  /// The percentage of the subtotal the savings follow, or `nil` for an amount.
+  let savingsPercentage: Double?
   let isCompleted: Bool
   let unconfirmedAdjustments: [ReceiptTotalAdjustment]
   let participants: [ReceiptParticipant]
@@ -70,6 +72,9 @@ nonisolated struct ReceiptDraftPersistenceState {
     let hasTip = loadedAdjustments.contains(.tip)
     tipPercentage = hasTip ? split.tipPercentage.flatMap { $0 > 0 ? $0 : nil } : nil
     isTipPercentageUnknown = hasTip && split.tipPercentage == nil
+    savingsPercentage =
+      loadedAdjustments.contains(.savings)
+      ? split.savingsPercentage.flatMap { $0.isFinite ? min(max($0, 0), 100) : nil } : nil
     isCompleted = document.presentation.isCompleted
     unconfirmedAdjustments = document.presentation.unconfirmedAdjustments ?? []
     participants = split.participants.map { participant in
@@ -158,6 +163,8 @@ nonisolated extension ReceiptDocument {
       adjustmentMethod: draft.adjustmentSplitMethod,
       adjustmentOrder: draft.adjustmentOrder,
       tipPercentage: draft.adjustments.contains(.tip) ? draft.tipPercentage ?? 0 : nil,
+      savingsPercentage: draft.adjustments.contains(.savings)
+        ? draft.savingsPercentageChoice : nil,
       participants: draft.participants.map {
         Participant(
           id: $0.id,

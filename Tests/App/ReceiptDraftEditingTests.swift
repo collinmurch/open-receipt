@@ -25,6 +25,15 @@ final class ReceiptDraftEditingTests: XCTestCase {
     XCTAssertEqual(draft.date, "2027-02-03")
   }
 
+  func testPurchaseDateWithoutADayIsTodayHere() {
+    let draft = ReceiptDraft.fixture(items: ["Coffee": 4.5])
+    draft.date = ""
+
+    XCTAssertEqual(
+      ReceiptLocalDate.string(from: draft.purchaseDate),
+      ReceiptLocalDate.string(from: .now, in: .current))
+  }
+
   func testNormalizeTrimsEditableText() {
     let draft = ReceiptDraft.fixture(items: ["Coffee": 4.5])
     draft.merchantName = "  Market  "
@@ -206,6 +215,65 @@ final class ReceiptDraftEditingTests: XCTestCase {
     XCTAssertEqual(draft.savings, 4.50)
   }
 
+  func testSavingsPercentageFollowsSubtotal() {
+    let draft = ReceiptDraft.fixture(items: ["Coffee": 4.5])
+    draft.savingsPercentage = 10
+
+    draft.setSubtotal(20)
+
+    XCTAssertEqual(draft.savings, 2)
+    XCTAssertEqual(draft.savingsPercentage, 10)
+  }
+
+  func testSavingsPercentageFollowsItems() {
+    let draft = ReceiptDraft.fixture(items: ["Coffee": 4.5], subtotal: 0)
+    draft.savingsPercentage = 10
+
+    draft.items[0].lineTotal = 30
+
+    XCTAssertEqual(draft.savings, 3)
+  }
+
+  func testSavingsAmountStopsFollowingPercentage() {
+    let draft = ReceiptDraft.fixture(items: ["Coffee": 4.5], subtotal: 0)
+    draft.savingsPercentage = 10
+    draft.savings = 1
+
+    draft.items[0].lineTotal = 30
+
+    XCTAssertEqual(draft.savings, 1)
+    XCTAssertFalse(draft.isSavingsPercentage)
+  }
+
+  func testSwitchingSavingsToPercentageKeepsTheirShare() {
+    let draft = ReceiptDraft.fixture(items: ["Coffee": 10], subtotal: 0)
+    draft.addAdjustment(.savings, amount: 1)
+
+    draft.isSavingsPercentage = true
+    draft.items[0].lineTotal = 20
+
+    XCTAssertEqual(draft.savings, 2)
+  }
+
+  func testSwitchingSavingsToAmountKeepsTheirAmount() {
+    let draft = ReceiptDraft.fixture(items: ["Coffee": 10], subtotal: 0)
+    draft.savingsPercentage = 10
+
+    draft.isSavingsPercentage = false
+    draft.items[0].lineTotal = 20
+
+    XCTAssertEqual(draft.savings, 1)
+  }
+
+  func testRemovingSavingsForgetsTheirPercentage() {
+    let draft = ReceiptDraft.fixture(items: ["Coffee": 10])
+    draft.savingsPercentage = 10
+
+    draft.removeAdjustment(.savings)
+
+    XCTAssertFalse(draft.isSavingsPercentage)
+  }
+
   func testSavingsPercentageIsNeverNegative() {
     let draft = ReceiptDraft.fixture(items: ["Coffee": 4.5])
 
@@ -296,6 +364,43 @@ final class ReceiptDraftEditingTests: XCTestCase {
     draft.recombineItem(id: ids[1])
 
     XCTAssertEqual(draft.items[0].participantIDs, [draft.ownerID, sam.id])
+  }
+
+  func testRecombiningPartsSharedAlikeChangesNoShares() {
+    let draft = ReceiptDraft.fixture(items: ["Coffee": 4.5])
+    let sam = draft.addManualParticipant(named: "Sam")
+    draft.items[0].participantIDs = [draft.ownerID, sam.id]
+    let ids = draft.splitItem(id: draft.items[0].id, into: 2)
+
+    XCTAssertNil(draft.recombinedSharers(of: ids[0]))
+  }
+
+  func testRecombiningPartsSharedByDifferentPeopleNamesEveryone() {
+    let draft = ReceiptDraft.fixture(items: ["Coffee": 4.5])
+    let sam = draft.addManualParticipant(named: "Sam")
+    let ids = draft.splitItem(id: draft.items[0].id, into: 2)
+    draft.items[1].participantIDs = [sam.id]
+    draft.items[0].participantIDs = [draft.ownerID]
+
+    XCTAssertEqual(draft.recombinedSharers(of: ids[0])?.map(\.id), [draft.ownerID, sam.id])
+  }
+
+  func testRecombiningWithAnUnassignedPartChangesShares() {
+    let draft = ReceiptDraft.fixture(items: ["Coffee": 4.5])
+    let ids = draft.splitItem(id: draft.items[0].id, into: 2)
+    draft.items[0].participantIDs = [draft.ownerID]
+
+    XCTAssertEqual(draft.recombinedSharers(of: ids[1])?.map(\.id), [draft.ownerID])
+  }
+
+  func testSplitLineTotalsGiveLeftoverUnitsToTheFirstParts() {
+    XCTAssertEqual(
+      ReceiptDraft.splitLineTotals(925, into: 3, currency: "USD"), [308.34, 308.33, 308.33])
+  }
+
+  func testSplitLineTotalsOfANegativeAmountAddUp() {
+    XCTAssertEqual(
+      ReceiptDraft.splitLineTotals(-1, into: 3, currency: "USD"), [-0.34, -0.33, -0.33])
   }
 
   func testRecombineKeepsPositionAmongItems() {

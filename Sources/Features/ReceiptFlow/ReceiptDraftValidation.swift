@@ -40,7 +40,7 @@ nonisolated enum ReceiptIssue: Identifiable, Hashable {
     case .missingItemDescription: "Enter an item name."
     case .invalidItemQuantity: "Quantity must be greater than zero."
     case .negativeAmount(let field): "The \(field.name) can’t be negative."
-    case .zeroTotal: "Enter the receipt’s total."
+    case .zeroTotal: "Add items or enter the total."
     }
   }
 }

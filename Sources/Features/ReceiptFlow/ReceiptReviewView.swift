@@ -14,6 +14,8 @@ struct ReceiptReviewView: View {
   /// How long the receipt shows after switching to it before an item is revealed, so the switch
   /// reads as its own step.
   private static let revealPause = Duration.milliseconds(450)
+  /// How long the keyboard takes to rise before a focused field is scrolled above it.
+  private static let keyboardPause = Duration.milliseconds(400)
   /// Where the people sheet zooms from.
   private static let peopleSheetID = "people-sheet"
 
@@ -235,6 +237,14 @@ struct ReceiptReviewView: View {
           focusedField = field
         }
         .keyboardNavigation($focusedField, through: editableFields, scrollingWith: proxy)
+        .task(id: focusedField) {
+          // The list leaves a field near its end under the keyboard, as one a row focuses when
+          // it adds the field, and scrolling it just into view leaves it under the toolbar that
+          // floats over the keyboard. It's centered above both once the keyboard is up.
+          guard let field = focusedField, case .amount = field else { return }
+          do { try await Task.sleep(for: Self.keyboardPause) } catch { return }
+          withAnimation(.settle) { proxy.scrollTo(field, anchor: .center) }
+        }
         .onChange(of: isEditing) { _, isEditing in
           // Runs before the fields are laid out, so isListAtTop is still where editing began.
           // Bringing the first field to the bottom of the screen scrolls past the top, which the
@@ -462,6 +472,7 @@ struct ReceiptReviewView: View {
         .focused($focusedField, equals: .merchant)
         .id(ReceiptEditField.merchant)
       DatePicker("Date", selection: $draft.purchaseDate, displayedComponents: .date)
+        .environment(\.timeZone, .gmt)
       NavigationLink {
         ReceiptCurrencyPicker(
           selection: $draft.currency,
@@ -510,6 +521,7 @@ struct ReceiptReviewView: View {
         item: item,
         currency: draft.displayCurrency,
         splitParts: draft.splitParts(of: id),
+        recombinedSharerNames: draft.recombinedSharers(of: id)?.map(\.displayName),
         onSplit: { count in
           draft.splitItem(id: id, into: count)
           haptic.play(.success)

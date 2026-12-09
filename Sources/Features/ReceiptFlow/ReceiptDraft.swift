@@ -15,6 +15,7 @@ final class ReceiptDraft {
   var adjustments: ReceiptTotalAdjustments {
     didSet {
       if !adjustments.contains(.tip) { tipPercentage = nil }
+      if !adjustments.contains(.savings) { savingsPercentageChoice = nil }
       markDurableChange()
     }
   }
@@ -23,20 +24,20 @@ final class ReceiptDraft {
   var enteredTotal: Money? {
     didSet {
       markDurableChange()
-      followTipBase()
+      followPercentages()
     }
   }
   var currency: String {
     didSet {
       markDurableChange()
-      followTipBase()
+      followPercentages()
     }
   }
   var payment: ReceiptPayment? { didSet { markPersistedChange() } }
   var items: [ReceiptDraftItem] {
     didSet {
       markDurableChange()
-      followTipBase()
+      followPercentages()
     }
   }
   var adjustmentSplitMethod: ReceiptAdjustmentSplitMethod {
@@ -49,6 +50,9 @@ final class ReceiptDraft {
   /// The percentage of `tipBaseAmount` the tip was chosen as, which it follows as the base
   /// changes. `nil` for a tip entered as an amount or read from the receipt.
   private(set) var tipPercentage: Int? { didSet { markPersistedChange() } }
+  /// The percentage of the subtotal the savings were entered as, which they follow as the
+  /// subtotal changes. `nil` for savings entered as an amount or read from the receipt.
+  private(set) var savingsPercentageChoice: Double? { didSet { markPersistedChange() } }
   private(set) var isCompleted: Bool
   /// The tax and tip still to ask about, in the order they're asked.
   private(set) var unconfirmedAdjustments: [ReceiptTotalAdjustment] {
@@ -94,6 +98,7 @@ final class ReceiptDraft {
     self.adjustmentSplitMethod = adjustmentSplitMethod
     self.adjustmentOrder = adjustmentOrder
     tipPercentage = nil
+    savingsPercentageChoice = nil
     isCompleted = false
     unconfirmedAdjustments = []
     participants = [.currentUser(owner: owner)]
@@ -131,6 +136,7 @@ final class ReceiptDraft {
     adjustmentSplitMethod = state.adjustmentSplitMethod
     adjustmentOrder = state.adjustmentOrder
     tipPercentage = state.tipPercentage
+    savingsPercentageChoice = state.savingsPercentage
     isCompleted = state.isCompleted
     unconfirmedAdjustments = state.unconfirmedAdjustments
     participants = state.participants
@@ -170,9 +176,59 @@ final class ReceiptDraft {
     }
   }
 
+  /// The savings. Setting them enters them as an amount, which no longer follows a percentage.
   var savings: Money {
     get { adjustments[.savings] ?? 0 }
-    set { keepingBalance(.adjustment(.savings)) { adjustments[.savings] = newValue } }
+    set {
+      savingsPercentageChoice = nil
+      keepingBalance(.adjustment(.savings)) { adjustments[.savings] = newValue }
+    }
+  }
+
+  /// The savings as a percentage of the subtotal, at most all of it. Setting it makes the savings
+  /// follow the subtotal at that percentage.
+  var savingsPercentage: Double {
+    get {
+      if let savingsPercentageChoice { return savingsPercentageChoice }
+      let subtotal = balance.subtotal
+      guard subtotal > 0 else { return 0 }
+      return (savings * 100).fraction(of: subtotal)
+    }
+    set {
+      let percentage = min(max(newValue, 0), 100)
+      keepingBalance(.adjustment(.savings)) {
+        adjustments.add(.savings)
+        savingsPercentageChoice = percentage
+        adjustments[.savings] = savingsAmount(percentage)
+      }
+    }
+  }
+
+  /// Whether the savings follow the subtotal as a percentage. Turning it off keeps their amount
+  /// as an entered one; turning it on keeps the percentage they come to now.
+  var isSavingsPercentage: Bool {
+    get { savingsPercentageChoice != nil }
+    set {
+      guard newValue != isSavingsPercentage else { return }
+      if newValue {
+        savingsPercentageChoice = savingsPercentage
+      } else {
+        savingsPercentageChoice = nil
+      }
+    }
+  }
+
+  /// Sets savings chosen as a percentage to that percentage of the subtotal.
+  func followSavingsBase() {
+    guard let savingsPercentageChoice else { return }
+    let amount = savingsAmount(savingsPercentageChoice)
+    if adjustments[.savings] != amount { adjustments[.savings] = amount }
+  }
+
+  /// Makes savings and a tip chosen as percentages follow what they're percentages of.
+  private func followPercentages() {
+    followSavingsBase()
+    followTipBase()
   }
 
   /// What needs fixing in the current values. Totals that don't add up aren't an issue, because

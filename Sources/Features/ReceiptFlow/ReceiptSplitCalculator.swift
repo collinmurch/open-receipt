@@ -33,13 +33,16 @@ nonisolated struct ReceiptParticipantShare: Identifiable, Equatable {
 
   var id: ReceiptParticipant.ID { participant.id }
 
-  /// How many items the share includes, counting each item's quantity. A quantity that isn't a
-  /// whole number, such as a weight, counts as one item.
+  /// How many items the share includes, counting the part of each item's quantity that's the
+  /// person's own, as 2 of 4 drinks shared by two. A part that isn't a whole number, such as a
+  /// third of a dish or a weight, counts as one item.
   var itemCount: Int {
     items.reduce(0) { count, item in
+      let portion = item.quantity * item.fraction
+      let wholePortion = portion.rounded()
       let isWholeCount =
-        item.quantity.isFinite && item.quantity >= 1 && item.quantity.rounded() == item.quantity
-      return count + (isWholeCount ? Int(item.quantity) : 1)
+        portion.isFinite && wholePortion >= 1 && abs(portion - wholePortion) < 1e-9
+      return count + (isWholeCount ? Int(wholePortion) : 1)
     }
   }
 

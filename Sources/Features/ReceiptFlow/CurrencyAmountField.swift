@@ -56,8 +56,13 @@ struct CurrencyAmountField: View {
         isNegative = value < 0
         selectedText = nil
         guard focused else { return }
-        // UIKit places the insertion point from the tap after focus changes.
-        Task { selection = allSelected }
+        // UIKit places the insertion point from the tap after focus changes. Typing that comes
+        // first keeps what it typed, rather than having its digits selected to be replaced.
+        let focusedText = text
+        Task {
+          guard isFocused, text == focusedText else { return }
+          selection = allSelected
+        }
       }
       .onChange(of: selection) {
         if selection == allSelected {
@@ -102,9 +107,10 @@ nonisolated enum CurrencyAmountInput {
   /// whole text when `replacingAll` is true and changed its end otherwise.
   ///
   /// One inserted character is a keystroke: digits enter from the right, deleting removes the
-  /// last digit, and the amount takes the sign `isNegative` gives. Inserting more, as pasting
-  /// does, enters the inserted text as a whole amount written in `locale`. An edit that enters
-  /// no amount, or one too long to hold, keeps `value`.
+  /// last digit, and the amount takes the sign `isNegative` gives. So are several digits added to
+  /// the end. Inserting anything else, as pasting does, enters the inserted text as a whole
+  /// amount written in `locale`. An edit that enters no amount, or one too long to hold, keeps
+  /// `value`.
   static func amount(
     replacing oldText: String,
     with newText: String,
@@ -118,7 +124,10 @@ nonisolated enum CurrencyAmountInput {
     let inserted =
       replacingAll
       ? Substring(newText) : newText.hasPrefix(oldText) ? newText.dropFirst(oldText.count) : ""
-    if inserted.count > 1 {
+    // Digits added to the end of an amount are keystrokes that arrived together, as they do when
+    // typing outpaces the field's updates.
+    let isKeystrokes = !replacingAll && inserted.allSatisfy { $0.wholeNumberValue != nil }
+    if inserted.count > 1, !isKeystrokes {
       return pastedAmount(inserted, currencyCode: currencyCode, locale: locale) ?? value
     }
     var digits = newText.compactMap(\.wholeNumberValue)

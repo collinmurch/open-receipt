@@ -46,7 +46,8 @@ elements() {
       def walk_elements: if is_control then . else ., (.children[]? | walk_elements) end;
       [$app.children[]? | walk_elements]
     | map({
-        type, label: (.AXLabel // ""), value: (.AXValue // ""), id: (.AXUniqueId // ""),
+        type, label: (.AXLabel // "" | tostring), value: (.AXValue // "" | tostring),
+        id: (.AXUniqueId // "" | tostring),
         x: (.frame.x + .frame.width / 2), y: (.frame.y + .frame.height / 2),
         control: is_control, enabled: (.enabled != false)
       })

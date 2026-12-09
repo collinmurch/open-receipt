@@ -167,8 +167,10 @@ struct ReceiptPeopleView: View {
         selectionRow(
           name: person.displayName,
           contactIdentifier: person.contactIdentifier,
-          participant: draft.participant(forPersonID: person.id)
-            ?? person.contactIdentifier.flatMap(draft.participant(forContactIdentifier:))
+          participant: { draft in
+            draft.participant(forPersonID: person.id)
+              ?? person.contactIdentifier.flatMap(draft.participant(forContactIdentifier:))
+          }
         ) {
           await peopleModel.include(person)
         }
@@ -194,7 +196,7 @@ struct ReceiptPeopleView: View {
           selectionRow(
             name: contact.displayName,
             contactIdentifier: contact.identifier,
-            participant: draft.participant(forContactIdentifier: contact.identifier)
+            participant: { $0.participant(forContactIdentifier: contact.identifier) }
           ) {
             await peopleModel.include(contact)
           }
@@ -212,15 +214,17 @@ struct ReceiptPeopleView: View {
     }
   }
 
-  /// A person who can be picked for the receipt: tapping removes `participant`, or adds the
-  /// person `include` saves when they aren't on it.
+  /// A person who can be picked for the receipt: tapping removes the participant `participant`
+  /// finds, or adds the person `include` saves when they aren't on it.
   private func selectionRow(
     name: String,
     contactIdentifier: String?,
-    participant: ReceiptParticipant?,
+    participant: @escaping (ReceiptDraft) -> ReceiptParticipant?,
     include: @escaping @MainActor () async -> Person?
   ) -> some View {
-    Button {
+    ReceiptPersonSelectionButton(
+      draft: draft, name: name, contactIdentifier: contactIdentifier, participant: participant
+    ) { participant in
       if let participant {
         removeParticipant(participant.id)
       } else {
@@ -229,11 +233,7 @@ struct ReceiptPeopleView: View {
           addToDraft(person)
         }
       }
-    } label: {
-      PersonSelectionRow(
-        name: name, contactIdentifier: contactIdentifier, isSelected: participant != nil)
     }
-    .buttonStyle(.plain)
   }
 
   private func addToDraft(_ person: Person) {
@@ -266,6 +266,28 @@ struct ReceiptPeopleView: View {
       guard let person = await peopleModel.include(contact) else { continue }
       addToDraft(person)
     }
+  }
+}
+
+/// A row of the people picker. It looks its participant up in its own body, so it observes the
+/// receipt itself: a row the list adds in the same update as the person, as New Person does,
+/// otherwise keeps the selection it was built with.
+private struct ReceiptPersonSelectionButton: View {
+  let draft: ReceiptDraft
+  let name: String
+  let contactIdentifier: String?
+  let participant: (ReceiptDraft) -> ReceiptParticipant?
+  let action: (ReceiptParticipant?) -> Void
+
+  var body: some View {
+    let participant = participant(draft)
+    Button {
+      action(participant)
+    } label: {
+      PersonSelectionRow(
+        name: name, contactIdentifier: contactIdentifier, isSelected: participant != nil)
+    }
+    .buttonStyle(.plain)
   }
 }
 

@@ -66,6 +66,29 @@ final class ReceiptSplitCalculatorTests: XCTestCase {
     XCTAssertEqual(calculation.participantShares[0].itemCount, 3)
   }
 
+  func testSharedItemCountsThePersonsPart() {
+    let draft = makeDraft(
+      items: [ReceiptItem(description: "Beer", quantity: 4, lineTotal: 24)], total: 24)
+    let sam = draft.addManualParticipant(named: "Sam")
+    draft.items[0].participantIDs = [draft.ownerID, sam.id]
+
+    let calculation = calculate(draft, .proportional)
+
+    XCTAssertEqual(calculation.participantShares[0].itemCount, 2)
+  }
+
+  func testPartOfASharedItemCountsAsOneItem() {
+    let draft = makeDraft(
+      items: [ReceiptItem(description: "Burger", quantity: 2, lineTotal: 30)], total: 30)
+    let sam = draft.addManualParticipant(named: "Sam")
+    let alex = draft.addManualParticipant(named: "Alex")
+    draft.items[0].participantIDs = [draft.ownerID, sam.id, alex.id]
+
+    let calculation = calculate(draft, .proportional)
+
+    XCTAssertEqual(calculation.participantShares[0].itemCount, 1)
+  }
+
   func testWeighedItemCountsAsOneItem() {
     let draft = makeDraft(
       items: [ReceiptItem(description: "Bananas", quantity: 1.42, lineTotal: 0.85)], total: 0.85)
