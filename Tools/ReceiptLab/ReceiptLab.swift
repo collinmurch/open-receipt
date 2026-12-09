@@ -50,13 +50,19 @@ struct ReceiptLab {
       onPreview: { [printer = live ? LivePreviewPrinter() : nil] preview in
         await printer?.print(preview)
       })
+    if !cachedOnly, let refusal = refusal(for: runner.model.status()) {
+      usageError(refusal, status: 69)
+    }
     if format == .text && !quiet {
       write(
         ReceiptLabReporter.header(
           inputPath: inputURL.path, variant: configuration.variantDescription))
     }
     do {
-      let report = try await runner.run(at: inputURL) { fixture, index, total in
+      let report = try await runner.run(at: inputURL) { count in
+        guard !quiet else { return }
+        writeError(plan(reading: count, cachedOnly: cachedOnly, status: runner.model.status()))
+      } onFixture: { fixture, index, total in
         guard !quiet else { return }
         switch format {
         case .text: write(ReceiptLabReporter.fixture(fixture, index: index, total: total))
@@ -72,9 +78,35 @@ struct ReceiptLab {
         exit(1)
       }
     } catch {
-      FileHandle.standardError.write(Data("Error: \(error.localizedDescription)\n".utf8))
+      writeError("Error: \(error.localizedDescription)\n")
       exit(1)
     }
+  }
+
+  /// Why a live run can't start, when PCC can't answer it.
+  private static func refusal(for status: ReceiptModelStatus) -> String? {
+    switch status {
+    case .limitReached(let resetDate, _):
+      let until = resetDate.map { " until \($0.formatted(date: .abbreviated, time: .shortened))" }
+      return "PCC has reached its quota\(until ?? ""). Replay recorded reads with cached=1."
+    case .unavailable(let reason):
+      return "PCC is unavailable: \(reason)"
+    case .available, .approachingLimit:
+      return nil
+    }
+  }
+
+  /// What a run is about to do, so a reader can weigh its time and quota before it finishes.
+  private static func plan(reading count: Int, cachedOnly: Bool, status: ReceiptModelStatus)
+    -> String
+  {
+    let reads = count == 1 ? "1 read" : "\(count) reads"
+    guard !cachedOnly else { return "Replaying \(reads) from recordings.\n" }
+    let quota =
+      if case .approachingLimit = status { "is approaching its quota" } else {
+        "is within its quota"
+      }
+    return "Making \(reads) live through PCC, which \(quota).\n"
   }
 
   /// What `argument` names: a path, a fixture or folder under `root`, or `name/n`, the sample of
@@ -130,9 +162,13 @@ struct ReceiptLab {
     ReceiptParserConfiguration.ReasoningLevel.allCases.map(\.rawValue).joined(separator: separator)
   }
 
-  private static func usageError(_ message: String) -> Never {
-    FileHandle.standardError.write(Data("\(message)\n".utf8))
-    exit(64)
+  private static func usageError(_ message: String, status: Int32 = 64) -> Never {
+    writeError("\(message)\n")
+    exit(status)
+  }
+
+  private static func writeError(_ text: String) {
+    FileHandle.standardError.write(Data(text.utf8))
   }
 
   private static func write(_ text: String) {

@@ -1,5 +1,6 @@
 import Foundation
 import ReceiptKit
+import Synchronization
 
 struct FixtureRunResult {
   let label: String
@@ -8,7 +9,9 @@ struct FixtureRunResult {
   let receipt: ParsedReceipt?
   let evaluation: FixtureEvaluation?
   let parseError: String?
-  let durationSeconds: Double
+  /// How long the read took. A replay gives how long the live read it recorded took, or `nil`
+  /// when the recording predates timing.
+  let durationSeconds: Double?
   let wasCached: Bool
 }
 
@@ -34,12 +37,16 @@ struct ReceiptLabRunner {
   let model: ReceiptModel
   var onPreview: @Sendable (ReceiptParsePreview) async -> Void = { _ in }
 
+  /// Reads every fixture at `url`. `onStart` hears how many samples will be read before the first
+  /// one is.
   func run(
     at url: URL,
+    onStart: ((Int) -> Void)? = nil,
     onFixture: ((FixtureRunResult, Int, Int) -> Void)? = nil
   ) async throws -> ReceiptLabReport {
     let fixtures = try resolveFixtures(at: url)
     guard !fixtures.isEmpty else { throw ReceiptLabRunnerError.noInputs(url.path) }
+    onStart?(fixtures.count)
     var results: [FixtureRunResult] = []
     for (index, fixture) in fixtures.enumerated() {
       let result = await runFixture(fixture)
@@ -141,17 +148,21 @@ struct ReceiptLabRunner {
   }
 
   private func runFixture(_ fixture: ResolvedFixture) async -> FixtureRunResult {
+    let clock = ContinuousClock()
+    let started = clock.now
+    let recorded = Mutex<Double?>(nil)
+    var duration: Double? {
+      cachedOnly ? recorded.withLock { $0 } : (clock.now - started) / .seconds(1)
+    }
     do {
       let pages = try ReceiptInputLoader.loadFile(fixture.sourceURL)
-      let clock = ContinuousClock()
-      let started = clock.now
       let receipt = try await ReceiptParser.read(
         pages,
         model: ReceiptModelCache.model(
-          wrapping: model, in: cacheDirectory, cachedOnly: cachedOnly),
+          wrapping: model, in: cacheDirectory, cachedOnly: cachedOnly,
+          onReplay: { seconds in recorded.withLock { $0 = seconds } }),
         configuration: configuration,
         onPreview: onPreview)
-      let duration = cachedOnly ? 0 : (clock.now - started) / .seconds(1)
       let evaluation = try evaluationResult(for: receipt, fixture: fixture)
       return FixtureRunResult(
         label: fixture.label,
@@ -170,7 +181,7 @@ struct ReceiptLabRunner {
         receipt: nil,
         evaluation: nil,
         parseError: error.localizedDescription,
-        durationSeconds: 0,
+        durationSeconds: duration,
         wasCached: cachedOnly)
     }
   }

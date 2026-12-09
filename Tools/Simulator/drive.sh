@@ -138,8 +138,15 @@ case "$command" in
     done
     ;;
   type)
+    # Typing with no field focused does nothing and still succeeds, so it must change the screen.
+    before="$(screen_state)"
     axe type "$1" --udid "$udid" >/dev/null || exit $?
-    echo "Typed \"$1\""
+    for _ in $(seq 8); do
+      [ "$(screen_state)" != "$before" ] && { echo "Typed \"$1\""; exit 0; }
+      sleep 0.25
+    done
+    echo "Typing \"$1\" changed nothing on screen. Tap a field to focus it first." >&2
+    exit 65
     ;;
   posture)
     axe hinge set "$1" --udid "$udid" >/dev/null || exit $?
@@ -153,6 +160,7 @@ case "$command" in
       previous="$current"
       sleep 0.25
     done
+    echo "The screen was still changing after 5s, so what follows may catch it mid-change." >&2
     ;;
   front)
     for _ in $(seq 60); do

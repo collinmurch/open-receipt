@@ -5,6 +5,9 @@ ifdef SANDBOX_RUNTIME
 $(error make runs outside the sandbox. Rerun this command with the sandbox disabled)
 endif
 SHELL         := /bin/bash
+# When make started, so slow targets can say how long they took, dependencies included.
+STARTED       := $(shell date +%s)
+elapsed        = $$(( $$(date +%s) - $(STARTED) ))s
 # macOS ships GNU Make 3.81, which ignores .SHELLFLAGS. Bash turns on the options SHELLOPTS
 # lists, so a failing xcodebuild fails its recipe even when piped into xcbeautify.
 export SHELLOPTS := pipefail
@@ -12,7 +15,15 @@ DEVELOPER_DIR ?= $(shell xcode-select -p)
 export DEVELOPER_DIR
 SCHEME        = open-receipt
 PROJECT       = open-receipt.xcodeproj
-SIM_NAME      = $(or $(device),iPhone 17 Pro)
+# A linked worktree's name, empty in the main checkout.
+WORKTREE      := $(shell [ "$$(git rev-parse --git-dir 2>/dev/null)" != "$$(git rev-parse --git-common-dir 2>/dev/null)" ] && basename "$$(git rev-parse --show-toplevel)")
+# Fixtures and recordings are gitignored, so a linked worktree reads and records the main checkout's.
+MAIN_CHECKOUT := $(if $(WORKTREE),$(patsubst %/,%,$(dir $(shell git rev-parse --path-format=absolute --git-common-dir))),$(CURDIR))
+FIXTURES      = $(MAIN_CHECKOUT)/Fixtures/Receipts
+RECORDINGS    = $(MAIN_CHECKOUT)/.build/receiptlab-cache
+BASE_SIM_NAME = $(or $(device),iPhone 17 Pro)
+# A linked worktree drives simulators of its own, so parallel agents don't take over one another's app.
+SIM_NAME      = $(BASE_SIM_NAME)$(if $(WORKTREE), ($(WORKTREE)))
 SIMULATOR     = platform=iOS Simulator,name=$(SIM_NAME),OS=latest
 BUILD_DESTINATION = generic/platform=iOS Simulator
 CONFIGURATION = $(if $(filter 1,$(release)),Release,Debug)
@@ -49,7 +60,10 @@ SCENARIOS            = $(filter-out breakdowns,$(shell awk '/enum Kind/,/^    }/
 SCENARIO_READY       = scenario-ready
 SIM_HIGHLIGHTS       = $(abspath $(BUILD_DIR))/simulator/highlights.json
 DRIVE_SHOTS          = $(BUILD_DIR)/screenshots
-BOOTED_UDID          = xcrun simctl list devices booted | grep -F '    $(SIM_NAME) (' | grep -oE '[0-9A-F-]{36}' | head -1
+# Matches names exactly, since a worktree's simulator name starts with the main checkout's.
+simulator_udid       = xcrun simctl list devices $1 --json | jq -r --arg name '$(SIM_NAME)' \
+	'first(.devices[][] | select(.name == $$name and .isAvailable) | .udid) // empty'
+BOOTED_UDID          = $(call simulator_udid,booted)
 # Runs Tools/Simulator/drive.sh against the booted simulator, in recipes that set udid.
 DRIVE                = Tools/Simulator/drive.sh "$$udid"
 DRIVE_ACTS           = $(posture)$(value wait)$(value tap)$(value type)$(value do)
@@ -57,7 +71,14 @@ DRIVE_ACTS           = $(posture)$(value wait)$(value tap)$(value type)$(value d
 shell_quote          = '$(subst ','\'',$1)'
 BASE_SPEC     = project.yml
 LOCAL_SPEC    = project.local.yml
-CURRENT_TEAM  := $(shell if [ -f "$(PROJECT)/project.pbxproj" ]; then grep -oE 'DEVELOPMENT_TEAM = [A-Z0-9]+' "$(PROJECT)/project.pbxproj" | head -1 | awk '{print $$3}'; elif [ -f "$(LOCAL_SPEC)" ]; then awk '/DEVELOPMENT_TEAM:/ {print $$2; exit}' "$(LOCAL_SPEC)"; fi)
+# The generated project's team, else this checkout's local spec, else the main checkout's, since
+# a new linked worktree has neither of its own.
+spec_team      = [ -z "$$team" ] && [ -f "$1" ] && team="$$(awk '/DEVELOPMENT_TEAM:/ {print $$2; exit}' "$1")"
+CURRENT_TEAM  := $(shell team=""; \
+	[ -f "$(PROJECT)/project.pbxproj" ] && team="$$(grep -oE 'DEVELOPMENT_TEAM = [A-Z0-9]+' "$(PROJECT)/project.pbxproj" | head -1 | awk '{print $$3}')"; \
+	$(call spec_team,$(LOCAL_SPEC)); \
+	$(call spec_team,$(MAIN_CHECKOUT)/$(LOCAL_SPEC)); \
+	echo "$$team")
 RESOLVED_TEAM := $(strip $(if $(TEAM_ID),$(TEAM_ID),$(CURRENT_TEAM)))
 TEAM_ID       ?=
 ASC_KEY_ID    ?=
@@ -65,8 +86,33 @@ ASC_ISSUER_ID ?=
 ASC_KEY_PATH  ?=
 ASC_AUTH_FLAGS = $(if $(strip $(ASC_KEY_PATH)),-authenticationKeyPath "$(ASC_KEY_PATH)" -authenticationKeyID "$(ASC_KEY_ID)" -authenticationKeyIssuerID "$(ASC_ISSUER_ID)",)
 
+# only= names an XCTest class, or class/test, and runs from whichever test folder holds it:
+# App on the simulator, ReceiptKit and ReceiptLab through SPM.
+ONLY_CLASS     = $(firstword $(subst /, ,$(only)))
+ONLY_FOLDER   := $(if $(only),$(notdir $(patsubst %/,%,$(dir $(firstword $(shell grep -lE '^[[:space:]]*(final )?class $(ONLY_CLASS)[:[:space:]]' Tests/*/*.swift))))))
+TEST_APP       = $(if $(only),$(filter App,$(ONLY_FOLDER)),$(if $(fast),,App))
+TEST_SPM       = $(if $(only),$(filter-out App,$(ONLY_FOLDER)),all)
+# Prints failures and one total. SPM runs each test bundle apart, and xcbeautify drops the lines
+# that tell a bundle's total from a class's, so only bundle totals are kept before it and added up
+# after. Running no tests fails, since it means only= named a test that doesn't exist.
+TEST_OUTPUT    = awk ' \
+	/Test Suite .(All|Selected) tests. (passed|failed)/ { top = 1 } \
+	/^[[:space:]]*Executed / { if (!top) next; top = 0 } \
+	{ print; fflush() }' | \
+	xcbeautify --quieter --disable-logging | awk ' \
+	/^Executed / { tests += $$2; failures += $$5; ran = 1; next } \
+	/Test Suite .* passed|Test run started|Test run with 0 tests|Testing started|Test Succeeded/ { next } \
+	{ print; shown = 1 } \
+	END { if (ran) printf "Ran %d test%s, %d failed.\n", tests, (tests == 1 ? "" : "s"), failures; \
+		if (tests == 0 && (ran || !shown)) { print "No tests matched." > "/dev/stderr"; exit 1 } }'
+
 .DEFAULT_GOAL := help
 
+ifneq ($(and $(only),$(filter test check,$(MAKECMDGOALS))),)
+  ifeq ($(ONLY_FOLDER),)
+    $(error No XCTest class named $(ONLY_CLASS) in Tests/)
+  endif
+endif
 ifneq ($(filter sim,$(MAKECMDGOALS)),)
   ifneq ($(of),)
     ifeq ($(filter $(of),$(SCENARIOS)),)
@@ -86,9 +132,16 @@ configuration:
 	fi
 
 .PHONY: help
-help: ## Show available commands
-	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
-		awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-22s\033[0m %s\n", $$1, $$2}'
+help: ## Show the commands, each with the flags in the comment above it
+	@awk ' \
+		/^\.PHONY/ { next } \
+		/^# Flags:/ { flags = ""; collecting = 1 } \
+		/^#/ { if (collecting) { line = $$0; sub(/^# (Flags: |       )?/, "", line); \
+			flags = flags "\n                 " line }; next } \
+		/^[a-zA-Z_-]+:.*## / { name = $$0; sub(/:.*/, "", name); description = $$0; \
+			sub(/^[^#]*## /, "", description); \
+			printf "  \033[36m%-14s\033[0m %s%s\n", name, description, flags } \
+		{ flags = ""; collecting = 0 }' $(MAKEFILE_LIST)
 
 # ─── Project ──────────────────────────────────────────────────────────────────
 .PHONY: license
@@ -103,19 +156,24 @@ gen: license ## Generate the Xcode project
 		printf "targets:\n  open-receipt:\n    settings:\n      base:\n        DEVELOPMENT_TEAM: %s\n" "$$team" > "$(LOCAL_SPEC)"; \
 	fi; \
 	if [ -f "$(LOCAL_SPEC)" ]; then \
-		INCLUDE_LOCAL_SPEC=1 xcodegen generate --spec "$(BASE_SPEC)"; \
+		INCLUDE_LOCAL_SPEC=1 xcodegen generate --quiet --spec "$(BASE_SPEC)"; \
 	else \
-		xcodegen generate --spec "$(BASE_SPEC)"; \
+		xcodegen generate --quiet --spec "$(BASE_SPEC)"; \
 	fi
 
 # ─── Receipt evaluation ───────────────────────────────────────────────────────
-# Flags: of=<name|name/n|path> format=text|json|summary quiet=1 cached=1
-#        live=1 prints each item to stderr as the model writes it
-#        reasoning=light|moderate|deep max_pixels=<N>
-#        filter=<regex> head=<N> tail=<N>
+# Fixtures and recordings come from the main checkout, even in a linked worktree.
+# Flags: of=<name|name/n|path> runs one fixture, one of its samples, or any image, PDF, or folder.
+#        cached=1 replays recorded responses instead of calling PCC.
+#        live=1 prints each item to stderr as the model writes it.
+#        format=text|json|summary quiet=1
+#        reasoning=light|moderate|deep max_pixels=<N> try settings other than the standard.
+#        filter=<regex> head=<N> tail=<N> trim the output and keep its exit status.
 .PHONY: receipts
 receipts: receiptlab ## Evaluate receipt fixtures with Private Cloud Compute
 	@"$(RECEIPTLAB)" run $(if $(of),'$(of)') \
+		--root '$(FIXTURES)' \
+		--cache '$(RECORDINGS)' \
 		$(if $(format),--format $(format)) \
 		$(if $(quiet),--quiet) \
 		$(if $(cached),--cached) \
@@ -126,7 +184,9 @@ receipts: receiptlab ## Evaluate receipt fixtures with Private Cloud Compute
 		$(if $(filter),| grep --line-buffered -E '$(filter)') \
 		$(if $(head),| head -n $(head)) \
 		$(if $(tail),| tail -n $(tail)); \
-	exit $${PIPESTATUS[0]}
+	status=$${PIPESTATUS[0]}; \
+	echo "Took $(elapsed)." >&2; \
+	exit $$status
 
 .PHONY: receiptlab
 receiptlab: gen
@@ -152,12 +212,13 @@ $(ASSETS)/Icons/open-receipt-iOS-%-1024@1x.png: $(ICON)/icon.json $(wildcard $(I
 		--platform iOS --rendition $* --width 1024 --height 1024 --scale 1 >/dev/null
 	@echo "Wrote $@"
 
-# Flags: cached=1 reuses the last capture and only composes. of=reading|split|requests|share|library|paywall|header|search limits both steps.
 # Captures iPhone, then iPhone Duo twice: folded on its cover display, and unfolded flat with its
 # inner display in landscape, where the app shows two panes. The Duo's captures go to
 # $(SCREENSHOT_CAPTURES)/duo-folded and duo-unfolded.
+# Flags: cached=1 reuses the last capture and only composes.
+#        of=reading|split|requests|share|library|paywall|header|search limits both steps.
 .PHONY: previews
-previews: $(if $(cached),license,gen $(DEVICE_STATE)) ## Capture and compose App Store screenshots, header, and search artwork. cached=1 only composes.
+previews: $(if $(cached),license,gen $(DEVICE_STATE)) ## Capture and compose App Store screenshots, header, and search artwork
 	@test_name="$$(echo "$(of)" | awk '{print toupper(substr($$0,1,1)) substr($$0,2)}')"; \
 	if [ -z "$(cached)" ]; then \
 		$(if $(of),,rm -rf "$(SCREENSHOT_CAPTURES)";) \
@@ -204,7 +265,8 @@ previews: $(if $(cached),license,gen $(DEVICE_STATE)) ## Capture and compose App
 		--captures "$(SCREENSHOT_CAPTURES)" \
 		--assets "$(ASSETS)" \
 		--output "$(SCREENSHOT_OUTPUT)" \
-		$(if $(of),--only "$(of)")
+		$(if $(of),--only "$(of)") && \
+	echo "Took $(elapsed)." >&2
 
 # ─── Build / Test ─────────────────────────────────────────────────────────────
 .PHONY: build
@@ -219,31 +281,41 @@ build: configuration gen ## Build the app. Set release=1 for a signed Release bu
 		ONLY_ACTIVE_ARCH=YES \
 		2>&1 | xcbeautify
 
+# Prints only failures and the final count.
+# Flags: fast=1 runs only the SPM tests, which need no simulator.
+#        only=<class> or only=<class>/<test> runs one XCTest class or test, wherever it lives.
 .PHONY: test
-test: $(if $(fast),license,gen) ## Run every test. fast=1 runs only the SPM tests.
-	swift test
-ifndef fast
-	xcodebuild test \
+test: $(if $(TEST_APP),gen simulator,license) ## Run every test
+	@$(if $(TEST_SPM),swift test \
+		$(if $(only),--filter '$(ONLY_FOLDER)Tests\.$(only)([^A-Za-z0-9_]|$$)') \
+		2>&1 | $(TEST_OUTPUT) || exit $$?;) \
+	$(if $(TEST_APP),xcodebuild test \
 		-project $(PROJECT) \
 		-scheme $(SCHEME) \
 		-destination '$(SIMULATOR)' \
 		-derivedDataPath $(BUILD_DIR)/derived \
-		2>&1 | xcbeautify
-endif
+		$(if $(only),-only-testing:'open-receiptTests/$(only)') \
+		2>&1 | $(TEST_OUTPUT) || exit $$?;) \
+	echo "Took $(elapsed)." >&2
+
+# Fixtures aren't part of it: they measure the model's accuracy, which can fail without a bug.
+.PHONY: check
+check: lint test ## Check finished work: lint and run every test
 
 # ─── Simulator ────────────────────────────────────────────────────────────────
 # Flags: of=<scenario> device=<simulator name> args='<launch arguments>'
 #        posture=closed|tabletop|open folds iPhone Duo before launch.
-#        picker=1 shows the photo library's picker, which otherwise imports $(SIM_PHOTO) at once.
+#        picker=1 shows the photo library's picker. Without it, import picks
+#          Assets/Receipts/example-receipt.jpg at once.
 #        appearance=light|dark text_size=<size, such as large or accessibility-large>
 # posture=, appearance= and text_size= change the simulator, so they last until changed again.
 .PHONY: sim
-sim: axe build ## Build and launch the app on a simulator. of=<scenario> launches into a scenario.
+sim: axe simulator build ## Build and launch the app on a simulator
 	@udid="$$($(BOOTED_UDID))"; \
 	if [ -z "$$udid" ]; then \
-		xcrun simctl boot "$(SIM_NAME)" || exit $$?; \
-		xcrun simctl bootstatus "$(SIM_NAME)" -b >/dev/null || exit $$?; \
-		udid="$$($(BOOTED_UDID))"; \
+		udid="$$($(call simulator_udid,))"; \
+		xcrun simctl boot "$$udid" || exit $$?; \
+		xcrun simctl bootstatus "$$udid" -b >/dev/null || exit $$?; \
 	fi; \
 	open -g "$(DEVICE_HUB)" 2>/dev/null || true; \
 	$(if $(posture),$(DRIVE) posture $(posture) || exit $$?;) \
@@ -268,7 +340,21 @@ sim: axe build ## Build and launch the app on a simulator. of=<scenario> launche
 		|| { echo "The $(of) scenario never finished staging." >&2; exit 70; };) \
 	$(DRIVE) settle; \
 	display="$$($(DRIVE) display)"; \
-	echo "Running $(if $(of),the $(of) scenario,the app) on $(SIM_NAME)$${display:+, $$display}."
+	echo "Running $(if $(of),the $(of) scenario,the app) on $(SIM_NAME)$${display:+, $$display}. Took $(elapsed)."
+
+# Creates SIM_NAME when it's missing, as a copy of the device and runtime it's named after, so each
+# linked worktree gets its own.
+.PHONY: simulator
+simulator:
+	@if [ -z "$$($(call simulator_udid,))" ]; then \
+		kind="$$(xcrun simctl list devices --json | jq -r --arg name '$(BASE_SIM_NAME)' \
+			'first(.devices | to_entries[] | .key as $$runtime | .value[] \
+				| select(.name == $$name and .isAvailable) \
+				| "\(.deviceTypeIdentifier) \($$runtime)") // empty')"; \
+		[ -n "$$kind" ] || { echo "No simulator is named $(BASE_SIM_NAME)." >&2; exit 69; }; \
+		xcrun simctl create '$(SIM_NAME)' $$kind >/dev/null || exit $$?; \
+		echo "Created the $(SIM_NAME) simulator for this worktree."; \
+	fi
 
 # Flags: device=<simulator name>
 #        tap='<text>' taps the control whose label, value, or identifier is, starts with, or
@@ -281,7 +367,7 @@ sim: axe build ## Build and launch the app on a simulator. of=<scenario> launche
 # Actions run in that order: posture, wait, tap, type, do. With none and no shot=, it prints the
 # whole screen, one element per line. Text is passed as is, so a label may hold $ or quotes.
 .PHONY: drive
-drive: axe ## Drive the app on a booted simulator. tap='<label>' type='<text>' shot=<name>; none prints the screen.
+drive: axe ## Drive the app on a booted simulator, or print its screen
 	@udid="$$($(BOOTED_UDID))"; \
 	if [ -z "$$udid" ]; then echo "$(SIM_NAME) isn't booted. Run make sim first." >&2; exit 69; fi; \
 	$(if $(posture),$(DRIVE) posture $(posture) || exit $$?;) \
@@ -389,9 +475,14 @@ format: ## Format Swift source files
 	swift-format format --recursive --in-place Sources/ Tools/ Tests/ App/
 
 .PHONY: lint
-lint: ## Lint Swift source files
-	swift-format lint --recursive Sources/ Tools/ Tests/ App/
+lint: ## Lint Swift source files, failing on any finding
+	swift-format lint --strict --recursive Sources/ Tools/ Tests/ App/
 
 .PHONY: clean
-clean: ## Remove build artifacts
+clean: ## Remove build artifacts, and a linked worktree's simulators
 	rm -rf $(BUILD_DIR)
+ifdef WORKTREE
+	@xcrun simctl list devices --json | jq -r --arg suffix ' ($(WORKTREE))' \
+		'.devices[][] | select(.name | endswith($$suffix)) | .udid' | \
+		while read -r udid; do xcrun simctl delete "$$udid" && echo "Deleted simulator $$udid"; done
+endif

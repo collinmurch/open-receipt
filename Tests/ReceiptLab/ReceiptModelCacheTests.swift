@@ -3,6 +3,7 @@ import Foundation
 import FoundationModels
 import ImageIO
 import ReceiptKit
+import Synchronization
 import XCTest
 
 @testable import ReceiptLab
@@ -71,6 +72,30 @@ final class ReceiptModelCacheTests: XCTestCase {
     XCTAssertEqual(replayed, expected)
   }
 
+  func testReplayReportsHowLongTheLiveReadTook() async throws {
+    let directory = makeCacheDirectory()
+    let page = try makePage(gray: 255)
+    _ = try await responses(
+      from: ReceiptModelCache.model(wrapping: recorded, in: directory, cachedOnly: false),
+      pages: [page])
+    let reported = Mutex<Double?>(nil)
+
+    _ = try await responses(
+      from: ReceiptModelCache.model(
+        wrapping: unreachable, in: directory, cachedOnly: true,
+        onReplay: { seconds in reported.withLock { $0 = seconds } }),
+      pages: [page])
+
+    XCTAssertNotNil(reported.withLock { $0 })
+  }
+
+  func testRecordingMadeBeforeTimingHasNoDuration() throws {
+    let recording = try JSONDecoder().decode(
+      ReceiptModelCache.Recording.self, from: Data(#"{"changes":[]}"#.utf8))
+
+    XCTAssertNil(recording.seconds)
+  }
+
   func testCacheMissDoesNotCallTheModel() async throws {
     do {
       _ = try await responses(
@@ -133,7 +158,9 @@ final class ReceiptModelCacheTests: XCTestCase {
   }
 
   func testModelReceivesPagesInGivenOrder() async throws {
-    let pages = [makePage(image: try makeImage(gray: 255)), makePage(image: try makeImage(gray: 0))]
+    let pages = [
+      makePage(image: try makeImage(gray: 255)), makePage(image: try makeImage(gray: 0)),
+    ]
     let model = ReceiptModel { received, _ in
       XCTAssertTrue(zip(received, pages).allSatisfy { $0.image === $1.image })
       XCTAssertEqual(received.count, pages.count)

@@ -8,14 +8,22 @@ import ReceiptKit
 /// through the same parser path as a live one, previews and limits included.
 enum ReceiptModelCache {
   /// A model that answers from `directory` when `cachedOnly`, and otherwise asks `live` and
-  /// records what it streams.
-  static func model(wrapping live: ReceiptModel, in directory: URL, cachedOnly: Bool)
-    -> ReceiptModel
-  {
+  /// records what it streams. A replay passes `onReplay` how many seconds the live read took,
+  /// or `nil` for a recording made before readings were timed.
+  static func model(
+    wrapping live: ReceiptModel,
+    in directory: URL,
+    cachedOnly: Bool,
+    onReplay: @escaping @Sendable (Double?) -> Void = { _ in }
+  ) -> ReceiptModel {
     ReceiptModel { pages, configuration in
       do {
         let url = try cacheURL(for: pages, configuration: configuration, in: directory)
-        if cachedOnly { return try replay(url) }
+        if cachedOnly {
+          let saved = try recording(at: url)
+          onReplay(saved.seconds)
+          return try replay(saved)
+        }
         return record(live.respond(pages, configuration), to: url)
       } catch {
         return AsyncThrowingStream { $0.finish(throwing: error) }
@@ -58,11 +66,14 @@ enum ReceiptModelCache {
     return hasher.finalize().map { String(format: "%02x", $0) }.joined()
   }
 
-  private static func replay(_ url: URL) throws -> ReceiptModel.Responses {
+  private static func recording(at url: URL) throws -> Recording {
     guard FileManager.default.fileExists(atPath: url.path) else {
       throw CacheError.cacheMiss(url.deletingPathExtension().lastPathComponent)
     }
-    let recording = try JSONDecoder().decode(Recording.self, from: Data(contentsOf: url))
+    return try JSONDecoder().decode(Recording.self, from: Data(contentsOf: url))
+  }
+
+  private static func replay(_ recording: Recording) throws -> ReceiptModel.Responses {
     let content = try recording.responses.map(GeneratedContent.init(json:))
     return ReceiptModel.replaying(content).respond([], .standard)
   }
@@ -73,6 +84,8 @@ enum ReceiptModelCache {
   ) -> ReceiptModel.Responses {
     AsyncThrowingStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
       let task = Task {
+        let clock = ContinuousClock()
+        let started = clock.now
         var recording = Recording()
         do {
           for try await content in responses {
@@ -81,6 +94,7 @@ enum ReceiptModelCache {
           }
           // A stopped read ends the stream without an error, and must not be saved as finished.
           try Task.checkCancellation()
+          recording.seconds = (clock.now - started) / .seconds(1)
           try FileManager.default.createDirectory(
             at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
           try JSONEncoder().encode(recording).write(to: url, options: .atomic)
@@ -114,10 +128,13 @@ enum ReceiptModelCache {
     }
 
     private(set) var changes: [Change] = []
+    /// How long the live read took.
+    var seconds: Double?
     private var last: [Unicode.Scalar] = []
 
     private enum CodingKeys: String, CodingKey {
       case changes
+      case seconds
     }
 
     mutating func append(_ response: String) {
