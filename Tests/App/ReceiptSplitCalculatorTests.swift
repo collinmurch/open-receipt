@@ -99,6 +99,60 @@ final class ReceiptSplitCalculatorTests: XCTestCase {
     XCTAssertEqual(calculation.participantShares[0].itemCount, 1)
   }
 
+  func testSharedItemDetailNamesThePersonsPart() {
+    let draft = makeDraft(
+      items: [ReceiptItem(description: "Wings", quantity: 2, lineTotal: 24)], total: 24)
+    let sam = draft.addManualParticipant(named: "Sam")
+    draft.items[0].participantIDs = [draft.ownerID, sam.id]
+
+    let item = calculate(draft, .proportional).participantShares[0].items[0]
+
+    XCTAssertEqual(item.detailText(currency: "USD"), "1 of 2 · $24.00 total")
+  }
+
+  func testUnevenPartOfASharedItemDetailSaysHowManyWays() {
+    let draft = makeDraft(
+      items: [ReceiptItem(description: "Burger", quantity: 2, lineTotal: 30)], total: 30)
+    let sam = draft.addManualParticipant(named: "Sam")
+    let alex = draft.addManualParticipant(named: "Alex")
+    draft.items[0].participantIDs = [draft.ownerID, sam.id, alex.id]
+
+    let item = calculate(draft, .proportional).participantShares[0].items[0]
+
+    XCTAssertEqual(item.detailText(currency: "USD"), "Split 3 ways · $30.00 total")
+  }
+
+  func testSharedSingleItemDetailSaysHowManyWays() {
+    let draft = makeDraft(
+      items: [ReceiptItem(description: "Pizza", quantity: 1, lineTotal: 10)], total: 10)
+    let sam = draft.addManualParticipant(named: "Sam")
+    draft.items[0].participantIDs = [draft.ownerID, sam.id]
+
+    let item = calculate(draft, .proportional).participantShares[0].items[0]
+
+    XCTAssertEqual(item.detailText(currency: "USD"), "Split 2 ways · $10.00 total")
+  }
+
+  func testOwnItemDetailShowsItsQuantity() {
+    let draft = makeDraft(
+      items: [ReceiptItem(description: "Taco", quantity: 3, lineTotal: 9)], total: 9)
+    draft.items[0].participantIDs = [draft.ownerID]
+
+    let item = calculate(draft, .proportional).participantShares[0].items[0]
+
+    XCTAssertEqual(item.detailText(currency: "USD"), "Quantity 3")
+  }
+
+  func testOwnSingleItemHasNoDetail() {
+    let draft = makeDraft(
+      items: [ReceiptItem(description: "Soda", quantity: 1, lineTotal: 2)], total: 2)
+    draft.items[0].participantIDs = [draft.ownerID]
+
+    let item = calculate(draft, .proportional).participantShares[0].items[0]
+
+    XCTAssertNil(item.detailText(currency: "USD"))
+  }
+
   func testProportionalAdjustmentsFollowItemSubtotals() {
     let draft = makeTwoPersonDraft()
 

@@ -121,7 +121,7 @@ private struct PersonBreakdown: View {
       ForEach(share.items) { item in
         BreakdownLine(
           title: item.description,
-          detail: detail(for: item),
+          detail: item.detailText(currency: breakdown.currency),
           amount: item.amount,
           currency: breakdown.currency)
       }
@@ -143,17 +143,6 @@ private struct PersonBreakdown: View {
     PerforationLine()
     BreakdownTotal(
       title: "Total", amount: share.total, currency: breakdown.currency, accent: accent)
-  }
-
-  private func detail(for item: ReceiptItemShare) -> String? {
-    var parts: [String] = []
-    if item.quantity != 1 {
-      parts.append("Quantity \(item.quantity.formatted(.quantity))")
-    }
-    if let share = shareText(item.fraction, of: item.lineTotal) {
-      parts.append(share)
-    }
-    return parts.isEmpty ? nil : parts.joined(separator: " · ")
   }
 
   /// A share of a whole amount, such as "25% of $48.00", or `nil` for all of it.
@@ -263,6 +252,8 @@ private struct BreakdownLine: View {
           Text(detail)
             .font(.caption)
             .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
         }
       }
       Spacer(minLength: 12)
