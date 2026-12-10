@@ -6,11 +6,34 @@ nonisolated struct ReceiptItemShare: Identifiable, Equatable {
   let description: String
   let quantity: Double
   let fraction: Double
+  /// How many people the item is split between, counting this one.
+  let sharerCount: Int
   let amount: Money
   /// What the whole line comes to, before it's split.
   let lineTotal: Money
 
   var id: ReceiptDraftItem.ID { itemID }
+
+  /// The person's part of the item's quantity when it's a whole number of them, as 2 of 4
+  /// drinks shared by two, or `nil` for a part such as a third of a dish or a weight.
+  var wholePortion: Int? {
+    let portion = quantity * fraction
+    let whole = portion.rounded()
+    guard portion.isFinite, whole >= 1, abs(portion - whole) < 1e-9 else { return nil }
+    return Int(whole)
+  }
+
+  /// What the person's line says under the item, from their side: "1 of 2 · $24.00 total" or
+  /// "Split 3 ways · $30.00 total" when it's shared, "Quantity 2" when it's theirs alone, and
+  /// `nil` for one item of their own.
+  func detailText(currency: String) -> String? {
+    guard sharerCount > 1 else {
+      return quantity == 1 ? nil : "Quantity \(quantity.formatted(.quantity))"
+    }
+    let whole = "\(lineTotal.formatted(.currency(code: currency))) total"
+    guard let wholePortion else { return "Split \(sharerCount) ways · \(whole)" }
+    return "\(wholePortion) of \(quantity.formatted(.quantity)) · \(whole)"
+  }
 }
 
 nonisolated struct ReceiptAdjustmentShare: Identifiable, Equatable {
@@ -37,13 +60,7 @@ nonisolated struct ReceiptParticipantShare: Identifiable, Equatable {
   /// person's own, as 2 of 4 drinks shared by two. A part that isn't a whole number, such as a
   /// third of a dish or a weight, counts as one item.
   var itemCount: Int {
-    items.reduce(0) { count, item in
-      let portion = item.quantity * item.fraction
-      let wholePortion = portion.rounded()
-      let isWholeCount =
-        portion.isFinite && wholePortion >= 1 && abs(portion - wholePortion) < 1e-9
-      return count + (isWholeCount ? Int(wholePortion) : 1)
-    }
+    items.reduce(0) { $0 + ($1.wholePortion ?? 1) }
   }
 
   /// How many items the share includes, such as "3 items".
@@ -123,6 +140,7 @@ nonisolated enum ReceiptSplitCalculator {
             description: item.description,
             quantity: item.quantity,
             fraction: line.fraction(at: index),
+            sharerCount: line.shares.count,
             amount: amount(lineUnits[index]),
             lineTotal: amount(line.units)))
         totals[share.participant] += lineUnits[index]
