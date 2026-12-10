@@ -66,6 +66,7 @@ targets:
         INFOPLIST_FILE: App/Info.plist
         INFOPLIST_KEY_NSCameraUsageDescription: "Open Receipt uses the camera to read receipts."
         INFOPLIST_KEY_NSContactsUsageDescription: "Open Receipt uses selected contacts to add people to receipt splits."
+        INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: "Open Receipt saves split breakdowns you share to your photo library."
         INFOPLIST_KEY_CFBundleDisplayName: "Open Receipt"
         INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
