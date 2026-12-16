@@ -94,7 +94,10 @@ public nonisolated struct ReceiptBalance: Equatable, Sendable {
 
   /// The balance among `candidates` that best explains its receipt.
   private static func best(of candidates: [ReceiptBalance]) -> ReceiptBalance {
-    candidates.min { $0.score < $1.score }!
+    guard let best = candidates.min(by: { $0.score < $1.score }) else {
+      preconditionFailure("Savings always have somewhere to be taken off")
+    }
+    return best
   }
 
   /// Where `input`'s savings could have been taken off. A receipt without a subtotal only shows

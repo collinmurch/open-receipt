@@ -140,7 +140,7 @@ nonisolated extension Double {
 
 nonisolated extension Money: Codable {
   /// Reads the amount from a number, digit for digit.
-  public init(from decoder: Decoder) throws {
+  public init(from decoder: any Decoder) throws {
     let container = try decoder.singleValueContainer()
     let decimal = try container.decode(Decimal.self)
     guard !decimal.isNaN else {
@@ -149,7 +149,7 @@ nonisolated extension Money: Codable {
     self.init(decimal)
   }
 
-  public func encode(to encoder: Encoder) throws {
+  public func encode(to encoder: any Encoder) throws {
     var container = encoder.singleValueContainer()
     try container.encode(decimal)
   }

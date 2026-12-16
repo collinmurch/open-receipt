@@ -1,3 +1,4 @@
+import ReceiptKit
 import SwiftUI
 
 /// Opens a receipt from a person's page. A link creates its destination along with the link, on

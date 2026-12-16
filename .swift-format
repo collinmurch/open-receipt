@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "rules": {
+    "AlwaysUseLiteralForEmptyCollectionInit": true,
+    "NeverForceUnwrap": true,
+    "NeverUseForceTry": true,
+    "NeverUseImplicitlyUnwrappedOptionals": true,
+    "NoEmptyLinesOpeningClosingBraces": true,
+    "OmitExplicitReturns": true,
+    "UseEarlyExits": true,
+    "ValidateDocumentationComments": true
+  }
+}

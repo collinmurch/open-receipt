@@ -27,21 +27,13 @@ private struct ScreenshotHighlightModifier: ViewModifier {
 
 /// Writes highlighted frames, in points, to the path passed as `-ScreenshotHighlights`.
 enum ScreenshotHighlights {
-  /// Whether `make previews` launched this build to capture screenshots, which only Debug builds
-  /// can be.
-  static let isCapturing: Bool = {
-    #if DEBUG
-      UserDefaults.standard.string(forKey: "ScreenshotScenario") != nil
-    #else
-      false
-    #endif
-  }()
+  /// Whether `make previews` launched this build to capture screenshots.
+  static let isCapturing = LaunchArguments.string("ScreenshotScenario") != nil
 
   /// Recorded once a scenario's screen is in place, so captures know the app is ready.
   static let readyName = "scenario-ready"
 
-  private static let url = UserDefaults.standard.string(forKey: "ScreenshotHighlights")
-    .map { URL(filePath: $0) }
+  private static let url = LaunchArguments.string("ScreenshotHighlights").map { URL(filePath: $0) }
   private static var frames: [String: CGRect] = [:]
 
   static func record(_ name: String, frame: CGRect) {

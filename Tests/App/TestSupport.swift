@@ -113,14 +113,19 @@ extension ReceiptStorageClient {
 
 extension AppServices {
   /// Services that keep receipts in `receipts` and people in a folder of their own, read every
-  /// scan with `parsing`, and were never shared Contacts.
+  /// scan with `parsing`, were never shared Contacts, are always online, and read without any
+  /// system activity.
   static func testing(
     receipts: ReceiptStorageClient = .unimplemented,
     people: PeopleFileStorage = .isolated(),
     contacts: ContactClient = .unavailable,
-    parsing: ReceiptParsingClient = .sample(pacing: .zero)
+    parsing: ReceiptParsingClient = .sample(pacing: .zero),
+    connectivity: ReceiptConnectivity = .immediate,
+    readActivity: ReceiptReadActivityClient = .inactive
   ) -> AppServices {
-    AppServices(receipts: receipts, people: people, contacts: contacts, parsing: parsing)
+    AppServices(
+      receipts: receipts, people: people, contacts: contacts, parsing: parsing,
+      connectivity: connectivity, readActivity: readActivity)
   }
 }
 
@@ -152,10 +157,10 @@ extension ReceiptRecognitionCenter {
     activity: ReceiptReadActivityClient = .inactive
   ) -> ReceiptRecognitionCenter {
     ReceiptRecognitionCenter(
-      services: .testing(receipts: storage, people: people, parsing: parsingClient),
+      services: .testing(
+        receipts: storage, people: people, parsing: parsingClient, connectivity: connectivity,
+        readActivity: activity),
       access: access,
-      connectivity: connectivity,
-      activity: activity,
       connectionRetryDelay: .zero)
   }
 }

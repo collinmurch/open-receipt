@@ -1,3 +1,5 @@
+import ReceiptKit
+import SwiftUI
 import XCTest
 
 @testable import SplitKit

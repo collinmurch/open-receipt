@@ -28,7 +28,7 @@ public nonisolated struct ReceiptBackgroundStyle: Codable, Equatable, Sendable {
     self.secondary = primary == secondary ? primary.partnerColors[0] : secondary
   }
 
-  public init(from decoder: Decoder) throws {
+  public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     self.init(
       primary: try container.decode(ReceiptThemeColor.self, forKey: .primary),

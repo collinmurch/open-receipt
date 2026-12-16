@@ -8,7 +8,6 @@ import XCTest
 #endif
 
 final class ReceiptParserSupportTests: XCTestCase {
-
   func testPreviewItemTotalSumsKnownLineTotals() {
     let preview = ReceiptParsePreview(items: [
       .init(description: "Coffee", lineTotal: 4.5),

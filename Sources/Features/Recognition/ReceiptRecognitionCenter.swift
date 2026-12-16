@@ -16,8 +16,6 @@ final class ReceiptRecognitionCenter {
 
   let services: AppServices
   private let access: ReadingAccess
-  private let connectivity: ReceiptConnectivity
-  private let activity: ReceiptReadActivityClient
   private let connectionRetryDelay: Duration
   @ObservationIgnored private var isResumingDeferredReads = false
   @ObservationIgnored private var deferredReadWake: Task<Void, Never>?
@@ -25,14 +23,10 @@ final class ReceiptRecognitionCenter {
   init(
     services: AppServices,
     access: ReadingAccess,
-    connectivity: ReceiptConnectivity = .live,
-    activity: ReceiptReadActivityClient = .live,
     connectionRetryDelay: Duration = .seconds(2)
   ) {
     self.services = services
     self.access = access
-    self.connectivity = connectivity
-    self.activity = activity
     self.connectionRetryDelay = connectionRetryDelay
   }
 
@@ -155,8 +149,7 @@ final class ReceiptRecognitionCenter {
     }
     guard wake > now else { return }
     deferredReadWake = Task { [weak self] in
-      try? await Task.sleep(for: .seconds(wake.timeIntervalSince(now)))
-      guard !Task.isCancelled, let self else { return }
+      guard await Task.pause(for: .seconds(wake.timeIntervalSince(now))), let self else { return }
       // Resuming cancels any scheduled wake, which must not be this running one.
       deferredReadWake = nil
       await resumeDeferredReads()
@@ -258,7 +251,7 @@ final class ReceiptRecognitionCenter {
 
   private func run(_ recognition: ReceiptRecognition) async -> ReceiptRecognition.Outcome {
     // A retry of a receipt that was already read only saves it, which needs no system progress.
-    let activity = self.activity.begin(
+    let activity = services.readActivity.begin(
       recognition.isUserInitiated && recognition.parsedReceipt == nil
     ) { [weak recognition] in recognition?.task?.cancel() }
     let outcome = await read(recognition, activity: activity)
@@ -346,7 +339,7 @@ final class ReceiptRecognitionCenter {
         connectionRetries += 1
         recognition.update(.waitingForConnection)
         recognition.resetPreview()
-        await connectivity.waitUntilConnected()
+        await services.connectivity.waitUntilConnected()
         try Task.checkCancellation()
         try await Task.sleep(for: connectionRetryDelay * connectionRetries)
       }

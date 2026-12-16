@@ -2,6 +2,7 @@ import CoreGraphics
 import CryptoKit
 import Foundation
 import FoundationModels
+import ImageIO
 import ReceiptKit
 
 /// Records each response the model streams and replays it, so a cached run reads the receipt

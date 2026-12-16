@@ -146,11 +146,12 @@ enum Grain {
       state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
       pixels[index] = UInt8(108 + (state >> 59))
     }
-    let provider = CGDataProvider(data: Data(pixels) as CFData)!
-    let cgImage = CGImage(
-      width: side, height: side, bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: side,
-      space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGBitmapInfo(rawValue: 0),
-      provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)!
+    guard let provider = CGDataProvider(data: Data(pixels) as CFData),
+      let cgImage = CGImage(
+        width: side, height: side, bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: side,
+        space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGBitmapInfo(rawValue: 0),
+        provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
+    else { preconditionFailure("A gray image of these bytes can always be made") }
     return Image(decorative: cgImage, scale: 1)
   }()
 }

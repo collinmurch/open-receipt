@@ -14,7 +14,7 @@ struct OpenReceiptApp: App {
     self.services = services
     _library = State(initialValue: ReceiptLibraryModel(storage: services.receipts, recents: .live))
     _photos = State(initialValue: ContactPhotos(client: services.contacts))
-    let access = ReadingAccess(client: .standard, store: .live)
+    let access = ReadingAccess(client: .live, store: .live)
     _access = State(initialValue: access)
     _recognitions = State(
       initialValue: ReceiptRecognitionCenter(services: services, access: access))

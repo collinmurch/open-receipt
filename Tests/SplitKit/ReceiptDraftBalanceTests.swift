@@ -221,5 +221,4 @@ final class ReceiptDraftBalanceTests: XCTestCase {
 
     XCTAssertTrue(draft.balance.isBalanced)
   }
-
 }

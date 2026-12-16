@@ -1,3 +1,4 @@
+import ReceiptKit
 import XCTest
 
 @testable import SplitKit

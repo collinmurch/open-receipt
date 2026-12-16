@@ -283,7 +283,7 @@ public nonisolated struct DecimalString: Codable, Equatable, Sendable {
     return amount
   }
 
-  public init(from decoder: Decoder) throws {
+  public init(from decoder: any Decoder) throws {
     let container = try decoder.singleValueContainer()
     let value = try container.decode(String.self)
     guard let number = Double(value), number.isFinite else {
@@ -294,7 +294,7 @@ public nonisolated struct DecimalString: Codable, Equatable, Sendable {
     self.value = value
   }
 
-  public func encode(to encoder: Encoder) throws {
+  public func encode(to encoder: any Encoder) throws {
     guard let number = Double(value), number.isFinite else {
       throw EncodingError.invalidValue(
         value,

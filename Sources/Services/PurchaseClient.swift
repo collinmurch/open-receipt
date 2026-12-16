@@ -41,7 +41,7 @@ nonisolated struct PurchaseClient: Sendable {
 }
 
 nonisolated extension PurchaseClient {
-  static let live = PurchaseClient(
+  private static let appStore = PurchaseClient(
     isEntitled: {
       for await result in Transaction.currentEntitlements(for: unlimitedReadingID) {
         if case .verified(let transaction) = result, transaction.revocationDate == nil {
@@ -127,11 +127,11 @@ nonisolated extension PurchaseClient {
   #endif
 
   /// The App Store in Release builds, and a stand-in in Debug builds.
-  static var standard: PurchaseClient {
+  static var live: PurchaseClient {
     #if DEBUG
       return .debug
     #else
-      return .live
+      return .appStore
     #endif
   }
 }

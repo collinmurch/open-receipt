@@ -53,8 +53,4 @@ final class ReceiptParsingClientTests: XCTestCase {
 
     XCTAssertEqual(receipt.merchantName, "Cafe")
   }
-
-  func testLiveClientIsNotMarkedAsSampleData() {
-    XCTAssertFalse(ReceiptParsingClient.live.usesSampleData)
-  }
 }

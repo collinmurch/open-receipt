@@ -1,3 +1,4 @@
+import SplitKit
 import SwiftUI
 
 struct ReceiptFlowView: View {

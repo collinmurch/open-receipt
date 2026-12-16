@@ -97,10 +97,6 @@ private struct ReceiptPhotoPicker: ViewModifier {
   /// The photo `make sim` picks in place of the photo library, whose picker runs outside the app
   /// where AXe can't find its photos by label. It's set with `-SimulatedPhotoImport <path>`.
   private var simulatedPhoto: URL? {
-    #if DEBUG
-      UserDefaults.standard.string(forKey: "SimulatedPhotoImport").map { URL(filePath: $0) }
-    #else
-      nil
-    #endif
+    LaunchArguments.string("SimulatedPhotoImport").map { URL(filePath: $0) }
   }
 }

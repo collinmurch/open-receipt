@@ -104,7 +104,9 @@ import SplitKit
         people: PeopleFileStorage(
           rootURL: root.appending(path: "People", directoryHint: .isDirectory)),
         contacts: isSharing ? .cards(for: scene.people) : .unavailable,
-        parsing: .reading(scene.receipt))
+        parsing: .reading(scene.receipt),
+        connectivity: .live,
+        readActivity: .live)
       let storage = services.receipts
       guard let page = ReceiptPhotoImporter.page(from: try Data(contentsOf: scene.imageURL))
       else { throw ScreenshotSceneError.unreadableImage(scene.imageURL) }
@@ -500,7 +502,9 @@ import SplitKit
   extension AppServices {
     /// The same services, reading every scan with `parsing`.
     fileprivate func reading(with parsing: ReceiptParsingClient) -> AppServices {
-      AppServices(receipts: receipts, people: people, contacts: contacts, parsing: parsing)
+      AppServices(
+        receipts: receipts, people: people, contacts: contacts, parsing: parsing,
+        connectivity: connectivity, readActivity: readActivity)
     }
   }
 #endif

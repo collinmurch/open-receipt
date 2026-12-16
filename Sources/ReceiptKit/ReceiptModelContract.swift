@@ -18,11 +18,18 @@ public nonisolated enum ReceiptModelContract {
   static let prompt =
     "Parse the supplied images as one receipt into the requested structure."
 
-  /// Everything the model is told besides the pages and generation settings. The response schema
-  /// is part of it, because the order of its properties changes what the model writes.
+  /// Greedy, so the same pages always read the same way.
+  static let options = GenerationOptions(samplingMode: .greedy)
+
+  /// Everything the model is told besides the pages and the `ReceiptParserConfiguration`. The
+  /// response schema is part of it, because the order of its properties changes what the model
+  /// writes.
   public static var requestDescription: String {
-    ["v\(version)", instructions, prompt, description(of: Response.generationSchema)]
-      .joined(separator: "\n")
+    [
+      "v\(version)", instructions, prompt, String(describing: options),
+      description(of: Response.generationSchema),
+    ]
+    .joined(separator: "\n")
   }
 
   static func description(of schema: GenerationSchema) -> String {

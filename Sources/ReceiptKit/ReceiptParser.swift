@@ -95,7 +95,7 @@ public nonisolated enum ReceiptModelStatus: Sendable, Equatable {
     /// Reads `pages` with `model`, reporting the receipt to `onPreview` as it is written.
     @concurrent public static func read(
       _ pages: [ReceiptPage],
-      model: ReceiptModel = .privateCloudCompute,
+      model: ReceiptModel,
       configuration: ReceiptParserConfiguration = .standard,
       limits: Limits = .standard,
       onPreview: @escaping @Sendable (ReceiptParsePreview) async -> Void = { _ in }

@@ -55,6 +55,10 @@ final class ReceiptModelContractTests: XCTestCase {
       XCTAssertTrue(ReceiptModelContract.requestDescription.contains("taxComponents"))
     }
 
+    func testRequestDescriptionIncludesTheGenerationOptions() {
+      XCTAssertTrue(ReceiptModelContract.requestDescription.contains("greedy"))
+    }
+
     func testSchemaDescriptionChangesWithPropertyOrder() {
       XCTAssertNotEqual(
         ReceiptModelContract.description(of: ItemsFirst.generationSchema),

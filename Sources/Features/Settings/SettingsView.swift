@@ -240,7 +240,12 @@ private struct PurchaseTestingSection: View {
 }
 
 enum AppLinks {
-  static let privacyPolicy = URL(
-    string: "https://github.com/collinmurch/open-receipt/blob/main/PRIVACY.md")!
-  static let support = URL(string: "https://github.com/collinmurch/open-receipt/issues")!
+  static let privacyPolicy = link(
+    "https://github.com/collinmurch/open-receipt/blob/main/PRIVACY.md")
+  static let support = link("https://github.com/collinmurch/open-receipt/issues")
+
+  private static func link(_ string: StaticString) -> URL {
+    guard let url = URL(string: "\(string)") else { preconditionFailure("\(string) isn't a URL") }
+    return url
+  }
 }

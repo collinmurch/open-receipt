@@ -40,7 +40,7 @@ final class ReceiptLibraryModel {
   }
 
   func load() async {
-    var purgeError: Error?
+    var purgeError: any Error?
     do {
       try await purgeExpiredTrashIfNeeded(now: Date())
     } catch {

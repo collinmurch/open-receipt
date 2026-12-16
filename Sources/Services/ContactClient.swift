@@ -79,8 +79,8 @@ private actor LiveContactStore {
   func fetchContacts(identifiers: [String]?) throws -> [ContactSummary] {
     let keys = [
       CNContactFormatter.descriptorForRequiredKeys(for: .fullName),
-      CNContactPhoneNumbersKey as CNKeyDescriptor,
-      CNContactEmailAddressesKey as CNKeyDescriptor,
+      CNContactPhoneNumbersKey as any CNKeyDescriptor,
+      CNContactEmailAddressesKey as any CNKeyDescriptor,
     ]
     let contacts: [CNContact]
 
@@ -123,7 +123,7 @@ private actor LiveContactStore {
   func fetchAvatar(identifier: String) throws -> Data? {
     let contact = try store.unifiedContact(
       withIdentifier: identifier,
-      keysToFetch: [CNContactThumbnailImageDataKey as CNKeyDescriptor])
+      keysToFetch: [CNContactThumbnailImageDataKey as any CNKeyDescriptor])
     return contact.thumbnailImageData
   }
 }

@@ -511,13 +511,19 @@ run-device: build-device ## Build and run on iOS hardware. Set release=1 for a s
 	xcrun devicectl device process launch --device $$UDID $(BUNDLE_ID)
 
 # ─── Format / Lint / Clean ────────────────────────────────────────────────────
+SWIFT_SOURCES = Sources/ Tools/ Tests/ App/
+
 .PHONY: format
 format: ## Format Swift source files
-	swift-format format --recursive --in-place Sources/ Tools/ Tests/ App/
+	swift-format format --recursive --in-place $(SWIFT_SOURCES)
 
+# swift-format follows .swift-format, and Tools/Lint/rules.sh the house rules it can't see. Both
+# report every finding before either fails.
 .PHONY: lint
-lint: ## Lint Swift source files, failing on any finding
-	swift-format lint --strict --recursive Sources/ Tools/ Tests/ App/
+lint: ## Lint Swift source files and check the house rules, failing on any finding
+	@swift-format lint --strict --recursive $(SWIFT_SOURCES); status=$$?; \
+	Tools/Lint/rules.sh '$(FIXTURES)' || status=1; \
+	exit $$status
 
 .PHONY: clean
 clean: ## Remove build artifacts, and a linked worktree's simulators

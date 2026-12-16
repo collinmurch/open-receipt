@@ -110,7 +110,7 @@ nonisolated struct ReceiptParsingClient: Sendable {
 
   #if targetEnvironment(simulator)
     /// The simulator can't reach Private Cloud Compute, so only sample receipts can be read.
-    static let live = ReceiptParsingClient(
+    private static let privateCloudCompute = ReceiptParsingClient(
       stream: { _, _ in
         throw ReceiptParserError.modelUnavailable(ReceiptParsingClient.simulatorReason)
       },
@@ -119,26 +119,28 @@ nonisolated struct ReceiptParsingClient: Sendable {
     private static let simulatorReason =
       "Private Cloud Compute isn’t available in Simulator. Turn on Sample Receipts in Settings."
   #else
-    static let live = ReceiptParsingClient(
+    private static let privateCloudCompute = ReceiptParsingClient(
       stream: { pages, onPreview in
-        try await ReceiptParser.read(pages, onPreview: onPreview)
+        try await ReceiptParser.read(pages, model: .privateCloudCompute, onPreview: onPreview)
       },
       prewarm: { ReceiptModel.privateCloudCompute.prewarm() },
       status: { ReceiptModel.privateCloudCompute.status() },
       showLimitIncrease: { ReceiptModel.privateCloudCompute.showLimitIncrease() })
   #endif
 
-  /// The live parser, or the sample while a testing build has sample receipts on. The setting is
-  /// checked on every call, so switching it applies to the next read.
-  static let standard = ReceiptParsingClient(
+  /// Private Cloud Compute, or the sample while a testing build has sample receipts on. The
+  /// setting is checked on every call, so switching it applies to the next read.
+  static let live = ReceiptParsingClient(
     usesSampleData: SampleReceipts.isEnabled,
     stream: { pages, onPreview in
-      let client = SampleReceipts.isEnabled ? ReceiptParsingClient.sample : .live
+      let client = SampleReceipts.isEnabled ? ReceiptParsingClient.sample : .privateCloudCompute
       return try await client.stream(pages, onPreview)
     },
     prewarm: {
-      if !SampleReceipts.isEnabled { ReceiptParsingClient.live.prewarm() }
+      if !SampleReceipts.isEnabled { ReceiptParsingClient.privateCloudCompute.prewarm() }
     },
-    status: { SampleReceipts.isEnabled ? .available : ReceiptParsingClient.live.status() },
-    showLimitIncrease: { ReceiptParsingClient.live.showLimitIncrease() })
+    status: {
+      SampleReceipts.isEnabled ? .available : ReceiptParsingClient.privateCloudCompute.status()
+    },
+    showLimitIncrease: { ReceiptParsingClient.privateCloudCompute.showLimitIncrease() })
 }

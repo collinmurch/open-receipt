@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import ImageIO
+import ReceiptKit
 import XCTest
 
 @testable import open_receipt

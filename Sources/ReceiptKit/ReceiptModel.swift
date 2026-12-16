@@ -144,7 +144,7 @@
       return session.streamResponse(
         to: prompt,
         generating: ReceiptModelContract.Response.self,
-        options: GenerationOptions(samplingMode: .greedy),
+        options: ReceiptModelContract.options,
         contextOptions: ContextOptions(reasoningLevel: configuration.reasoningLevel.modelValue))
     }
 

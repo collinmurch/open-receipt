@@ -59,7 +59,9 @@ import ReceiptKit
     }
 
     var services: AppServices {
-      AppServices(receipts: .live, people: .live, contacts: .unavailable, parsing: parsingClient)
+      AppServices(
+        receipts: .live, people: .live, contacts: .unavailable, parsing: parsingClient,
+        connectivity: .live, readActivity: .live)
     }
 
     /// Returns each read in turn, streaming receipts quickly the way a live read writes them.

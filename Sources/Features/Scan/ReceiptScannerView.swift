@@ -68,7 +68,7 @@ struct ReceiptScannerView: UIViewControllerRepresentable {
 
     func documentCameraViewController(
       _ controller: VNDocumentCameraViewController,
-      didFailWithError error: Error
+      didFailWithError error: any Error
     ) {
       onFailure(error)
     }

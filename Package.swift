@@ -1,9 +1,13 @@
 // swift-tools-version: 6.2
 import PackageDescription
 
-let approachableConcurrency: [SwiftSetting] = [
+// The same settings as project.yml's, so a target builds alike through either.
+let settings: [SwiftSetting] = [
+  .treatAllWarnings(as: .error),
   .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
   .enableUpcomingFeature("InferIsolatedConformances"),
+  .enableUpcomingFeature("MemberImportVisibility"),
+  .enableUpcomingFeature("ExistentialAny"),
 ]
 
 let package = Package(
@@ -22,43 +26,43 @@ let package = Package(
     .target(
       name: "ReceiptKit",
       path: "Sources/ReceiptKit",
-      swiftSettings: approachableConcurrency
+      swiftSettings: settings
     ),
     .target(
       name: "SplitKit",
       dependencies: ["ReceiptKit"],
       path: "Sources/SplitKit",
-      swiftSettings: approachableConcurrency
+      swiftSettings: settings
     ),
     .executableTarget(
       name: "ReceiptLab",
       dependencies: ["ReceiptKit"],
       path: "Tools/ReceiptLab",
       exclude: ["ReceiptLab.entitlements"],
-      swiftSettings: approachableConcurrency
+      swiftSettings: settings
     ),
     .executableTarget(
       name: "ScreenshotComposer",
       path: "Tools/Screenshots/Composer",
-      swiftSettings: approachableConcurrency + [.defaultIsolation(MainActor.self)]
+      swiftSettings: settings + [.defaultIsolation(MainActor.self)]
     ),
     .testTarget(
       name: "ReceiptKitTests",
       dependencies: ["ReceiptKit"],
       path: "Tests/ReceiptKit",
-      swiftSettings: approachableConcurrency
+      swiftSettings: settings
     ),
     .testTarget(
       name: "SplitKitTests",
       dependencies: ["SplitKit", "ReceiptKit"],
       path: "Tests/SplitKit",
-      swiftSettings: approachableConcurrency
+      swiftSettings: settings
     ),
     .testTarget(
       name: "ReceiptLabTests",
       dependencies: ["ReceiptLab", "ReceiptKit"],
       path: "Tests/ReceiptLab",
-      swiftSettings: approachableConcurrency
+      swiftSettings: settings
     ),
   ]
 )

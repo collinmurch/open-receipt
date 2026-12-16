@@ -19,7 +19,7 @@ An iOS app that reads receipts and splits bills.
 
 ## How the app behaves
 
-- Debug and Release behave the same. `BuildChannel` decides behavior at runtime (development, TestFlight, or App Store), so don't add `#if DEBUG` branches for app behavior. Release is only signed and optimized.
+- Debug and Release behave the same. `BuildChannel` decides behavior at runtime (development, TestFlight, or App Store), and Release is only signed and optimized. What `make` passes at launch reaches the app through `LaunchArguments`, which only Debug builds read.
 - The simulator has no PCC, so it can only read sample receipts.
 - Reading is always an explicit action. Opening an unread receipt never calls PCC.
 - Users get a few free reads before buying Unlimited Reading. A retry or a resumed read counts as the same read, and a read that fails before any items appear gives its free read back. `ReadingAccessTests` and `ReceiptRecognitionCenterTests` pin this.
@@ -41,7 +41,7 @@ Use `make` for everything, run from the repository root. `make help` lists the t
 
 ## When a change is done
 
-- Every change: `make check` passes. It lints strictly and runs every test.
+- Every change: `make check` passes. It lints strictly and runs every test. Lint is swift-format with `.swift-format`, then `Tools/Lint/rules.sh`, the house rules swift-format can't see. When a rule is wrong for a new case, change the rule instead of working around it.
 - Changes to what the app shows or does: `make e2e` passes, and a story covers new behavior a person would notice. Commit only once it and `make check` pass.
 - Parser changes: `make receipts` passes live for the fixtures the change affects, and no fixture that passed before fails. Replay with `cached=1` while iterating on decoding, since it costs no quota.
 - Changes to what the app shows or does: you've seen the change on the simulator, as below, and looked at a screenshot. Check layout changes on iPhone Duo too.
@@ -53,8 +53,7 @@ Use `make` for everything, run from the repository root. `make help` lists the t
 Example: `make receipts of=whole-foods-1 format=summary`
 
 - Each live read uses PCC quota. The run first says how many reads it will make and whether PCC is near its quota, and it refuses to start once the quota is reached.
-- Each live run records every partial response, so a `cached=1` replay streams through `ReceiptParser.read` just as the live read did, and reports how long the live read took. A recording is only reused when the pages sent, `ReceiptModelContract.requestDescription` (instructions, prompt, response schema, contract version), and the configuration all match exactly.
-- When you change generation options, bump `ReceiptModelContract.version`, since they aren't part of the cache key.
+- Each live run records every partial response, so a `cached=1` replay streams through `ReceiptParser.read` just as the live read did, and reports how long the live read took. A recording is only reused when the pages sent, `ReceiptModelContract.requestDescription` (instructions, prompt, generation options, response schema, contract version), and the configuration all match exactly.
 - `live=1` prints each item as the model writes it. Use it when a read hangs or runs away: the harness streams through the same path as the app.
 - `reasoning=` and `max_pixels=` try settings other than the shipped `ReceiptParserConfiguration.standard`. Compare accuracy and speed before changing the standard.
 
@@ -62,7 +61,7 @@ Example: `make receipts of=whole-foods-1 format=summary`
 
 `make e2e` runs the stories in `Tests/Stories/` that a change reaches. Each class is one story, whose documentation says who wants what and why ("As someone holding a receipt, I want…, so that…"), and each test is one thing that must hold for it, named the way you'd say it. They're for flows a person goes through, across screens and relaunches. Rules and arithmetic belong in unit tests.
 
-- A test starts with `startAsNewUser(reading:)`, or `startHavingUsedEveryFreeRead(reading:)` for one about running out, then takes the steps in `StoryTestCase`: `tap`, `hold`, `type(_:into:)`, `goBack`, `relaunch`, `see`, `see(_:showing:)`, `see(_:namedOneOf:)`, `dontSee`, `scroll(to:)`, and `scrollToEnd`, plus `allow` to answer the system's permission prompts and `openPhotos` to look in Photos, as the steps after it do. Steps find controls by what they say, as VoiceOver reads them, and wait for them, so never add sleeps or accessibility identifiers for a story. Steps several stories share go in `Support/Steps.swift`, named as a person would put them.
+- A test starts with `startAsNewUser(reading:)`, or `startHavingUsedEveryFreeRead(reading:)` for one about running out, then takes the steps in `StoryTestCase`: `tap`, `hold`, `type(_:into:)`, `goBack`, `relaunch`, `see`, `see(_:showing:)`, `see(_:namedOneOf:)`, `dontSee`, `scroll(to:)`, and `scrollToEnd`, plus `allow` to answer the system's permission prompts and `openPhotos` to look in Photos, as the steps after it do. Steps find controls by what they say, as VoiceOver reads them, and wait for them. Steps several stories share go in `Support/Steps.swift`, named as a person would put them.
 - A story runs the app as it ships, launched by `StoryLaunch` in `App/`. It starts by erasing everything the app keeps, even the free reads that outlive reinstalling. Only what a simulator can't do is scripted: reads return the fixtures in `Tests/Stories/Reads/` in order, the last one repeating (a receipt, or `{"error": "<ReceiptParserError case>"}`), Import picks `Assets/Receipts/example-receipt.jpg`, and Contacts was never shared. The one shortcut is the free reads `startHavingUsedEveryFreeRead` marks used, since reading five receipts first only reads again. Everything else a story needs it reaches through the screens.
 - Each run counts the lines each story runs, so the next run knows which stories a change since reaches: those that ran a line it touches, and those that haven't passed since a change reached them. It says why it runs each one. It runs every story the first time, and after a change it can't place, such as a new source file, which measures it too. `Tools/Stories/StoryMap.swift` keeps the map in `.build/story-map/`.
 - Stories run on a simulator of their own, `iPhone 17 Pro (e2e)`, two clones at once (`workers=` changes that), so they never erase what you've staged with `make sim`.
@@ -90,9 +89,10 @@ It captures the store shots on iPhone, then on the iPhone Duo simulator twice: f
 
 - The app target isolates to the main actor by default. Views, observable models, and UIKit bridges rely on that. Models, services, and pure logic are `nonisolated`, since storage actors and off-main work use them. `Sources/ReceiptKit` and `Sources/SplitKit` are `nonisolated` throughout, because the app and ReceiptLab call it from any isolation. Mark CPU-heavy async work `@concurrent`, since a `nonisolated` async function runs on its caller's actor.
 - Amounts are `Money`, an exact decimal without a currency. The model's `Double`s become `Money` once, in `ReceiptModelContract`, and a receipt's currency only matters where amounts are rounded to its smallest unit, through `ReceiptCurrency`. Keep `Double` for quantities, percentages, and drawing.
-- The app reaches storage, contacts, and the parser through one `AppServices`, which it puts in the environment and hands to models. Tests build theirs with `AppServices.testing`, so nothing reaches the real ones by default.
+- The app reaches storage, contacts, the parser, the network, and the system activity a read runs under through one `AppServices`, which it puts in the environment and hands to models. Whatever reaches the real world is named `.live`, or `privateCloudCompute` for the model. Tests build theirs with `AppServices.testing`.
 - A view edits a receipt through its `ReceiptEditor`, which keeps the draft's balance, split, and issues for the draft as it stands, so rows read them without working them out again.
 - Each setting is a typed `Setting` in `Settings`, read with `@AppStorage(Settings.tipBase)`, and the ones that shape a receipt reach SplitKit as `ReceiptPreferences.current()`.
 - Prefer many small, focused tests over large table-driven ones.
 - In user-facing text, "scan" means only the document camera (and "Scan. Split. Settle."). "Read" means the model reading a scanned or imported receipt, and that's what free reads and Unlimited Reading count.
-- Tests must never call PCC, because it uses quota. In app tests, inject a `ReceiptParsingClient` (never `.standard` or `.live`). In engine and harness tests, use a scripted `ReceiptModel`, such as `ReceiptModel.replaying`. Only `make receipts` makes live calls.
+- Tests must never call PCC, because it uses quota, so lint keeps `.live` and `privateCloudCompute` out of `Tests/`. App tests inject a `ReceiptParsingClient`, and engine and harness tests a scripted `ReceiptModel`, such as `ReceiptModel.replaying`. Only `make receipts` makes live calls.
+- Outside tests, a `!` or `try!` is a crash without a reason. Where a value truly can't be missing, `guard` it and say why in a `preconditionFailure`.

@@ -161,11 +161,11 @@ private final class RowPressRecognizer: UIGestureRecognizer {
     }
     startLocation = touch.location(in: view)
     timer = Task { [weak self] in
-      try? await Task.sleep(for: Self.pressDelay)
-      guard let self, !Task.isCancelled, state == .possible else { return }
+      guard await Task.pause(for: Self.pressDelay), let self, state == .possible else { return }
       state = .began
-      try? await Task.sleep(for: Self.longPressDuration - Self.pressDelay)
-      guard !Task.isCancelled, state == .began || state == .changed else { return }
+      guard await Task.pause(for: Self.longPressDuration - Self.pressDelay),
+        state == .began || state == .changed
+      else { return }
       outcome = .longPress
       state = .ended
     }
