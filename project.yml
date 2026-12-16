@@ -115,6 +115,29 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.collinmurch.open-receipt.ScreenshotCapture
         GENERATE_INFOPLIST_FILE: YES
 
+  # The user stories make e2e runs, each driving the app the way a person does.
+  Stories:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      # Stories read their fixtures from the checkout, so Reads isn't bundled.
+      - path: Tests/Stories
+        excludes:
+          - "Reads/**"
+          - "**/.claude"
+          - "**/.cc-writes"
+          - "**/.codex"
+          - "**/.agents"
+          - "**/.cursor"
+          - "**/AGENTS.md"
+          - "**/CLAUDE.md"
+    dependencies:
+      - target: open-receipt
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.collinmurch.open-receipt.Stories
+        GENERATE_INFOPLIST_FILE: YES
+
   ReceiptKit:
     type: framework
     supportedDestinations: [iOS, macOS]
@@ -170,6 +193,16 @@ schemes:
         ReceiptLab: all
     run:
       config: Release
+
+  Stories:
+    build:
+      targets:
+        open-receipt: all
+        Stories: [test]
+    test:
+      config: Debug
+      targets:
+        - Stories
 
   Screenshots:
     build:

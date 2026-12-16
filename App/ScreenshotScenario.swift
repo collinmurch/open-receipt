@@ -484,13 +484,6 @@ import ReceiptKit
   }
 
   extension ContactClient {
-    /// A client without access, so screenshots never read or prompt for real contacts.
-    fileprivate static let unavailable = ContactClient(
-      authorizationStatus: { .denied },
-      requestAccess: { .denied },
-      fetchContacts: { _ in [] },
-      fetchAvatar: { _ in nil })
-
     /// A client whose only contacts are the scene's people with phone numbers, so screenshots can
     /// message them without reading real contacts.
     fileprivate static func cards(for people: [ScreenshotScene.Participant]) -> ContactClient {

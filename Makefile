@@ -22,8 +22,12 @@ MAIN_CHECKOUT := $(if $(WORKTREE),$(patsubst %/,%,$(dir $(shell git rev-parse --
 FIXTURES      = $(MAIN_CHECKOUT)/Fixtures/Receipts
 RECORDINGS    = $(MAIN_CHECKOUT)/.build/receiptlab-cache
 BASE_SIM_NAME = $(or $(device),iPhone 17 Pro)
+# Stories erase the app's data, so make e2e runs them on a simulator of its own, which e2e=1 on
+# make sim and make drive reaches too.
+E2E           := $(or $(e2e),$(filter e2e,$(MAKECMDGOALS)))
 # A linked worktree drives simulators of its own, so parallel agents don't take over one another's app.
-SIM_NAME      = $(BASE_SIM_NAME)$(if $(WORKTREE), ($(WORKTREE)))
+SIM_TAGS      = $(strip $(WORKTREE) $(if $(E2E),e2e))
+SIM_NAME      = $(BASE_SIM_NAME)$(if $(SIM_TAGS), ($(SIM_TAGS)))
 SIMULATOR     = platform=iOS Simulator,name=$(SIM_NAME),OS=latest
 BUILD_DESTINATION = generic/platform=iOS Simulator
 CONFIGURATION = $(if $(filter 1,$(release)),Release,Debug)
@@ -47,6 +51,10 @@ SCREENSHOT_CAPTURES  = $(ASSETS)/ScreenshotData
 SCREENSHOT_RECEIPT   = $(ASSETS)/Receipts/example-receipt.json
 # The photo make sim imports in place of the photo library's picker.
 SIM_PHOTO            = $(ASSETS)/Receipts/example-receipt.jpg
+# The read fixtures make sim e2e=1 reads, as a story's reads= names them.
+comma                := ,
+space                := $(subst ,, )
+STORY_READS          = $(subst $(space),:,$(foreach read,$(subst $(comma), ,$(or $(reads),comedy-cellar)),$(abspath Tests/Stories/Reads/$(read).json)))
 SCREENSHOT_OUTPUT    = $(ASSETS)/Previews
 DEVICE_STATE         = $(BUILD_DIR)/simulator/device-state
 DUO_PREVIEW_NAME     = iPhone Duo
@@ -112,6 +120,14 @@ ifneq ($(and $(only),$(filter test check,$(MAKECMDGOALS))),)
   ifeq ($(ONLY_FOLDER),)
     $(error No XCTest class named $(ONLY_CLASS) in Tests/)
   endif
+  ifeq ($(ONLY_FOLDER),Stories)
+    $(error $(ONLY_CLASS) is a story. Run it with make e2e only=$(only))
+  endif
+endif
+ifneq ($(and $(only),$(filter e2e,$(MAKECMDGOALS))),)
+  ifneq ($(ONLY_FOLDER),Stories)
+    $(error No story named $(ONLY_CLASS) in Tests/Stories)
+  endif
 endif
 ifneq ($(filter sim,$(MAKECMDGOALS)),)
   ifneq ($(of),)
@@ -138,7 +154,7 @@ help: ## Show the commands, each with the flags in the comment above it
 		/^# Flags:/ { flags = ""; collecting = 1 } \
 		/^#/ { if (collecting) { line = $$0; sub(/^# (Flags: |       )?/, "", line); \
 			flags = flags "\n                 " line }; next } \
-		/^[a-zA-Z_-]+:.*## / { name = $$0; sub(/:.*/, "", name); description = $$0; \
+		/^[a-zA-Z0-9_-]+:.*## / { name = $$0; sub(/:.*/, "", name); description = $$0; \
 			sub(/^[^#]*## /, "", description); \
 			printf "  \033[36m%-14s\033[0m %s%s\n", name, description, flags } \
 		{ flags = ""; collecting = 0 }' $(MAKEFILE_LIST)
@@ -299,8 +315,45 @@ test: $(if $(TEST_APP),gen simulator,license) ## Run every test
 	echo "Took $(elapsed)." >&2
 
 # Fixtures aren't part of it: they measure the model's accuracy, which can fail without a bug.
+# Nor are the stories, which take minutes: make e2e runs them.
 .PHONY: check
 check: lint test ## Check finished work: lint and run every test
+
+# The tool that keeps which lines each story ran, so a run knows which stories a change reaches.
+STORY_MAP_TOOL = $(BUILD_DIR)/tools/story-map
+STORY_FOLDERS  = $(BUILD_DIR)/story-map $(BUILD_DIR)/e2e
+
+# Runs the stories a change reaches, on clones of the stories' simulator, a few at once, and lists
+# them as they end. A failing step names its line, what was on screen, and a screenshot in
+# .build/e2e/. Each run counts the lines each story runs, so the next knows which stories a change
+# reaches: those that ran a line it touches, and those that haven't passed since a change reached
+# them. Without a run before, or after a change it can't place, it runs every story.
+# Flags: all=1 runs every story.
+#        only=<story> or only=<story>/<test> runs one story, or one of its tests.
+#        workers=<N> runs that many simulators at once. The default is 2, since each one is a whole iPhone.
+.PHONY: e2e
+e2e: gen simulator $(STORY_MAP_TOOL) ## Run the user stories a change reaches, driving the app end to end
+	@tests="$$($(STORY_MAP_TOOL) begin $(STORY_FOLDERS) $(or $(only),$(if $(all),all)))" || exit 1; \
+	[ -n "$$tests" ] || exit 0; \
+	xcodebuild test \
+		-project $(PROJECT) \
+		-scheme Stories \
+		-destination '$(SIMULATOR)' \
+		-derivedDataPath $(BUILD_DIR)/derived \
+		-resultBundlePath $(BUILD_DIR)/e2e/results.xcresult \
+		-enableCodeCoverage YES \
+		-parallel-testing-enabled YES \
+		-parallel-testing-worker-count $(or $(workers),2) \
+		$$tests \
+		2>&1 | xcbeautify --quieter --is-ci --disable-logging; \
+	status=$$?; \
+	$(STORY_MAP_TOOL) finish $(STORY_FOLDERS) $(BUILD_DIR)/derived || exit 1; \
+	echo "Took $(elapsed)." >&2; \
+	exit $$status
+
+$(STORY_MAP_TOOL): Tools/Stories/StoryMap.swift
+	@mkdir -p $(@D)
+	@xcrun swiftc -O $< -o $@
 
 # ─── Simulator ────────────────────────────────────────────────────────────────
 # Flags: of=<scenario> device=<simulator name> args='<launch arguments>'
@@ -308,6 +361,8 @@ check: lint test ## Check finished work: lint and run every test
 #        picker=1 shows the photo library's picker. Without it, import picks
 #          Assets/Receipts/example-receipt.jpg at once.
 #        appearance=light|dark text_size=<size, such as large or accessibility-large>
+#        e2e=1 launches on the stories' simulator as a story starts: a new user, whose reads
+#          return the fixtures reads=<name,...> names in Tests/Stories/Reads, or comedy-cellar.
 # posture=, appearance= and text_size= change the simulator, so they last until changed again.
 .PHONY: sim
 sim: axe simulator build ## Build and launch the app on a simulator
@@ -326,7 +381,8 @@ sim: axe simulator build ## Build and launch the app on a simulator
 		$(BUILD_DIR)/derived/Build/Products/$(CONFIGURATION)-iphonesimulator/$(SCHEME).app || exit $$?; \
 	mkdir -p "$(dir $(SIM_HIGHLIGHTS))"; \
 	: > "$(SIM_HIGHLIGHTS)"; \
-	launched="$$(xcrun simctl launch --terminate-running-process "$$udid" $(BUNDLE_ID) \
+	launched="$$($(if $(E2E),SIMCTL_CHILD_STORY_READS='$(STORY_READS)' SIMCTL_CHILD_STORY_NEW_USER=1) \
+		xcrun simctl launch --terminate-running-process "$$udid" $(BUNDLE_ID) \
 		$(if $(of),-ScreenshotScenario $(of) \
 			-ScreenshotReceipt "$(abspath $(SCREENSHOT_RECEIPT))" \
 			-ScreenshotHighlights "$(SIM_HIGHLIGHTS)") \
@@ -356,7 +412,7 @@ simulator:
 		echo "Created the $(SIM_NAME) simulator for this worktree."; \
 	fi
 
-# Flags: device=<simulator name>
+# Flags: device=<simulator name> e2e=1 drives the stories' simulator.
 #        tap='<text>' taps the control whose label, value, or identifier is, starts with, or
 #          contains it, waiting up to 10 seconds for it to appear. wait='<text>' only waits.
 #        type='<text>' types into the focused field, after any tap=.
@@ -482,7 +538,7 @@ lint: ## Lint Swift source files, failing on any finding
 clean: ## Remove build artifacts, and a linked worktree's simulators
 	rm -rf $(BUILD_DIR)
 ifdef WORKTREE
-	@xcrun simctl list devices --json | jq -r --arg suffix ' ($(WORKTREE))' \
-		'.devices[][] | select(.name | endswith($$suffix)) | .udid' | \
+	@xcrun simctl list devices --json | jq -r --arg suffix ' ($(WORKTREE))' --arg e2e ' ($(WORKTREE) e2e)' \
+		'.devices[][] | select((.name | endswith($$suffix)) or (.name | endswith($$e2e))) | .udid' | \
 		while read -r udid; do xcrun simctl delete "$$udid" && echo "Deleted simulator $$udid"; done
 endif

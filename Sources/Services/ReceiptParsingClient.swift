@@ -49,36 +49,45 @@ nonisolated struct ReceiptParsingClient: Sendable {
     ReceiptParsingClient(
       usesSampleData: true,
       stream: { _, onPreview in
-        let receipt = ReceiptParsingClient.sampleReceipt
-        var preview = ReceiptParsePreview()
-        try await Task.sleep(for: pacing * 3)
-        preview.merchantName = receipt.merchantName
-        preview.date = receipt.date
-        await onPreview(preview)
-        try await Task.sleep(for: pacing)
-        preview.total = receipt.total
-        preview.currency = receipt.currency
-        await onPreview(preview)
-        for item in receipt.items {
-          let words = item.description.split(separator: " ")
-          for count in 1...words.count {
-            try await Task.sleep(for: pacing / 2)
-            let description = words.prefix(count).joined(separator: " ")
-            if count == 1 {
-              preview.items.append(ReceiptParsePreview.Item(description: description))
-            } else {
-              preview.items[preview.items.count - 1].description = description
-            }
-            await onPreview(preview)
-          }
-          try await Task.sleep(for: pacing / 2)
-          preview.items[preview.items.count - 1].quantity = item.quantity
-          preview.items[preview.items.count - 1].lineTotal = item.lineTotal
-          await onPreview(preview)
-        }
-        try await Task.sleep(for: pacing * 2)
-        return receipt
+        try await streaming(sampleReceipt, pacing: pacing, onPreview: onPreview)
       })
+  }
+
+  /// Reports `receipt` the way a live response writes it, a word at a time, `pacing` apart, and
+  /// then returns it.
+  static func streaming(
+    _ receipt: ParsedReceipt,
+    pacing: Duration,
+    onPreview: PreviewHandler
+  ) async throws -> ParsedReceipt {
+    var preview = ReceiptParsePreview()
+    try await Task.sleep(for: pacing * 3)
+    preview.merchantName = receipt.merchantName
+    preview.date = receipt.date
+    await onPreview(preview)
+    try await Task.sleep(for: pacing)
+    preview.total = receipt.total
+    preview.currency = receipt.currency
+    await onPreview(preview)
+    for item in receipt.items {
+      let words = item.description.split(separator: " ")
+      for count in 1...max(1, words.count) {
+        try await Task.sleep(for: pacing / 2)
+        let description = words.prefix(count).joined(separator: " ")
+        if count == 1 {
+          preview.items.append(ReceiptParsePreview.Item(description: description))
+        } else {
+          preview.items[preview.items.count - 1].description = description
+        }
+        await onPreview(preview)
+      }
+      try await Task.sleep(for: pacing / 2)
+      preview.items[preview.items.count - 1].quantity = item.quantity
+      preview.items[preview.items.count - 1].lineTotal = item.lineTotal
+      await onPreview(preview)
+    }
+    try await Task.sleep(for: pacing * 2)
+    return receipt
   }
 
   private static let sampleReceipt = ParsedReceipt(

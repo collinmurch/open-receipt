@@ -13,4 +13,9 @@ nonisolated final class Locked<Value: Sendable>: Sendable {
     get { mutex.withLock { $0 } }
     set { mutex.withLock { $0 = newValue } }
   }
+
+  /// Reads and changes the value in one step, so no other thread changes it in between.
+  func withLock<Result: Sendable>(_ body: (inout Value) -> Result) -> Result {
+    mutex.withLock { body(&$0) }
+  }
 }

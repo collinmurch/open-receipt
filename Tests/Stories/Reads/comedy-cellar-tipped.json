@@ -1,0 +1,18 @@
+{
+  "merchant": "Comedy Cellar",
+  "date": "2026-09-26",
+  "currency": "USD",
+  "subtotal": 239.00,
+  "tax": 21.21,
+  "total": 300.21,
+  "items": [
+    { "description": "Wings Single", "quantity": 2, "lineTotal": 30.00 },
+    { "description": "Mid East Combo", "lineTotal": 22.00 },
+    { "description": "Sangria Red", "lineTotal": 45.00 },
+    { "description": "Stella Draft", "lineTotal": 8.00 },
+    { "description": "Bud Lite Draft", "lineTotal": 7.00 },
+    { "description": "Glass Pinot Grig", "lineTotal": 11.00 },
+    { "description": "Cucumber 75", "lineTotal": 16.00 },
+    { "description": "Ticket NDP", "quantity": 4, "lineTotal": 100.00 }
+  ]
+}
