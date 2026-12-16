@@ -1,103 +1,102 @@
 import ReceiptKit
-import XCTest
+import Testing
 
 @testable import SplitKit
 
-@MainActor
-final class ReceiptBalanceNoticeTests: XCTestCase {
-  func testReceiptThatAddsUpHasNoNotices() {
+struct ReceiptBalanceNoticeTests {
+  @Test func receiptThatAddsUpHasNoNotices() {
     let draft = ReceiptDraft.fixture(tax: 3)
 
-    XCTAssertNil(ReceiptBalanceNotice.notice(for: draft))
+    #expect(ReceiptBalanceNotice.notice(for: draft) == nil)
   }
 
-  func testItemsShortOfSubtotal() throws {
+  @Test func itemsShortOfSubtotal() throws {
     let draft = ReceiptDraft.fixture(subtotal: 35, tax: 3)
 
-    let notice = try XCTUnwrap(ReceiptBalanceNotice.notice(for: draft))
+    let notice = try #require(ReceiptBalanceNotice.notice(for: draft))
 
-    XCTAssertEqual(notice.kind, .items)
-    XCTAssertEqual(notice.title, "Items are $5.00 short")
-    XCTAssertEqual(
-      notice.message,
-      "The items come to $30.00, but the receipt’s subtotal is $35.00. An item may be missing or misread."
+    #expect(notice.kind == .items)
+    #expect(notice.title == "Items are $5.00 short")
+    #expect(
+      notice.message
+        == "The items come to $30.00, but the receipt’s subtotal is $35.00. An item may be missing or misread."
     )
-    XCTAssertEqual(notice.field, .subtotal)
+    #expect(notice.field == .subtotal)
   }
 
-  func testItemsShortOfferAddingTheDifference() throws {
+  @Test func itemsShortOfferAddingTheDifference() throws {
     let draft = ReceiptDraft.fixture(subtotal: 35, tax: 3)
 
-    let notice = try XCTUnwrap(ReceiptBalanceNotice.notice(for: draft))
+    let notice = try #require(ReceiptBalanceNotice.notice(for: draft))
 
-    XCTAssertEqual(notice.actions, [.addItem(5), .setSubtotal(30)])
+    #expect(notice.actions == [.addItem(5), .setSubtotal(30)])
   }
 
-  func testItemsOverOnlyOfferSettingSubtotal() throws {
+  @Test func itemsOverOnlyOfferSettingSubtotal() throws {
     let draft = ReceiptDraft.fixture(subtotal: 25, tax: 3)
 
-    let notice = try XCTUnwrap(ReceiptBalanceNotice.notice(for: draft))
+    let notice = try #require(ReceiptBalanceNotice.notice(for: draft))
 
-    XCTAssertEqual(notice.title, "Items are $5.00 over")
-    XCTAssertEqual(notice.actions, [.setSubtotal(30)])
+    #expect(notice.title == "Items are $5.00 over")
+    #expect(notice.actions == [.setSubtotal(30)])
   }
 
-  func testMisreadSubtotalIsOneNotice() throws {
+  @Test func misreadSubtotalIsOneNotice() throws {
     let draft = ReceiptDraft.fixture(subtotal: 80, tax: 3, total: 33)
 
-    let notice = try XCTUnwrap(ReceiptBalanceNotice.notice(for: draft))
+    let notice = try #require(ReceiptBalanceNotice.notice(for: draft))
 
-    XCTAssertEqual(notice.kind, .subtotal)
-    XCTAssertEqual(notice.actions, [.setSubtotal(30)])
+    #expect(notice.kind == .subtotal)
+    #expect(notice.actions == [.setSubtotal(30)])
   }
 
-  func testTotalHigherThanItsParts() throws {
+  @Test func totalHigherThanItsParts() throws {
     let draft = ReceiptDraft.fixture(tax: 3, total: 34.50)
 
-    let notice = try XCTUnwrap(ReceiptBalanceNotice.notice(for: draft))
+    let notice = try #require(ReceiptBalanceNotice.notice(for: draft))
 
-    XCTAssertEqual(notice.kind, .total)
-    XCTAssertEqual(notice.title, "Total is $1.50 higher")
-    XCTAssertEqual(notice.actions, [.setTotal(33)])
-    XCTAssertEqual(notice.field, .total)
+    #expect(notice.kind == .total)
+    #expect(notice.title == "Total is $1.50 higher")
+    #expect(notice.actions == [.setTotal(33)])
+    #expect(notice.field == .total)
   }
 
-  func testTotalLowerThanItsParts() throws {
+  @Test func totalLowerThanItsParts() throws {
     let draft = ReceiptDraft.fixture(tax: 3, total: 32)
 
-    let notice = try XCTUnwrap(ReceiptBalanceNotice.notice(for: draft))
+    let notice = try #require(ReceiptBalanceNotice.notice(for: draft))
 
-    XCTAssertEqual(notice.title, "Total is $1.00 lower")
+    #expect(notice.title == "Total is $1.00 lower")
   }
 
-  func testTotalNoticeNamesEachPart() throws {
+  @Test func totalNoticeNamesEachPart() throws {
     var draft = ReceiptDraft.fixture(tax: 3, total: 40)
     draft.tip = 6
 
-    let notice = try XCTUnwrap(ReceiptBalanceNotice.notice(for: draft))
+    let notice = try #require(ReceiptBalanceNotice.notice(for: draft))
 
-    XCTAssertTrue(notice.message.hasPrefix("The subtotal, tax, and tip come to $39.00"))
+    #expect(notice.message.hasPrefix("The subtotal, tax, and tip come to $39.00"))
   }
 
-  func testTotalNoticeWithoutSubtotalNamesItems() throws {
+  @Test func totalNoticeWithoutSubtotalNamesItems() throws {
     let draft = ReceiptDraft.fixture(subtotal: 0, total: 31)
 
-    let notice = try XCTUnwrap(ReceiptBalanceNotice.notice(for: draft))
+    let notice = try #require(ReceiptBalanceNotice.notice(for: draft))
 
-    XCTAssertTrue(notice.message.hasPrefix("The items come to $30.00"))
+    #expect(notice.message.hasPrefix("The items come to $30.00"))
   }
 
-  func testBothStepsOffShowOnlyItems() {
+  @Test func bothStepsOffShowOnlyItems() {
     let draft = ReceiptDraft.fixture(subtotal: 35, tax: 3, total: 40)
 
-    XCTAssertEqual(ReceiptBalanceNotice.notice(for: draft)?.kind, .items)
+    #expect(ReceiptBalanceNotice.notice(for: draft)?.kind == .items)
   }
 
-  func testFixingSubtotalRevealsTotal() {
+  @Test func fixingSubtotalRevealsTotal() {
     var draft = ReceiptDraft.fixture(subtotal: 35, tax: 3, total: 40)
 
     draft.setSubtotal(30)
 
-    XCTAssertEqual(ReceiptBalanceNotice.notice(for: draft)?.kind, .total)
+    #expect(ReceiptBalanceNotice.notice(for: draft)?.kind == .total)
   }
 }

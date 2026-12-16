@@ -1,103 +1,100 @@
 import ReceiptKit
-import XCTest
+import Testing
 
 @testable import SplitKit
 
-@MainActor
-final class ReceiptDraftValidationTests: XCTestCase {
-  func testEmptyItemNameProducesValidationIssue() {
+struct ReceiptDraftValidationTests {
+  @Test func emptyItemNameProducesValidationIssue() {
     var draft = ReceiptDraft.fixture(items: ["Coffee": 4.5])
     draft.items[0].description = "  "
 
-    XCTAssertTrue(
-      draft.issues.contains(.missingItemDescription(draft.items[0].id)))
+    #expect(draft.issues.contains(.missingItemDescription(draft.items[0].id)))
   }
 
-  func testNonPositiveQuantityProducesValidationIssue() {
+  @Test func nonPositiveQuantityProducesValidationIssue() {
     var draft = ReceiptDraft.fixture(items: ["Coffee": 4.5])
     draft.items[0].quantity = 0
 
-    XCTAssertTrue(draft.issues.contains(.invalidItemQuantity(draft.items[0].id)))
+    #expect(draft.issues.contains(.invalidItemQuantity(draft.items[0].id)))
   }
 
-  func testValidItemHasNoValidationIssues() {
+  @Test func validItemHasNoValidationIssues() {
     let draft = ReceiptDraft.fixture(items: ["Coffee": 4.5])
 
-    XCTAssertTrue(draft.items[0].issues.isEmpty)
+    #expect(draft.items[0].issues.isEmpty)
   }
 
-  func testItemReportsEachInvalidField() {
+  @Test func itemReportsEachInvalidField() {
     var item = ReceiptDraft.fixture(items: ["Coffee": 4.5]).items[0]
     item.description = ""
     item.quantity = -1
 
-    XCTAssertEqual(
-      item.issues, [.missingItemDescription(item.id), .invalidItemQuantity(item.id)])
+    #expect(item.issues == [.missingItemDescription(item.id), .invalidItemQuantity(item.id)])
   }
 
-  func testInvalidCurrencyProducesValidationIssue() {
+  @Test func invalidCurrencyProducesValidationIssue() {
     var draft = ReceiptDraft.fixture(items: ["Coffee": 4.5])
     draft.currency = "US"
 
-    XCTAssertTrue(draft.issues.contains(.invalidCurrency))
+    #expect(draft.issues.contains(.invalidCurrency))
   }
 
-  func testItemIssuesAreShownBesideTheirItem() {
+  @Test func itemIssuesAreShownBesideTheirItem() {
     var draft = ReceiptDraft.fixture(items: ["Coffee": 4.5])
     draft.items[0].description = ""
     let id = draft.items[0].id
 
-    XCTAssertEqual(issues(of: draft, at: .item(id)), [.missingItemDescription(id)])
+    #expect(issues(of: draft, at: .item(id)) == [.missingItemDescription(id)])
   }
 
-  func testItemIssuesStayOffOtherRows() {
+  @Test func itemIssuesStayOffOtherRows() {
     var draft = ReceiptDraft.fixture(items: ["Coffee": 4.5])
     draft.items[0].description = ""
 
-    XCTAssertTrue(issues(of: draft, at: .amount(.total)).isEmpty)
+    #expect(issues(of: draft, at: .amount(.total)).isEmpty)
   }
 
-  func testNegativeSubtotalIsShownBesideSubtotal() {
+  @Test func negativeSubtotalIsShownBesideSubtotal() {
     var draft = ReceiptDraft.fixture(items: ["Coffee": 4.5])
     draft.setSubtotal(-1)
 
-    XCTAssertEqual(issues(of: draft, at: .amount(.subtotal)), [.negativeAmount(.subtotal)])
+    #expect(issues(of: draft, at: .amount(.subtotal)) == [.negativeAmount(.subtotal)])
   }
 
-  func testNegativeTaxIsShownBesideTax() {
+  @Test func negativeTaxIsShownBesideTax() {
     var draft = ReceiptDraft.fixture(items: ["Coffee": 4.5])
     draft.tax = -1
 
-    XCTAssertEqual(
-      issues(of: draft, at: .amount(.adjustment(.tax))), [.negativeAmount(.adjustment(.tax))])
+    #expect(
+      issues(of: draft, at: .amount(.adjustment(.tax))) == [.negativeAmount(.adjustment(.tax))])
   }
 
-  func testRemovedAdjustmentHasNoIssues() {
+  @Test func removedAdjustmentHasNoIssues() {
     var draft = ReceiptDraft.fixture(items: ["Coffee": 4.5])
     draft.tip = -1
     draft.removeAdjustment(.tip)
 
-    XCTAssertTrue(issues(of: draft, at: .amount(.adjustment(.tip))).isEmpty)
+    #expect(issues(of: draft, at: .amount(.adjustment(.tip))).isEmpty)
   }
 
-  func testZeroTotalIsShownBesideTotal() {
+  @Test func zeroTotalIsShownBesideTotal() {
     let draft = ReceiptDraft(receipt: ParsedReceipt(currency: "USD"))
 
-    XCTAssertEqual(issues(of: draft, at: .amount(.total)), [.zeroTotal])
+    #expect(issues(of: draft, at: .amount(.total)) == [.zeroTotal])
   }
 
-  func testClearedTotalWithItemsIsNotZero() {
+  @Test func clearedTotalWithItemsIsNotZero() {
     var draft = ReceiptDraft.fixture(items: ["Coffee": 4.5])
     draft.setTotal(0)
 
-    XCTAssertTrue(issues(of: draft, at: .amount(.total)).isEmpty)
+    #expect(issues(of: draft, at: .amount(.total)).isEmpty)
   }
 
-  func testInvalidCurrencyIsShownBesideCurrency() {
+  @Test func invalidCurrencyIsShownBesideCurrency() {
     var draft = ReceiptDraft.fixture(items: ["Coffee": 4.5])
     draft.currency = "US"
 
-    XCTAssertEqual(issues(of: draft, at: .currency), [.invalidCurrency])
+    #expect(issues(of: draft, at: .currency) == [.invalidCurrency])
   }
 
   /// The issues `draft` shows beside one row.

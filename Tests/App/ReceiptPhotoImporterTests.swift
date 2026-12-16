@@ -2,43 +2,41 @@ import CoreGraphics
 import Foundation
 import ImageIO
 import ReceiptKit
-import XCTest
+import Testing
 
 @testable import open_receipt
 
-final class ReceiptPhotoImporterTests: XCTestCase {
-  func testAppliesImageMetadataOrientation() throws {
+struct ReceiptPhotoImporterTests {
+  @Test func appliesImageMetadataOrientation() throws {
     let data = try makeImageData(orientation: .right)
 
-    let page = try XCTUnwrap(ReceiptPhotoImporter.page(from: data))
+    let page = try #require(ReceiptPhotoImporter.page(from: data))
 
-    XCTAssertEqual(page.image.width, 1)
-    XCTAssertEqual(page.image.height, 2)
-    XCTAssertEqual(page.orientation, .up)
+    #expect(page.image.width == 1)
+    #expect(page.image.height == 2)
+    #expect(page.orientation == .up)
   }
 
-  func testScalesLargePhotosDownToMaximumDimension() throws {
+  @Test func scalesLargePhotosDownToMaximumDimension() throws {
     let data = try makeImageData(orientation: .up, width: 100, height: 50)
 
-    let page = try XCTUnwrap(
-      ReceiptPhotoImporter.page(from: data, maximumPixelDimension: 20))
+    let page = try #require(ReceiptPhotoImporter.page(from: data, maximumPixelDimension: 20))
 
-    XCTAssertEqual(page.image.width, 20)
-    XCTAssertEqual(page.image.height, 10)
+    #expect(page.image.width == 20)
+    #expect(page.image.height == 10)
   }
 
-  func testKeepsPhotosWithinMaximumDimensionAtFullSize() throws {
+  @Test func keepsPhotosWithinMaximumDimensionAtFullSize() throws {
     let data = try makeImageData(orientation: .up, width: 100, height: 50)
 
-    let page = try XCTUnwrap(
-      ReceiptPhotoImporter.page(from: data, maximumPixelDimension: 400))
+    let page = try #require(ReceiptPhotoImporter.page(from: data, maximumPixelDimension: 400))
 
-    XCTAssertEqual(page.image.width, 100)
-    XCTAssertEqual(page.image.height, 50)
+    #expect(page.image.width == 100)
+    #expect(page.image.height == 50)
   }
 
-  func testRejectsUnreadableData() {
-    XCTAssertNil(ReceiptPhotoImporter.page(from: Data("not an image".utf8)))
+  @Test func rejectsUnreadableData() {
+    #expect(ReceiptPhotoImporter.page(from: Data("not an image".utf8)) == nil)
   }
 
   private func makeImageData(
@@ -50,8 +48,8 @@ final class ReceiptPhotoImporterTests: XCTestCase {
     for index in 0..<(width * height) {
       pixels.append(contentsOf: index.isMultiple(of: 2) ? [255, 0, 0, 255] : [0, 0, 255, 255])
     }
-    let provider = try XCTUnwrap(CGDataProvider(data: pixels as CFData))
-    let image = try XCTUnwrap(
+    let provider = try #require(CGDataProvider(data: pixels as CFData))
+    let image = try #require(
       CGImage(
         width: width,
         height: height,
@@ -65,13 +63,13 @@ final class ReceiptPhotoImporterTests: XCTestCase {
         shouldInterpolate: false,
         intent: .defaultIntent))
     let data = NSMutableData()
-    let destination = try XCTUnwrap(
+    let destination = try #require(
       CGImageDestinationCreateWithData(data, "public.tiff" as CFString, 1, nil))
     CGImageDestinationAddImage(
       destination,
       image,
       [kCGImagePropertyOrientation: orientation.rawValue] as CFDictionary)
-    XCTAssertTrue(CGImageDestinationFinalize(destination))
+    #expect(CGImageDestinationFinalize(destination))
     return data as Data
   }
 }

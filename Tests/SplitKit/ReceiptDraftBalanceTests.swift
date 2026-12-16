@@ -1,154 +1,153 @@
 import ReceiptKit
-import XCTest
+import Testing
 
 @testable import SplitKit
 
-@MainActor
-final class ReceiptDraftBalanceTests: XCTestCase {
-  func testTaxMovesTotalThatAddedUp() {
+struct ReceiptDraftBalanceTests {
+  @Test func taxMovesTotalThatAddedUp() {
     var draft = ReceiptDraft.fixture()
 
     draft.tax = 2.50
 
-    XCTAssertEqual(draft.total, 32.50)
+    #expect(draft.total == 32.50)
   }
 
-  func testBalanceFollowsItemEditedInPlace() {
+  @Test func balanceFollowsItemEditedInPlace() {
     var draft = ReceiptDraft.fixture()
-    XCTAssertTrue(draft.balance.isBalanced)
+    #expect(draft.balance.isBalanced)
 
     draft.items[0].lineTotal = 12
 
-    XCTAssertEqual(draft.balance.itemsTotal, 32)
-    XCTAssertFalse(draft.balance.isBalanced)
+    #expect(draft.balance.itemsTotal == 32)
+    #expect(!draft.balance.isBalanced)
   }
 
-  func testTaxLeavesTotalThatDidNotAddUp() {
+  @Test func taxLeavesTotalThatDidNotAddUp() {
     var draft = ReceiptDraft.fixture(total: 32.50)
 
     draft.tax = 2.50
 
-    XCTAssertEqual(draft.total, 32.50)
-    XCTAssertTrue(draft.balance.isBalanced)
+    #expect(draft.total == 32.50)
+    #expect(draft.balance.isBalanced)
   }
 
-  func testChangingTaxMovesTotalByTheChange() {
+  @Test func changingTaxMovesTotalByTheChange() {
     var draft = ReceiptDraft.fixture(tax: 2.50)
 
     draft.tax = 3
 
-    XCTAssertEqual(draft.total, 33)
+    #expect(draft.total == 33)
   }
 
-  func testAddingTipMovesTotal() {
+  @Test func addingTipMovesTotal() {
     var draft = ReceiptDraft.fixture()
 
     draft.addAdjustment(.tip, amount: 6)
 
-    XCTAssertEqual(draft.total, 36)
+    #expect(draft.total == 36)
   }
 
-  func testRemovingTipMovesTotal() {
+  @Test func removingTipMovesTotal() {
     var draft = ReceiptDraft.fixture()
     draft.addAdjustment(.tip, amount: 6)
 
     draft.removeAdjustment(.tip)
 
-    XCTAssertEqual(draft.total, 30)
+    #expect(draft.total == 30)
   }
 
-  func testSavingsLowerTotal() {
+  @Test func savingsLowerTotal() {
     var draft = ReceiptDraft.fixture()
 
     draft.savings = 5
 
-    XCTAssertEqual(draft.total, 25)
+    #expect(draft.total == 25)
   }
 
-  func testSavingsAlreadyInPricesKeepTheirPlacement() {
+  @Test func savingsAlreadyInPricesKeepTheirPlacement() {
     var draft = ReceiptDraft.fixture(tax: 3, savings: 2, total: 33)
 
     draft.tax = 4
 
-    XCTAssertEqual(draft.total, 34)
-    XCTAssertFalse(draft.balance.subtractsSavingsFromSubtotal)
+    #expect(draft.total == 34)
+    #expect(!draft.balance.subtractsSavingsFromSubtotal)
   }
 
-  func testSubtotalMovesTotalThatAddedUp() {
+  @Test func subtotalMovesTotalThatAddedUp() {
     var draft = ReceiptDraft.fixture(tax: 3)
 
     draft.setSubtotal(40)
 
-    XCTAssertEqual(draft.total, 43)
+    #expect(draft.total == 43)
   }
 
-  func testCorrectingMisreadSubtotalLeavesTotal() {
+  @Test func correctingMisreadSubtotalLeavesTotal() {
     var draft = ReceiptDraft.fixture(subtotal: 80, tax: 3, total: 33)
 
     draft.setSubtotal(30)
 
-    XCTAssertEqual(draft.total, 33)
-    XCTAssertTrue(draft.balance.isBalanced)
+    #expect(draft.total == 33)
+    #expect(draft.balance.isBalanced)
   }
 
-  func testAddedItemCarriesLineTotal() throws {
+  @Test func addedItemCarriesLineTotal() throws {
     var draft = ReceiptDraft.fixture()
 
     let id = draft.addItem(lineTotal: 5)
 
-    XCTAssertEqual(try XCTUnwrap(draft.items.first { $0.id == id }).lineTotal, 5)
+    #expect(try #require(draft.items.first { $0.id == id }).lineTotal == 5)
   }
 
-  func testTypingTipKeepsTotalThatDidNotAddUpWhenTypingBegan() {
+  @Test func typingTipKeepsTotalThatDidNotAddUpWhenTypingBegan() {
     var draft = ReceiptDraft.fixture(tax: 3, total: 33.50)
     draft.addAdjustment(.tip)
     draft.beginEditing(.adjustment(.tip))
 
     for amount: Money in [0.05, 0.50, 5] { draft.tip = amount }
 
-    XCTAssertEqual(draft.total, 33.50)
+    #expect(draft.total == 33.50)
   }
 
-  func testTypingTaxKeepsTotalThatDidNotAddUpWhenTypingBegan() {
+  @Test func typingTaxKeepsTotalThatDidNotAddUpWhenTypingBegan() {
     var draft = ReceiptDraft.fixture(total: 30.50)
     draft.addAdjustment(.tax)
     draft.beginEditing(.adjustment(.tax))
 
     for amount: Money in [0.05, 0.50, 5] { draft.tax = amount }
 
-    XCTAssertEqual(draft.total, 30.50)
+    #expect(draft.total == 30.50)
   }
 
-  func testTypingSavingsKeepsTotalThatDidNotAddUpWhenTypingBegan() {
+  @Test func typingSavingsKeepsTotalThatDidNotAddUpWhenTypingBegan() {
     var draft = ReceiptDraft.fixture(total: 29.50)
     draft.addAdjustment(.savings)
     draft.beginEditing(.adjustment(.savings))
 
     for amount: Money in [0.05, 0.50, 5] { draft.savings = amount }
 
-    XCTAssertEqual(draft.total, 29.50)
+    #expect(draft.total == 29.50)
   }
 
-  func testTypingSubtotalKeepsTotalThatDidNotAddUpWhenTypingBegan() {
+  @Test func typingSubtotalKeepsTotalThatDidNotAddUpWhenTypingBegan() {
     var draft = ReceiptDraft.fixture(subtotal: 35, tax: 3, total: 33.50)
     draft.beginEditing(.subtotal)
 
     for amount: Money in [3.05, 30.50, 305] { draft.setSubtotal(amount) }
 
-    XCTAssertEqual(draft.total, 33.50)
+    #expect(draft.total == 33.50)
   }
 
-  func testTypingTipMovesTotalThatAddedUpWhenTypingBegan() {
+  @Test func typingTipMovesTotalThatAddedUpWhenTypingBegan() {
     var draft = ReceiptDraft.fixture(tax: 3)
     draft.addAdjustment(.tip)
     draft.beginEditing(.adjustment(.tip))
 
     for amount: Money in [0.05, 0.50, 5] { draft.tip = amount }
 
-    XCTAssertEqual(draft.total, 38)
+    #expect(draft.total == 38)
   }
 
-  func testTypingAgainJudgesTotalWhenTypingBeganAgain() {
+  @Test func typingAgainJudgesTotalWhenTypingBeganAgain() {
     var draft = ReceiptDraft.fixture(tax: 3, total: 33.50)
     draft.addAdjustment(.tip)
     draft.beginEditing(.adjustment(.tip))
@@ -158,20 +157,20 @@ final class ReceiptDraftBalanceTests: XCTestCase {
     draft.beginEditing(.adjustment(.tip))
     draft.tip = 5
 
-    XCTAssertEqual(draft.total, 38)
+    #expect(draft.total == 38)
   }
 
-  func testTypingIntoOneFieldLeavesOthersJudgedAsTheyAre() {
+  @Test func typingIntoOneFieldLeavesOthersJudgedAsTheyAre() {
     var draft = ReceiptDraft.fixture(tax: 3)
     draft.addAdjustment(.tip)
     draft.beginEditing(.adjustment(.tax))
 
     draft.tip = 5
 
-    XCTAssertEqual(draft.total, 38)
+    #expect(draft.total == 38)
   }
 
-  func testChangingTotalEndsTyping() {
+  @Test func changingTotalEndsTyping() {
     var draft = ReceiptDraft.fixture()
     draft.addAdjustment(.tax)
     draft.beginEditing(.adjustment(.tax))
@@ -179,10 +178,10 @@ final class ReceiptDraftBalanceTests: XCTestCase {
     draft.setTotal(99)
     draft.tax = 2
 
-    XCTAssertEqual(draft.total, 99)
+    #expect(draft.total == 99)
   }
 
-  func testAddingAnotherAdjustmentEndsTyping() {
+  @Test func addingAnotherAdjustmentEndsTyping() {
     var draft = ReceiptDraft.fixture(total: 30.50)
     draft.addAdjustment(.tax)
     draft.beginEditing(.adjustment(.tax))
@@ -190,35 +189,35 @@ final class ReceiptDraftBalanceTests: XCTestCase {
     draft.addAdjustment(.tip, amount: 0.50)
     draft.tax = 1
 
-    XCTAssertEqual(draft.total, 31.50)
+    #expect(draft.total == 31.50)
   }
 
-  func testAssigningItemsEndsTyping() throws {
+  @Test func assigningItemsEndsTyping() throws {
     var draft = ReceiptDraft.fixture(total: 30.50)
     draft.addAdjustment(.tax)
     draft.beginEditing(.adjustment(.tax))
     let ownerID = draft.ownerID
 
-    draft.toggleAssignment(of: [ownerID], to: try XCTUnwrap(draft.items.first?.id))
+    draft.toggleAssignment(of: [ownerID], to: try #require(draft.items.first?.id))
     draft.tax = 0.50
     draft.tax = 1
 
-    XCTAssertEqual(draft.total, 31)
+    #expect(draft.total == 31)
   }
 
-  func testFollowingTotalRoundsToCents() {
+  @Test func followingTotalRoundsToCents() {
     var draft = ReceiptDraft.fixture(items: ["Coffee": 4.5])
 
     draft.tip = 0.8125
 
-    XCTAssertEqual(draft.total, 5.31)
+    #expect(draft.total == 5.31)
   }
 
-  func testTotalWithinHalfACentNeedsNoCorrection() {
+  @Test func totalWithinHalfACentNeedsNoCorrection() {
     var draft = ReceiptDraft.fixture(items: ["Coffee": 4.5])
     draft.tip = 0.8125
     draft.setTotal(5.31)
 
-    XCTAssertTrue(draft.balance.isBalanced)
+    #expect(draft.balance.isBalanced)
   }
 }

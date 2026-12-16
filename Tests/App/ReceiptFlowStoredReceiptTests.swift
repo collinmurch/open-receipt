@@ -1,12 +1,13 @@
+import Foundation
 import ReceiptKit
-import XCTest
+import Testing
 
 @testable import SplitKit
 @testable import open_receipt
 
 @MainActor
-final class ReceiptFlowStoredReceiptTests: XCTestCase, ReceiptFlowTesting {
-  func testStoredSuccessfulReceiptLoadsReview() async {
+struct ReceiptFlowStoredReceiptTests: ReceiptFlowTesting {
+  @Test func storedSuccessfulReceiptLoadsReview() async {
     let scan = ReceiptScan(pages: [])
     let draft = ReceiptDraft(receipt: ParsedReceipt(merchantName: "Saved"), id: scan.id)
     let completed = ReceiptDocument.pending(for: scan).updating(from: draft)
@@ -16,11 +17,11 @@ final class ReceiptFlowStoredReceiptTests: XCTestCase, ReceiptFlowTesting {
 
     await model.performWork()
 
-    XCTAssertEqual(model.editor?.draft.merchantName, "Saved")
-    XCTAssertEqual(model.backgroundStyle, completed.presentation.backgroundStyle)
+    #expect(model.editor?.draft.merchantName == "Saved")
+    #expect(model.backgroundStyle == completed.presentation.backgroundStyle)
   }
 
-  func testLoadFailureCanRetrySameReceipt() async {
+  @Test func loadFailureCanRetrySameReceipt() async {
     let id = UUID()
     var storage = ReceiptStorageClient.unimplemented
     storage.list = { [] }
@@ -34,12 +35,13 @@ final class ReceiptFlowStoredReceiptTests: XCTestCase, ReceiptFlowTesting {
     model.retry()
 
     guard case .loading(let retryID) = model.phase else {
-      return XCTFail("Expected loading phase")
+      Issue.record("Expected loading phase")
+      return
     }
-    XCTAssertEqual(retryID, id)
+    #expect(retryID == id)
   }
 
-  func testPreloadedReceiptOpensInReview() {
+  @Test func preloadedReceiptOpensInReview() {
     let scan = ReceiptScan(pages: [])
     let draft = ReceiptDraft(receipt: ParsedReceipt(merchantName: "Saved"), id: scan.id)
     let completed = ReceiptDocument.pending(for: scan).updating(from: draft)
@@ -47,20 +49,20 @@ final class ReceiptFlowStoredReceiptTests: XCTestCase, ReceiptFlowTesting {
     let model = ReceiptFlowModel(
       input: .storedReceipt(scan.id, document: completed), recognitions: .testing())
 
-    XCTAssertEqual(model.editor?.draft.merchantName, "Saved")
-    XCTAssertNil(model.workID)
+    #expect(model.editor?.draft.merchantName == "Saved")
+    #expect(model.workID == nil)
   }
 
-  func testPreloadedUnreadReceiptOpensWaitingToBeRead() {
+  @Test func preloadedUnreadReceiptOpensWaitingToBeRead() {
     let scan = ReceiptScan(pages: [])
 
     let model = ReceiptFlowModel(
       input: .storedReceipt(scan.id, document: .pending(for: scan)), recognitions: .testing())
 
-    XCTAssertEqual(model.failure?.title, "Receipt Not Read")
+    #expect(model.failure?.title == "Receipt Not Read")
   }
 
-  func testPreloadedDocumentForAnotherReceiptIsIgnored() {
+  @Test func preloadedDocumentForAnotherReceiptIsIgnored() {
     let scan = ReceiptScan(pages: [])
     let other = ReceiptDocument.pending(for: ReceiptScan(pages: []))
 
@@ -68,12 +70,13 @@ final class ReceiptFlowStoredReceiptTests: XCTestCase, ReceiptFlowTesting {
       input: .storedReceipt(scan.id, document: other), recognitions: .testing())
 
     guard case .loading(let id) = model.phase else {
-      return XCTFail("Expected loading phase")
+      Issue.record("Expected loading phase")
+      return
     }
-    XCTAssertEqual(id, scan.id)
+    #expect(id == scan.id)
   }
 
-  func testStoredPendingReceiptWaitsToBeRead() async {
+  @Test func storedPendingReceiptWaitsToBeRead() async {
     let scan = ReceiptScan(pages: [])
     let storage = storage(for: scan)
     let model = ReceiptFlowModel(
@@ -82,17 +85,19 @@ final class ReceiptFlowStoredReceiptTests: XCTestCase, ReceiptFlowTesting {
     await model.performWork()
 
     guard case .failed(let failure) = model.phase else {
-      return XCTFail("Expected an unread receipt")
+      Issue.record("Expected an unread receipt")
+      return
     }
-    XCTAssertEqual(failure.title, "Receipt Not Read")
-    XCTAssertTrue(failure.allowsManualEntry)
+    #expect(failure.title == "Receipt Not Read")
+    #expect(failure.allowsManualEntry)
     guard case .preparingRead(let id) = failure.retry else {
-      return XCTFail("Expected a read action")
+      Issue.record("Expected a read action")
+      return
     }
-    XCTAssertEqual(id, scan.id)
+    #expect(id == scan.id)
   }
 
-  func testStoredPendingReceiptDoesNotCallModel() async {
+  @Test func storedPendingReceiptDoesNotCallModel() async {
     let scan = ReceiptScan(pages: [])
     let storage = storage(for: scan)
     let parses = CallCounter()
@@ -107,10 +112,10 @@ final class ReceiptFlowStoredReceiptTests: XCTestCase, ReceiptFlowTesting {
     await model.performWork()
 
     let parseCount = parses.value
-    XCTAssertEqual(parseCount, 0)
+    #expect(parseCount == 0)
   }
 
-  func testStoredPendingReceiptUsesFreeRead() async {
+  @Test func storedPendingReceiptUsesFreeRead() async {
     let scan = ReceiptScan(pages: [])
     let storage = storage(for: scan)
     let model = ReceiptFlowModel(
@@ -118,10 +123,10 @@ final class ReceiptFlowStoredReceiptTests: XCTestCase, ReceiptFlowTesting {
 
     await model.performWork()
 
-    XCTAssertEqual(model.failure?.usesFreeRead, true)
+    #expect(model.failure?.usesFreeRead == true)
   }
 
-  func testStoredDeferredReceiptUsesNoNewFreeRead() async {
+  @Test func storedDeferredReceiptUsesNoNewFreeRead() async {
     let scan = ReceiptScan(pages: [])
     var document = ReceiptDocument.pending(for: scan)
     document.recognition.status = .failed
@@ -132,10 +137,10 @@ final class ReceiptFlowStoredReceiptTests: XCTestCase, ReceiptFlowTesting {
 
     await model.performWork()
 
-    XCTAssertEqual(model.failure?.usesFreeRead, false)
+    #expect(model.failure?.usesFreeRead == false)
   }
 
-  func testStoredDeferredReceiptWaitsForReadingLimit() async {
+  @Test func storedDeferredReceiptWaitsForReadingLimit() async {
     let scan = ReceiptScan(pages: [])
     var document = ReceiptDocument.pending(for: scan)
     document.recognition.status = .failed
@@ -147,12 +152,13 @@ final class ReceiptFlowStoredReceiptTests: XCTestCase, ReceiptFlowTesting {
     await model.performWork()
 
     guard case .failed(let failure) = model.phase else {
-      return XCTFail("Expected an unread receipt")
+      Issue.record("Expected an unread receipt")
+      return
     }
-    XCTAssertEqual(failure.title, "Waiting to Read")
+    #expect(failure.title == "Waiting to Read")
   }
 
-  func testReadingStoredReceiptStartsRecognizing() async {
+  @Test func readingStoredReceiptStartsRecognizing() async {
     let scan = ReceiptScan(pages: [])
     let storage = storage(for: scan)
     let center = ReceiptRecognitionCenter.testing(storage: storage)
@@ -163,12 +169,13 @@ final class ReceiptFlowStoredReceiptTests: XCTestCase, ReceiptFlowTesting {
     await model.performWork()
 
     guard case .recognizing(let recognition) = model.phase else {
-      return XCTFail("Expected recognizing phase")
+      Issue.record("Expected recognizing phase")
+      return
     }
-    XCTAssertEqual(recognition.id, scan.id)
+    #expect(recognition.id == scan.id)
   }
 
-  func testReadingStoredReceiptPrewarmsModel() async {
+  @Test func readingStoredReceiptPrewarmsModel() async {
     let scan = ReceiptScan(pages: [])
     let storage = storage(for: scan)
     let prewarms = CallCounter()
@@ -182,10 +189,10 @@ final class ReceiptFlowStoredReceiptTests: XCTestCase, ReceiptFlowTesting {
     model.retry()
     await model.performWork()
 
-    XCTAssertEqual(prewarms.value, 1)
+    #expect(prewarms.value == 1)
   }
 
-  func testOpeningReceiptBeingReadJoinsActiveRecognition() async {
+  @Test func openingReceiptBeingReadJoinsActiveRecognition() async {
     let scan = ReceiptScan(pages: [])
     let storage = storage(for: scan)
     let center = ReceiptRecognitionCenter.testing(storage: storage)
@@ -195,12 +202,13 @@ final class ReceiptFlowStoredReceiptTests: XCTestCase, ReceiptFlowTesting {
     await model.performWork()
 
     guard case .recognizing(let active) = model.phase else {
-      return XCTFail("Expected recognizing phase")
+      Issue.record("Expected recognizing phase")
+      return
     }
-    XCTAssertTrue(active === recognition)
+    #expect(active === recognition)
   }
 
-  func testStoredUnreadScanWaitsToBeRead() async {
+  @Test func storedUnreadScanWaitsToBeRead() async {
     let scan = ReceiptScan(pages: [])
     let storage = storage(for: scan)
     let center = ReceiptRecognitionCenter.testing(
@@ -210,14 +218,15 @@ final class ReceiptFlowStoredReceiptTests: XCTestCase, ReceiptFlowTesting {
     await model.performWork()
 
     guard case .failed(let failure) = model.phase else {
-      return XCTFail("Expected an unread receipt")
+      Issue.record("Expected an unread receipt")
+      return
     }
-    XCTAssertEqual(failure.title, "Receipt Not Read")
-    XCTAssertFalse(failure.isError)
-    XCTAssertTrue(failure.allowsManualEntry)
+    #expect(failure.title == "Receipt Not Read")
+    #expect(!failure.isError)
+    #expect(failure.allowsManualEntry)
   }
 
-  func testStoredUnreadScanDoesNotCallModel() async {
+  @Test func storedUnreadScanDoesNotCallModel() async {
     let scan = ReceiptScan(pages: [])
     let storage = storage(for: scan)
     let parses = CallCounter()
@@ -228,10 +237,10 @@ final class ReceiptFlowStoredReceiptTests: XCTestCase, ReceiptFlowTesting {
     await model.performWork()
 
     let parseCount = parses.value
-    XCTAssertEqual(parseCount, 0)
+    #expect(parseCount == 0)
   }
 
-  func testStoringFailureCanRetry() async {
+  @Test func storingFailureCanRetry() async {
     let scan = ReceiptScan(pages: [])
     var storage = storage(for: scan)
     storage.create = { _, _ in throw TestError.failed }
@@ -243,15 +252,16 @@ final class ReceiptFlowStoredReceiptTests: XCTestCase, ReceiptFlowTesting {
     model.retry()
 
     guard case .storing = model.phase else {
-      return XCTFail("Expected the scan to be stored again")
+      Issue.record("Expected the scan to be stored again")
+      return
     }
   }
 
-  func testFlowInputsWithSameReceiptAreEqual() {
+  @Test func flowInputsWithSameReceiptAreEqual() {
     let id = UUID()
 
-    XCTAssertEqual(
-      ReceiptFlowInput.storedReceipt(id),
-      ReceiptFlowInput.storedReceipt(id, backgroundStyle: .mint))
+    #expect(
+      ReceiptFlowInput.storedReceipt(id)
+        == ReceiptFlowInput.storedReceipt(id, backgroundStyle: .mint))
   }
 }

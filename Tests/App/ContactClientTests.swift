@@ -1,11 +1,10 @@
-import XCTest
+import Testing
 
 @testable import SplitKit
 @testable import open_receipt
 
-@MainActor
-final class ContactClientTests: XCTestCase {
-  func testContactDefaultsVenmoToFirstPhoneNumber() {
+struct ContactClientTests {
+  @Test func contactDefaultsVenmoToFirstPhoneNumber() {
     let contact = ContactSummary(
       identifier: "1",
       displayName: "Avery",
@@ -15,28 +14,27 @@ final class ContactClientTests: XCTestCase {
       ],
       emailAddresses: [.init(label: "home", value: "avery@example.com")])
 
-    XCTAssertEqual(contact.defaultRecipient(Person.Venmo.Recipient.self)?.kind, .phoneNumber)
-    XCTAssertEqual(contact.defaultRecipient(Person.Venmo.Recipient.self)?.value, "646-555-0100")
+    #expect(contact.defaultRecipient(Person.Venmo.Recipient.self)?.kind == .phoneNumber)
+    #expect(contact.defaultRecipient(Person.Venmo.Recipient.self)?.value == "646-555-0100")
   }
 
-  func testContactDefaultsVenmoToEmailWhenPhoneIsUnavailable() {
+  @Test func contactDefaultsVenmoToEmailWhenPhoneIsUnavailable() {
     let contact = ContactSummary(
       identifier: "1",
       displayName: "Avery",
       emailAddresses: [.init(label: "home", value: "avery@example.com")])
 
-    XCTAssertEqual(contact.defaultRecipient(Person.Venmo.Recipient.self)?.kind, .emailAddress)
-    XCTAssertEqual(
-      contact.defaultRecipient(Person.Venmo.Recipient.self)?.value, "avery@example.com")
+    #expect(contact.defaultRecipient(Person.Venmo.Recipient.self)?.kind == .emailAddress)
+    #expect(contact.defaultRecipient(Person.Venmo.Recipient.self)?.value == "avery@example.com")
   }
 
-  func testContactHasNoDefaultVenmoRecipientWithoutContactValues() {
+  @Test func contactHasNoDefaultVenmoRecipientWithoutContactValues() {
     let contact = ContactSummary(identifier: "1", displayName: "Avery")
 
-    XCTAssertNil(contact.defaultRecipient(Person.Venmo.Recipient.self))
+    #expect(contact.defaultRecipient(Person.Venmo.Recipient.self) == nil)
   }
 
-  func testContactMergesMobileAndIPhoneLabelsForSameNumber() throws {
+  @Test func contactMergesMobileAndIPhoneLabelsForSameNumber() throws {
     let contact = ContactSummary(
       identifier: "1",
       displayName: "Avery",
@@ -45,12 +43,12 @@ final class ContactClientTests: XCTestCase {
         .init(label: "mobile", value: "646-555-0100"),
       ])
 
-    let phoneNumber = try XCTUnwrap(contact.phoneNumbers.first)
-    XCTAssertEqual(contact.phoneNumbers.count, 1)
-    XCTAssertEqual(phoneNumber.label?.lowercased(), "mobile")
+    let phoneNumber = try #require(contact.phoneNumbers.first)
+    #expect(contact.phoneNumbers.count == 1)
+    #expect(phoneNumber.label?.lowercased() == "mobile")
   }
 
-  func testContactPrefersMobileLabelForDuplicateNumber() throws {
+  @Test func contactPrefersMobileLabelForDuplicateNumber() throws {
     let contact = ContactSummary(
       identifier: "1",
       displayName: "Avery",
@@ -59,12 +57,12 @@ final class ContactClientTests: XCTestCase {
         .init(label: "mobile", value: "(646) 555-0100"),
       ])
 
-    let phoneNumber = try XCTUnwrap(contact.phoneNumbers.first)
-    XCTAssertEqual(contact.phoneNumbers.count, 1)
-    XCTAssertEqual(phoneNumber.label, "mobile")
+    let phoneNumber = try #require(contact.phoneNumbers.first)
+    #expect(contact.phoneNumbers.count == 1)
+    #expect(phoneNumber.label == "mobile")
   }
 
-  func testContactKeepsDistinctMobileNumbers() {
+  @Test func contactKeepsDistinctMobileNumbers() {
     let contact = ContactSummary(
       identifier: "1",
       displayName: "Avery",
@@ -73,70 +71,73 @@ final class ContactClientTests: XCTestCase {
         .init(label: "iPhone", value: "212-555-0100"),
       ])
 
-    XCTAssertEqual(contact.phoneNumbers.count, 2)
-    XCTAssertTrue(contact.phoneNumbers.allSatisfy { $0.label?.lowercased() == "mobile" })
+    #expect(contact.phoneNumbers.count == 2)
+    #expect(contact.phoneNumbers.allSatisfy { $0.label?.lowercased() == "mobile" })
   }
 
-  func testAdoptingRecipientsFillsMissingVenmo() {
+  @Test func adoptingRecipientsFillsMissingVenmo() {
     var methods = Person.PaymentMethods()
 
-    XCTAssertTrue(methods.adoptRecipients(of: avery))
-    XCTAssertEqual(methods.venmo?.recipient, .init(kind: .phoneNumber, value: "646-555-0100"))
+    let adopted = methods.adoptRecipients(of: avery)
+
+    #expect(adopted)
+    #expect(methods.venmo?.recipient == .init(kind: .phoneNumber, value: "646-555-0100"))
   }
 
-  func testAdoptingRecipientsKeepsExistingVenmo() {
+  @Test func adoptingRecipientsKeepsExistingVenmo() {
     var methods = Person.PaymentMethods()
     methods.venmo = .init(username: "avery")
 
     _ = methods.adoptRecipients(of: avery)
 
-    XCTAssertEqual(methods.venmo?.recipient.value, "avery")
+    #expect(methods.venmo?.recipient.value == "avery")
   }
 
-  func testAdoptingRecipientsWithNothingMissingChangesNothing() {
+  @Test func adoptingRecipientsWithNothingMissingChangesNothing() {
     var methods = Person.PaymentMethods()
     methods.venmo = .init(username: "avery")
     methods.iMessage = .init(recipient: .init(kind: .custom, value: "avery"))
 
-    XCTAssertFalse(methods.adoptRecipients(of: avery))
+    let adopted = methods.adoptRecipients(of: avery)
+
+    #expect(!adopted)
   }
 
-  func testContactsWithoutAccessAreNone() async {
+  @Test func contactsWithoutAccessAreNone() async {
     let client = ContactClient.stub(status: .denied, contacts: [avery])
 
     let contacts = await client.contacts(withIdentifiers: ["contact-1"])
 
-    XCTAssertTrue(contacts.isEmpty)
+    #expect(contacts.isEmpty)
   }
 
-  func testContactsAreByIdentifier() async {
+  @Test func contactsAreByIdentifier() async {
     let client = ContactClient.stub(contacts: [avery])
 
     let contacts = await client.contacts(withIdentifiers: ["contact-1"])
 
-    XCTAssertEqual(contacts["contact-1"], avery)
+    #expect(contacts["contact-1"] == avery)
   }
 
-  func testContactDefaultsIMessageToFirstPhoneNumber() {
+  @Test func contactDefaultsIMessageToFirstPhoneNumber() {
     let contact = ContactSummary(
       identifier: "1",
       displayName: "Avery",
       phoneNumbers: [.init(label: "mobile", value: "646-555-0100")],
       emailAddresses: [.init(label: "home", value: "avery@example.com")])
 
-    XCTAssertEqual(contact.defaultRecipient(Person.IMessage.Recipient.self)?.kind, .phoneNumber)
-    XCTAssertEqual(contact.defaultRecipient(Person.IMessage.Recipient.self)?.value, "646-555-0100")
+    #expect(contact.defaultRecipient(Person.IMessage.Recipient.self)?.kind == .phoneNumber)
+    #expect(contact.defaultRecipient(Person.IMessage.Recipient.self)?.value == "646-555-0100")
   }
 
-  func testContactDefaultsIMessageToEmailWhenPhoneIsUnavailable() {
+  @Test func contactDefaultsIMessageToEmailWhenPhoneIsUnavailable() {
     let contact = ContactSummary(
       identifier: "1",
       displayName: "Avery",
       emailAddresses: [.init(label: "home", value: "avery@example.com")])
 
-    XCTAssertEqual(contact.defaultRecipient(Person.IMessage.Recipient.self)?.kind, .emailAddress)
-    XCTAssertEqual(
-      contact.defaultRecipient(Person.IMessage.Recipient.self)?.value, "avery@example.com")
+    #expect(contact.defaultRecipient(Person.IMessage.Recipient.self)?.kind == .emailAddress)
+    #expect(contact.defaultRecipient(Person.IMessage.Recipient.self)?.value == "avery@example.com")
   }
 
   private let avery = ContactSummary(

@@ -1,13 +1,13 @@
-import XCTest
+import Testing
 
 @testable import open_receipt
 
-final class ReceiptItemEditorViewTests: XCTestCase {
-  func testReturnAtEndOfNameIsRemoved() {
-    XCTAssertEqual(ReceiptItemEditorView.singleLine("Oat Milk\n"), "Oat Milk")
+struct ReceiptItemEditorViewTests {
+  @Test func returnAtEndOfNameIsRemoved() {
+    #expect(ReceiptItemEditorView.singleLine("Oat Milk\n") == "Oat Milk")
   }
 
-  func testLineBreaksInPastedNameBecomeSpaces() {
-    XCTAssertEqual(ReceiptItemEditorView.singleLine("Oat\nMilk\r\n2%"), "Oat Milk 2%")
+  @Test func lineBreaksInPastedNameBecomeSpaces() {
+    #expect(ReceiptItemEditorView.singleLine("Oat\nMilk\r\n2%") == "Oat Milk 2%")
   }
 }

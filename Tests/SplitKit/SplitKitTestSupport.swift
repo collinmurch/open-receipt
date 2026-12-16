@@ -1,6 +1,5 @@
 import Foundation
 import ReceiptKit
-import XCTest
 
 @testable import SplitKit
 
@@ -21,8 +20,7 @@ extension ParsedReceipt {
     tax: Money = 0,
     tip: Money = 0,
     savings: Money = 0,
-    total: Money? = nil,
-    currency: String = "USD"
+    total: Money? = nil
   ) -> ParsedReceipt {
     let itemsTotal = items.reduce(Money.zero) { $0 + $1.value }
     let subtotal = subtotal ?? itemsTotal
@@ -35,7 +33,7 @@ extension ParsedReceipt {
       savings: savings,
       total: total
         ?? (subtotal > 0 ? subtotal : itemsTotal) + tax + tip - savings,
-      currency: currency,
+      currency: "USD",
       items: items.map { ReceiptItem(description: $0.key, quantity: 1, lineTotal: $0.value) })
   }
 }
@@ -49,14 +47,12 @@ extension ReceiptDraft {
     tip: Money = 0,
     savings: Money = 0,
     total: Money? = nil,
-    currency: String = "USD",
     order: [ReceiptTotalAdjustment] = [.tip, .tax, .savings],
     id: UUID = UUID()
   ) -> ReceiptDraft {
     ReceiptDraft(
       receipt: .fixture(
-        items: items, subtotal: subtotal, tax: tax, tip: tip, savings: savings, total: total,
-        currency: currency),
+        items: items, subtotal: subtotal, tax: tax, tip: tip, savings: savings, total: total),
       id: id,
       backgroundStyle: .mint,
       adjustmentOrder: order)
@@ -64,7 +60,10 @@ extension ReceiptDraft {
 
   /// The person using the app, who every draft starts with.
   var ownerID: ReceiptParticipant.ID {
-    currentUser!.id
+    guard let currentUser else {
+      preconditionFailure("Every draft starts with the person using the app.")
+    }
+    return currentUser.id
   }
 
   /// Adds a person who isn’t linked to a contact.
@@ -76,13 +75,12 @@ extension ReceiptDraft {
 
 extension Person {
   static func fixture(
-    id: UUID = UUID(),
     name: String,
     contactIdentifier: String? = nil
   ) -> Person {
     let date = Date(timeIntervalSince1970: 1)
     return Person(
-      id: id,
+      id: UUID(),
       createdAt: date,
       updatedAt: date,
       lastIncludedAt: date,

@@ -1,13 +1,14 @@
 import CoreGraphics
+import Foundation
 import ReceiptKit
-import XCTest
+import Testing
 
 @testable import SplitKit
 @testable import open_receipt
 
 @MainActor
-final class ReceiptRecognitionCenterTests: XCTestCase {
-  func testRecognitionPublishesStreamedPreview() async {
+struct ReceiptRecognitionCenterTests {
+  @Test func recognitionPublishesStreamedPreview() async {
     let preview = ReceiptParsePreview(
       merchantName: "Juniper Market",
       items: [.init(description: "Cold Brew", lineTotal: 6.5)])
@@ -21,24 +22,25 @@ final class ReceiptRecognitionCenterTests: XCTestCase {
     let recognition = center.recognize(ReceiptScan(pages: []))
     _ = await recognition.outcome
 
-    XCTAssertEqual(recognition.preview, preview)
+    #expect(recognition.preview == preview)
   }
 
-  func testRecognitionSucceedsWithStoredReceipt() async {
+  @Test func recognitionSucceedsWithStoredReceipt() async {
     let center = ReceiptRecognitionCenter.testing()
     let scan = ReceiptScan(pages: [])
 
     let outcome = await center.recognize(scan).outcome
 
     guard case .recognized(let document) = outcome else {
-      return XCTFail("Expected a recognized receipt")
+      Issue.record("Expected a recognized receipt")
+      return
     }
-    XCTAssertEqual(document.id, scan.id)
-    XCTAssertEqual(document.recognition.status, .succeeded)
-    XCTAssertEqual(document.receipt?.merchant.name, "Juniper Market")
+    #expect(document.id == scan.id)
+    #expect(document.recognition.status == .succeeded)
+    #expect(document.receipt?.merchant.name == "Juniper Market")
   }
 
-  func testReadingStartsBeforeScanIsStored() async {
+  @Test func readingStartsBeforeScanIsStored() async {
     let log = Recorder<String>()
     let client = ReceiptParsingClient { _ in
       await log.append("parse")
@@ -55,48 +57,51 @@ final class ReceiptRecognitionCenterTests: XCTestCase {
     _ = await center.recognize(ReceiptScan(pages: [])).outcome
 
     let events = await log.values
-    XCTAssertEqual(events, ["parse", "create"])
+    #expect(events == ["parse", "create"])
   }
 
-  func testNewReceiptUsesRequestedBackgroundStyle() async {
+  @Test func newReceiptUsesRequestedBackgroundStyle() async {
     let center = ReceiptRecognitionCenter.testing()
 
     let outcome = await center.recognize(ReceiptScan(pages: []), backgroundStyle: .peach).outcome
 
     guard case .recognized(let document) = outcome else {
-      return XCTFail("Expected a recognized receipt")
+      Issue.record("Expected a recognized receipt")
+      return
     }
-    XCTAssertEqual(document.presentation.backgroundStyle, .peach)
+    #expect(document.presentation.backgroundStyle == .peach)
   }
 
-  func testNewReceiptStartsWithOwner() async throws {
+  @Test func newReceiptStartsWithOwner() async throws {
     let center = ReceiptRecognitionCenter.testing(
       people: try await .owned(by: ReceiptOwner(contactIdentifier: "me", displayName: "Alex")))
 
     let outcome = await center.recognize(ReceiptScan(pages: [])).outcome
 
     guard case .recognized(let document) = outcome else {
-      return XCTFail("Expected a recognized receipt")
+      Issue.record("Expected a recognized receipt")
+      return
     }
     let currentUser = document.split?.participants.first { $0.source.type == .currentUser }
-    XCTAssertEqual(currentUser?.displayName, "Alex")
-    XCTAssertEqual(currentUser?.source.identifier, "me")
+    #expect(currentUser?.displayName == "Alex")
+    #expect(currentUser?.source.identifier == "me")
   }
 
-  func testNewReceiptWithoutOwnerUsesDefaultName() async {
+  @Test func newReceiptWithoutOwnerUsesDefaultName() async {
     let center = ReceiptRecognitionCenter.testing()
 
     let outcome = await center.recognize(ReceiptScan(pages: [])).outcome
 
     guard case .recognized(let document) = outcome else {
-      return XCTFail("Expected a recognized receipt")
+      Issue.record("Expected a recognized receipt")
+      return
     }
     let currentUser = document.split?.participants.first { $0.source.type == .currentUser }
-    XCTAssertEqual(currentUser?.displayName, "Me")
-    XCTAssertNil(currentUser?.source.identifier)
+    #expect(currentUser?.displayName == "Me")
+    #expect(currentUser?.source.identifier == nil)
   }
 
-  func testRescanKeepsReceiptCurrentUser() async throws {
+  @Test func rescanKeepsReceiptCurrentUser() async throws {
     let scan = ReceiptScan(pages: [])
     let previous = ReceiptDraft(receipt: ParsedReceipt(merchantName: "Old"), id: scan.id)
     let stored = ReceiptDocument.pending(id: scan.id, style: .mint).updating(from: previous)
@@ -106,13 +111,14 @@ final class ReceiptRecognitionCenterTests: XCTestCase {
     let outcome = await center.recognize(scan, replacing: stored).outcome
 
     guard case .recognized(let document) = outcome else {
-      return XCTFail("Expected a recognized receipt")
+      Issue.record("Expected a recognized receipt")
+      return
     }
     let currentUser = document.split?.participants.first { $0.source.type == .currentUser }
-    XCTAssertEqual(currentUser?.displayName, "Me")
+    #expect(currentUser?.displayName == "Me")
   }
 
-  func testConnectionFailureWaitsForConnectionAndReadsAgain() async {
+  @Test func connectionFailureWaitsForConnectionAndReadsAgain() async {
     let attempts = Recorder<String>()
     let client = ReceiptParsingClient { _ in
       await attempts.append("attempt")
@@ -124,13 +130,14 @@ final class ReceiptRecognitionCenterTests: XCTestCase {
     let outcome = await center.recognize(ReceiptScan(pages: [])).outcome
 
     guard case .recognized = outcome else {
-      return XCTFail("Expected a recognized receipt")
+      Issue.record("Expected a recognized receipt")
+      return
     }
     let count = await attempts.values.count
-    XCTAssertEqual(count, 2)
+    #expect(count == 2)
   }
 
-  func testRepeatedConnectionFailuresEventuallyFail() async {
+  @Test func repeatedConnectionFailuresEventuallyFail() async {
     let client = ReceiptParsingClient { _ in
       throw ReceiptParserError.connectionUnavailable
     }
@@ -139,12 +146,13 @@ final class ReceiptRecognitionCenterTests: XCTestCase {
     let outcome = await center.recognize(ReceiptScan(pages: [])).outcome
 
     guard case .failed(_, let isRetryable) = outcome else {
-      return XCTFail("Expected a failure")
+      Issue.record("Expected a failure")
+      return
     }
-    XCTAssertTrue(isRetryable)
+    #expect(isRetryable)
   }
 
-  func testCancellingReadWaitingForConnectionStopsIt() async {
+  @Test func cancellingReadWaitingForConnectionStopsIt() async {
     let client = ReceiptParsingClient { _ in
       throw ReceiptParserError.connectionUnavailable
     }
@@ -154,12 +162,13 @@ final class ReceiptRecognitionCenterTests: XCTestCase {
     await center.cancel(recognition)
 
     guard case .cancelled = await recognition.outcome else {
-      return XCTFail("Expected a cancelled read")
+      Issue.record("Expected a cancelled read")
+      return
     }
-    XCTAssertNil(center.recognition(for: recognition.id))
+    #expect(center.recognition(for: recognition.id) == nil)
   }
 
-  func testCancelledReadDoesNotRecordFailure() async {
+  @Test func cancelledReadDoesNotRecordFailure() async {
     let recorder = Recorder<ReceiptDocument>()
     let client = ReceiptParsingClient { _ in
       throw ReceiptParserError.connectionUnavailable
@@ -172,10 +181,10 @@ final class ReceiptRecognitionCenterTests: XCTestCase {
     await center.cancel(center.recognize(ReceiptScan(pages: [])))
 
     let saved = await recorder.values
-    XCTAssertTrue(saved.isEmpty)
+    #expect(saved.isEmpty)
   }
 
-  func testFailedReadRecordsFailureOnNewReceipt() async {
+  @Test func failedReadRecordsFailureOnNewReceipt() async {
     let recorder = Recorder<ReceiptDocument>()
     let client = ReceiptParsingClient { _ in
       throw ReceiptParserError.timedOut
@@ -187,12 +196,12 @@ final class ReceiptRecognitionCenterTests: XCTestCase {
     _ = await center.recognize(ReceiptScan(pages: [])).outcome
 
     let saved = await recorder.values
-    XCTAssertEqual(saved.last?.recognition.status, .failed)
-    XCTAssertEqual(
-      saved.last?.recognition.failureMessage, ReceiptParserError.timedOut.localizedDescription)
+    #expect(saved.last?.recognition.status == .failed)
+    #expect(
+      saved.last?.recognition.failureMessage == ReceiptParserError.timedOut.localizedDescription)
   }
 
-  func testReadAtReadingLimitDoesNotCallModel() async {
+  @Test func readAtReadingLimitDoesNotCallModel() async {
     let log = Recorder<String>()
     let client = ReceiptParsingClient(
       stream: { _, _ in
@@ -205,10 +214,10 @@ final class ReceiptRecognitionCenterTests: XCTestCase {
     _ = await center.recognize(ReceiptScan(pages: [])).outcome
 
     let events = await log.values
-    XCTAssertEqual(events, [])
+    #expect(events == [])
   }
 
-  func testReadAtReadingLimitIsDeferredUntilReset() async {
+  @Test func readAtReadingLimitIsDeferredUntilReset() async {
     let recorder = Recorder<ReceiptDocument>()
     let resetDate = Date().addingTimeInterval(3600)
     let client = ReceiptParsingClient(
@@ -221,11 +230,11 @@ final class ReceiptRecognitionCenterTests: XCTestCase {
     _ = await center.recognize(ReceiptScan(pages: [])).outcome
 
     let saved = await recorder.values
-    XCTAssertEqual(saved.last?.recognition.status, .failed)
-    XCTAssertEqual(saved.last?.recognition.deferredUntil, resetDate)
+    #expect(saved.last?.recognition.status == .failed)
+    #expect(saved.last?.recognition.deferredUntil == resetDate)
   }
 
-  func testQuotaFailureIsDeferred() async {
+  @Test func quotaFailureIsDeferred() async {
     let recorder = Recorder<ReceiptDocument>()
     let resetDate = Date().addingTimeInterval(600)
     let client = ReceiptParsingClient { _ in
@@ -238,10 +247,10 @@ final class ReceiptRecognitionCenterTests: XCTestCase {
     _ = await center.recognize(ReceiptScan(pages: [])).outcome
 
     let saved = await recorder.values
-    XCTAssertEqual(saved.last?.recognition.deferredUntil, resetDate)
+    #expect(saved.last?.recognition.deferredUntil == resetDate)
   }
 
-  func testOtherFailuresAreNotDeferred() async {
+  @Test func otherFailuresAreNotDeferred() async {
     let recorder = Recorder<ReceiptDocument>()
     let client = ReceiptParsingClient { _ in
       throw ReceiptParserError.timedOut
@@ -253,10 +262,10 @@ final class ReceiptRecognitionCenterTests: XCTestCase {
     _ = await center.recognize(ReceiptScan(pages: [])).outcome
 
     let saved = await recorder.values
-    XCTAssertNil(saved.last?.recognition.deferredUntil)
+    #expect(saved.last?.recognition.deferredUntil == nil)
   }
 
-  func testResumeReadsDeferredReceiptThatIsDue() async throws {
+  @Test func resumeReadsDeferredReceiptThatIsDue() async throws {
     let recorder = Recorder<ReceiptDocument>()
     let document = Self.deferredDocument(until: Date().addingTimeInterval(-60))
     let center = try ReceiptRecognitionCenter.testing(
@@ -265,12 +274,12 @@ final class ReceiptRecognitionCenterTests: XCTestCase {
     await center.resumeDeferredReads()
 
     let saved = await recorder.values
-    XCTAssertEqual(saved.last?.id, document.id)
-    XCTAssertEqual(saved.last?.recognition.status, .succeeded)
-    XCTAssertNil(saved.last?.recognition.deferredUntil)
+    #expect(saved.last?.id == document.id)
+    #expect(saved.last?.recognition.status == .succeeded)
+    #expect(saved.last?.recognition.deferredUntil == nil)
   }
 
-  func testResumeWaitsForDeferredReceiptThatIsNotDue() async throws {
+  @Test func resumeWaitsForDeferredReceiptThatIsNotDue() async throws {
     let recorder = Recorder<ReceiptDocument>()
     let document = Self.deferredDocument(until: Date().addingTimeInterval(3600))
     let center = try ReceiptRecognitionCenter.testing(
@@ -279,10 +288,10 @@ final class ReceiptRecognitionCenterTests: XCTestCase {
     await center.resumeDeferredReads()
 
     let saved = await recorder.values
-    XCTAssertTrue(saved.isEmpty)
+    #expect(saved.isEmpty)
   }
 
-  func testResumeWaitsWhileReadingLimitIsReached() async throws {
+  @Test func resumeWaitsWhileReadingLimitIsReached() async throws {
     let recorder = Recorder<ReceiptDocument>()
     let document = Self.deferredDocument(until: Date().addingTimeInterval(-60))
     let client = ReceiptParsingClient(
@@ -295,12 +304,14 @@ final class ReceiptRecognitionCenterTests: XCTestCase {
     await center.resumeDeferredReads()
 
     let saved = await recorder.values
-    XCTAssertTrue(saved.isEmpty)
+    #expect(saved.isEmpty)
   }
 
-  func testDeferredReadIsNotUserInitiated() async throws {
+  @Test func deferredReadIsNotUserInitiated() async throws {
     let document = Self.deferredDocument(until: Date().addingTimeInterval(-60))
+    let reading = Signal()
     let client = ReceiptParsingClient { _ in
+      reading.send()
       try await Task.sleep(for: .seconds(10))
       return ParsedReceipt(merchantName: "Cafe")
     }
@@ -308,113 +319,114 @@ final class ReceiptRecognitionCenterTests: XCTestCase {
       parsingClient: client, storage: makeDeferredStorage(document: document))
 
     let resume = Task { await center.resumeDeferredReads() }
-    while center.recognition(for: document.id) == nil {
-      await Task.yield()
-    }
+    await reading.wait()
 
-    XCTAssertEqual(center.recognition(for: document.id)?.isUserInitiated, false)
+    #expect(center.recognition(for: document.id)?.isUserInitiated == false)
     resume.cancel()
     center.recognition(for: document.id)?.task?.cancel()
   }
 
-  func testFinishedRecognitionLeavesCenter() async {
+  @Test func finishedRecognitionLeavesCenter() async {
     let center = ReceiptRecognitionCenter.testing()
     let recognition = center.recognize(ReceiptScan(pages: []))
 
     _ = await recognition.outcome
 
-    XCTAssertNil(center.recognition(for: recognition.id))
-    XCTAssertEqual(center.finishedCount, 1)
-    XCTAssertEqual(recognition.status, .finished)
+    #expect(center.recognition(for: recognition.id) == nil)
+    #expect(center.finishedCount == 1)
+    #expect(recognition.status == .finished)
   }
 
-  func testRecognizingSameScanTwiceReturnsActiveRecognition() {
+  @Test func recognizingSameScanTwiceReturnsActiveRecognition() {
     let center = ReceiptRecognitionCenter.testing()
     let scan = ReceiptScan(pages: [])
 
     let first = center.recognize(scan)
     let second = center.recognize(scan)
 
-    XCTAssertTrue(first === second)
+    #expect(first === second)
   }
 
-  func testReadUsesFreeRead() async {
-    let access = lockedAccess()
+  @Test func readUsesFreeRead() async {
+    let access = ReadingAccess.locked()
     let center = ReceiptRecognitionCenter.testing(access: access)
 
     _ = await center.recognize(ReceiptScan(pages: [])).outcome
 
-    XCTAssertEqual(access.freeReadsLeft, ReadingAccess.freeReadLimit - 1)
+    #expect(access.freeReadsLeft == ReadingAccess.freeReadLimit - 1)
   }
 
-  func testUnlockedReadUsesNoFreeRead() async {
+  @Test func unlockedReadUsesNoFreeRead() async {
     let access = ReadingAccess(client: .fixed(isEntitled: true), store: .memory(), isUnlocked: true)
     let center = ReceiptRecognitionCenter.testing(access: access)
 
     _ = await center.recognize(ReceiptScan(pages: [])).outcome
 
-    XCTAssertEqual(access.freeReadsLeft, ReadingAccess.freeReadLimit)
+    #expect(access.freeReadsLeft == ReadingAccess.freeReadLimit)
   }
 
-  func testReadWithoutFreeReadsNeedsUnlock() async {
+  @Test func readWithoutFreeReadsNeedsUnlock() async {
     let center = ReceiptRecognitionCenter.testing(
-      access: lockedAccess(used: ReadingAccess.freeReadLimit))
+      access: .locked(used: ReadingAccess.freeReadLimit))
 
     let outcome = await center.recognize(ReceiptScan(pages: [])).outcome
 
     guard case .needsUnlock = outcome else {
-      return XCTFail("Expected the read to need unlimited reading")
+      Issue.record("Expected the read to need unlimited reading")
+      return
     }
   }
 
-  func testReadWithoutFreeReadsDoesNotCallModel() async {
+  @Test func readWithoutFreeReadsDoesNotCallModel() async {
     let log = Recorder<String>()
     let client = ReceiptParsingClient { _ in
       await log.append("parse")
       return ParsedReceipt(merchantName: "Cafe")
     }
     let center = ReceiptRecognitionCenter.testing(
-      parsingClient: client, access: lockedAccess(used: ReadingAccess.freeReadLimit))
+      parsingClient: client, access: .locked(used: ReadingAccess.freeReadLimit))
 
     _ = await center.recognize(ReceiptScan(pages: [])).outcome
 
     let events = await log.values
-    XCTAssertEqual(events, [])
+    #expect(events == [])
   }
 
-  func testReadWithoutFreeReadsStoresScan() async {
+  @Test func readWithoutFreeReadsStoresScan() async {
     let scan = ReceiptScan(pages: [])
     let center = ReceiptRecognitionCenter.testing(
-      access: lockedAccess(used: ReadingAccess.freeReadLimit))
+      access: .locked(used: ReadingAccess.freeReadLimit))
     let recognition = center.recognize(scan)
 
     _ = await recognition.outcome
 
-    XCTAssertEqual(recognition.document?.id, scan.id)
-    XCTAssertEqual(recognition.document?.recognition.status, .pending)
+    #expect(recognition.document?.id == scan.id)
+    #expect(recognition.document?.recognition.status == .pending)
   }
 
-  func testReadsStartedTogetherStopAtFreeLimit() async {
+  @Test func readsStartedTogetherStopAtFreeLimit() async {
     let client = ReceiptParsingClient { _ in
       try await Task.sleep(for: .milliseconds(20))
       return ParsedReceipt(merchantName: "Cafe")
     }
     let center = ReceiptRecognitionCenter.testing(
-      parsingClient: client, access: lockedAccess(used: ReadingAccess.freeReadLimit - 1))
+      parsingClient: client, access: .locked(used: ReadingAccess.freeReadLimit - 1))
 
     let first = center.recognize(ReceiptScan(pages: []))
     let second = center.recognize(ReceiptScan(pages: []))
 
     guard case .recognized = await first.outcome else {
-      return XCTFail("Expected the first read to finish")
+      Issue.record("Expected the first read to finish")
+      return
     }
     guard case .needsUnlock = await second.outcome else {
-      return XCTFail("Expected the second read to need unlimited reading")
+      Issue.record("Expected the second read to need unlimited reading")
+      return
     }
   }
 
-  func testFailedReadReturnsFreeRead() async {
-    let access = lockedAccess()
+  @Test func failedReadReturnsFreeRead() async {
+    let access = ReadingAccess.locked()
     let client = ReceiptParsingClient { _ in
       throw ReceiptParserError.timedOut
     }
@@ -422,11 +434,11 @@ final class ReceiptRecognitionCenterTests: XCTestCase {
 
     _ = await center.recognize(ReceiptScan(pages: [])).outcome
 
-    XCTAssertEqual(access.freeReadsLeft, ReadingAccess.freeReadLimit)
+    #expect(access.freeReadsLeft == ReadingAccess.freeReadLimit)
   }
 
-  func testDeferredReadKeepsFreeRead() async {
-    let access = lockedAccess()
+  @Test func deferredReadKeepsFreeRead() async {
+    let access = ReadingAccess.locked()
     let client = ReceiptParsingClient { _ in
       throw ReceiptParserError.quotaLimitReached(resetDate: Date().addingTimeInterval(600))
     }
@@ -434,11 +446,11 @@ final class ReceiptRecognitionCenterTests: XCTestCase {
 
     _ = await center.recognize(ReceiptScan(pages: [])).outcome
 
-    XCTAssertEqual(access.freeReadsLeft, ReadingAccess.freeReadLimit - 1)
+    #expect(access.freeReadsLeft == ReadingAccess.freeReadLimit - 1)
   }
 
-  func testReadCancelledBeforeItemsReturnsFreeRead() async {
-    let access = lockedAccess()
+  @Test func readCancelledBeforeItemsReturnsFreeRead() async {
+    let access = ReadingAccess.locked()
     let client = ReceiptParsingClient { _ in
       throw ReceiptParserError.connectionUnavailable
     }
@@ -447,29 +459,29 @@ final class ReceiptRecognitionCenterTests: XCTestCase {
 
     await center.cancel(center.recognize(ReceiptScan(pages: [])))
 
-    XCTAssertEqual(access.freeReadsLeft, ReadingAccess.freeReadLimit)
+    #expect(access.freeReadsLeft == ReadingAccess.freeReadLimit)
   }
 
-  func testReadCancelledAfterItemsKeepsFreeRead() async {
-    let access = lockedAccess()
+  @Test func readCancelledAfterItemsKeepsFreeRead() async {
+    let access = ReadingAccess.locked()
+    let shown = Signal()
     let client = ReceiptParsingClient(
       stream: { _, onPreview in
         await onPreview(ReceiptParsePreview(items: [.init(description: "Cold Brew")]))
+        shown.send()
         try await Task.sleep(for: .seconds(3600))
         return ParsedReceipt(merchantName: "Cafe")
       })
     let center = ReceiptRecognitionCenter.testing(parsingClient: client, access: access)
     let recognition = center.recognize(ReceiptScan(pages: []))
-    while !recognition.hasShownItems {
-      await Task.yield()
-    }
+    await shown.wait()
 
     await center.cancel(recognition)
 
-    XCTAssertEqual(access.freeReadsLeft, ReadingAccess.freeReadLimit - 1)
+    #expect(access.freeReadsLeft == ReadingAccess.freeReadLimit - 1)
   }
 
-  func testResumedDeferredReadUsesNoNewFreeRead() async throws {
+  @Test func resumedDeferredReadUsesNoNewFreeRead() async throws {
     let recorder = Recorder<ReceiptDocument>()
     let document = Self.deferredDocument(until: Date().addingTimeInterval(-60))
     let key = ReceiptRecognitionCenter.readKey(
@@ -487,43 +499,43 @@ final class ReceiptRecognitionCenterTests: XCTestCase {
     await center.resumeDeferredReads()
 
     let saved = await recorder.values
-    XCTAssertEqual(saved.last?.recognition.status, .succeeded)
+    #expect(saved.last?.recognition.status == .succeeded)
   }
 
-  func testDeferredReadWithoutFreeReadsStopsWaiting() async throws {
+  @Test func deferredReadWithoutFreeReadsStopsWaiting() async throws {
     let recorder = Recorder<ReceiptDocument>()
     let document = Self.deferredDocument(until: Date().addingTimeInterval(-60))
     let center = try ReceiptRecognitionCenter.testing(
       storage: makeDeferredStorage(document: document, recorder: recorder),
-      access: lockedAccess(used: ReadingAccess.freeReadLimit))
+      access: .locked(used: ReadingAccess.freeReadLimit))
 
     await center.resumeDeferredReads()
 
     let saved = await recorder.values
-    XCTAssertEqual(saved.last?.id, document.id)
-    XCTAssertNil(saved.last?.recognition.deferredUntil)
-    XCTAssertEqual(saved.last?.recognition.status, .failed)
+    #expect(saved.last?.id == document.id)
+    #expect(saved.last?.recognition.deferredUntil == nil)
+    #expect(saved.last?.recognition.status == .failed)
   }
 
-  func testReadsOfSameReceiptShareReadKey() {
+  @Test func readsOfSameReceiptShareReadKey() {
     let scan = ReceiptScan(pages: [])
     let first = ReceiptRecognition(scan: scan, backgroundStyle: .blue)
     let retry = ReceiptRecognition(
       scan: scan, backgroundStyle: .blue, document: .pending(id: scan.id, style: .blue))
 
-    XCTAssertEqual(
-      ReceiptRecognitionCenter.readKey(for: first), ReceiptRecognitionCenter.readKey(for: retry))
+    #expect(
+      ReceiptRecognitionCenter.readKey(for: first) == ReceiptRecognitionCenter.readKey(for: retry))
   }
 
-  func testRescanHasNewReadKey() {
+  @Test func rescanHasNewReadKey() {
     let scan = ReceiptScan(pages: [])
     let draft = ReceiptDraft(receipt: ParsedReceipt(merchantName: "Old"), id: scan.id)
     let stored = ReceiptDocument.pending(id: scan.id, style: .mint).updating(from: draft)
     let first = ReceiptRecognition(scan: scan, backgroundStyle: .mint)
     let rescan = ReceiptRecognition(scan: scan, backgroundStyle: .mint, document: stored)
 
-    XCTAssertNotEqual(
-      ReceiptRecognitionCenter.readKey(for: first), ReceiptRecognitionCenter.readKey(for: rescan))
+    #expect(
+      ReceiptRecognitionCenter.readKey(for: first) != ReceiptRecognitionCenter.readKey(for: rescan))
   }
 
   private func makeDeferredStorage(
@@ -531,7 +543,7 @@ final class ReceiptRecognitionCenterTests: XCTestCase {
     recorder: Recorder<ReceiptDocument>? = nil
   ) throws -> ReceiptStorageClient {
     let summary = try ReceiptSummary(document)
-    let page = Self.page()
+    let page = try Self.page()
     var storage = ReceiptStorageClient.recognizing(recorder: recorder)
     storage.list = { [summary] }
     storage.load = { _ in document }
@@ -549,39 +561,40 @@ final class ReceiptRecognitionCenterTests: XCTestCase {
     return document
   }
 
-  private nonisolated static func page() -> ReceiptPage {
-    let context = CGContext(
-      data: nil,
-      width: 1,
-      height: 1,
-      bitsPerComponent: 8,
-      bytesPerRow: 0,
-      space: CGColorSpaceCreateDeviceRGB(),
-      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-    return ReceiptPage(image: context!.makeImage()!)
+  private nonisolated static func page() throws -> ReceiptPage {
+    let context = try #require(
+      CGContext(
+        data: nil,
+        width: 1,
+        height: 1,
+        bitsPerComponent: 8,
+        bytesPerRow: 0,
+        space: CGColorSpaceCreateDeviceRGB(),
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+    return ReceiptPage(image: try #require(context.makeImage()))
   }
 
   // MARK: Asking about tax and tip
 
-  func testRecognizedReceiptAsksAboutMissingTaxAndTip() async throws {
+  @Test func recognizedReceiptAsksAboutMissingTaxAndTip() async throws {
     let center = ReceiptRecognitionCenter.testing(
       parsingClient: .reading(.fixture(items: ["Coffee": 4.5])))
 
     let document = try await recognize(with: center)
 
-    XCTAssertEqual(document.presentation.unconfirmedAdjustments, [.tax, .tip])
+    #expect(document.presentation.unconfirmedAdjustments == [.tax, .tip])
   }
 
-  func testRecognizedReceiptWithTaxAndTipAsksNothing() async throws {
+  @Test func recognizedReceiptWithTaxAndTipAsksNothing() async throws {
     let center = ReceiptRecognitionCenter.testing(
       parsingClient: .reading(.fixture(items: ["Coffee": 4.5], tax: 0.40, tip: 1)))
 
     let document = try await recognize(with: center)
 
-    XCTAssertNil(document.presentation.unconfirmedAdjustments)
+    #expect(document.presentation.unconfirmedAdjustments == nil)
   }
 
-  func testRescanDoesNotAskAboutEnteredTip() async throws {
+  @Test func rescanDoesNotAskAboutEnteredTip() async throws {
     let scan = ReceiptScan(pages: [])
     var previous = ReceiptDraft.fixture(items: ["Coffee": 4.5], id: scan.id)
     previous.tip = 1
@@ -592,15 +605,16 @@ final class ReceiptRecognitionCenterTests: XCTestCase {
     let outcome = await center.recognize(scan, replacing: stored).outcome
 
     guard case .recognized(let document) = outcome else {
-      return XCTFail("Expected a recognized receipt")
+      Issue.record("Expected a recognized receipt")
+      return
     }
-    XCTAssertEqual(document.presentation.unconfirmedAdjustments, [.tax])
+    #expect(document.presentation.unconfirmedAdjustments == [.tax])
   }
 
   private func recognize(with center: ReceiptRecognitionCenter) async throws -> ReceiptDocument {
     let outcome = await center.recognize(ReceiptScan(pages: [])).outcome
     guard case .recognized(let document) = outcome else {
-      XCTFail("Expected a recognized receipt")
+      Issue.record("Expected a recognized receipt")
       throw CancellationError()
     }
     return document

@@ -1,43 +1,40 @@
-import XCTest
+import Foundation
+import UIKit
+import XCUIAutomation
 
 /// Launches the app into a screenshot scenario and waits on what it draws. `StoreScreenshots`
 /// builds on it.
-class ScenarioTestCase: XCTestCase {
+@MainActor
+class ScenarioCapture {
   /// The highlight the app records once a scenario's screen is in place. It matches
   /// `ScreenshotHighlights.readyName` in the app.
   static let readyHighlight = "scenario-ready"
 
-  /// Where the running app records highlighted frames.
-  private var highlights: URL?
-
-  override func setUp() {
-    super.setUp()
-    continueAfterFailure = false
-  }
-
-  override func tearDown() async throws {
-    await MainActor.run { XCUIDevice.shared.appearance = .light }
-  }
-
-  /// Where captures go and the scene the app stages, which `make target` passes. A test run any
-  /// other way skips.
-  func makeEnvironment(_ target: String) throws -> (output: URL, receipt: String) {
+  /// Where captures go and the scene the app stages, which `make previews` passes. Without them,
+  /// the captures don't run.
+  nonisolated static let environment: (output: URL, receipt: String)? = {
     let environment = ProcessInfo.processInfo.environment
     guard let output = environment["SCREENSHOTS_OUTPUT"],
       let receipt = environment["SCREENSHOTS_RECEIPT"]
-    else { throw XCTSkip("Run through make \(target).") }
+    else { return nil }
     return (URL(filePath: output, directoryHint: .isDirectory), receipt)
+  }()
+
+  /// Where the running app records highlighted frames.
+  private var highlights: URL?
+
+  isolated deinit {
+    XCUIDevice.shared.appearance = .light
   }
 
   /// Launches the app into `scenario` in `appearance`, recording highlighted frames to
   /// `highlights`.
-  @MainActor
   func launch(
     scenario: String,
     receipt: String,
     highlights: URL,
-    appearance: Appearance = .light,
-    arguments: [String] = []
+    appearance: Appearance,
+    arguments: [String]
   ) -> XCUIApplication {
     try? FileManager.default.removeItem(at: highlights)
     self.highlights = highlights
@@ -94,7 +91,6 @@ class ScenarioTestCase: XCTestCase {
 
   /// Writes the app as `<name>-failure.png` and its accessibility tree as
   /// `<name>-failure.txt`, for working out why a capture failed.
-  @MainActor
   func writeFailure(of app: XCUIApplication, named name: String, to directory: URL) throws {
     try capture(of: app).write(to: directory.appending(path: "\(name)-failure.png"))
     try Data(app.debugDescription.utf8).write(
@@ -102,7 +98,6 @@ class ScenarioTestCase: XCTestCase {
   }
 
   /// A PNG of the screen showing `app`, upright.
-  @MainActor
   func capture(of app: XCUIApplication) -> Data {
     screenshot(of: app).pngData() ?? Data()
   }
@@ -111,7 +106,6 @@ class ScenarioTestCase: XCTestCase {
   /// even while the app runs on the inner one, and the inner display's pixels come back in the
   /// panel's native portrait orientation with only `imageOrientation` saying so, which
   /// `pngData()` ignores. Redrawing applies it.
-  @MainActor
   func screenshot(of app: XCUIApplication) -> UIImage {
     let window = app.windows.firstMatch.frame.size
     let images = XCUIScreen.screens.map { $0.screenshot().image }
@@ -126,9 +120,9 @@ class ScenarioTestCase: XCTestCase {
     }
   }
 
+  /// Lets the app run for `seconds`, as animations settle.
   func settle(for seconds: TimeInterval) {
-    let settled = XCTestExpectation(description: "Animations settle")
-    _ = XCTWaiter.wait(for: [settled], timeout: seconds)
+    RunLoop.current.run(until: .now.addingTimeInterval(seconds))
   }
 }
 

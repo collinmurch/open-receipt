@@ -1,52 +1,52 @@
-import XCTest
+import Testing
 
 @testable import SplitKit
 @testable import open_receipt
 
 @MainActor
-final class SavedPeopleModelTests: XCTestCase {
-  func testIncludingContactAdoptsItsPaymentDefaults() async throws {
+struct SavedPeopleModelTests {
+  @Test func includingContactAdoptsItsPaymentDefaults() async throws {
     let model = makeModel()
 
     let included = await model.include(avery)
 
-    let person = try XCTUnwrap(included)
-    XCTAssertEqual(person.paymentMethods.venmo?.recipient, venmoPhone)
-    XCTAssertEqual(person.paymentMethods.iMessage?.recipient, iMessagePhone)
+    let person = try #require(included)
+    #expect(person.paymentMethods.venmo?.recipient == venmoPhone)
+    #expect(person.paymentMethods.iMessage?.recipient == iMessagePhone)
   }
 
-  func testAdoptContactPaymentDefaultsFillsMissingMethods() async throws {
+  @Test func adoptContactPaymentDefaultsFillsMissingMethods() async throws {
     let model = makeModel()
     try await saveLinkedPerson(in: model)
 
     await model.adoptContactPaymentDefaults(from: client)
 
-    let saved = try XCTUnwrap(model.people.first)
-    XCTAssertEqual(saved.paymentMethods.venmo?.recipient, venmoPhone)
-    XCTAssertEqual(saved.paymentMethods.iMessage?.recipient, iMessagePhone)
+    let saved = try #require(model.people.first)
+    #expect(saved.paymentMethods.venmo?.recipient == venmoPhone)
+    #expect(saved.paymentMethods.iMessage?.recipient == iMessagePhone)
   }
 
-  func testAdoptContactPaymentDefaultsKeepsExistingVenmo() async throws {
+  @Test func adoptContactPaymentDefaultsKeepsExistingVenmo() async throws {
     let model = makeModel()
     try await saveLinkedPerson(in: model, venmo: .init(username: "avery"))
 
     await model.adoptContactPaymentDefaults(from: client)
 
-    let saved = try XCTUnwrap(model.people.first)
-    XCTAssertEqual(saved.paymentMethods.venmo?.recipient.kind, .username)
-    XCTAssertEqual(saved.paymentMethods.venmo?.recipient.value, "avery")
-    XCTAssertEqual(saved.paymentMethods.iMessage?.recipient, iMessagePhone)
+    let saved = try #require(model.people.first)
+    #expect(saved.paymentMethods.venmo?.recipient.kind == .username)
+    #expect(saved.paymentMethods.venmo?.recipient.value == "avery")
+    #expect(saved.paymentMethods.iMessage?.recipient == iMessagePhone)
   }
 
-  func testDeleteRemovesPersonFromList() async throws {
+  @Test func deleteRemovesPersonFromList() async throws {
     let model = makeModel()
     let included = await model.include(name: "Sam")
-    let person = try XCTUnwrap(included)
+    let person = try #require(included)
 
     let didDelete = await model.delete(person)
 
-    XCTAssertTrue(didDelete)
-    XCTAssertTrue(model.people.isEmpty)
+    #expect(didDelete)
+    #expect(model.people.isEmpty)
   }
 
   private let phone = "646-555-0100"
@@ -71,7 +71,7 @@ final class SavedPeopleModelTests: XCTestCase {
   }
 
   private func makeModel() -> SavedPeopleModel {
-    SavedPeopleModel(storage: PeopleFileStorage(rootURL: isolatedDirectory()))
+    SavedPeopleModel(storage: .isolated())
   }
 
   private func saveLinkedPerson(
@@ -79,10 +79,10 @@ final class SavedPeopleModelTests: XCTestCase {
     venmo: Person.Venmo? = nil
   ) async throws {
     let included = await model.include(name: avery.displayName)
-    var person = try XCTUnwrap(included)
+    var person = try #require(included)
     person.contactIdentifier = avery.identifier
     person.paymentMethods.venmo = venmo
     let saved = await model.save(person)
-    XCTAssertNotNil(saved)
+    #expect(saved != nil)
   }
 }

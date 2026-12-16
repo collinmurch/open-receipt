@@ -1,11 +1,15 @@
-import XCTest
+import Foundation
+import Testing
+import UIKit
+import XCUIAutomation
 
 /// Captures App Store screens from scripted app states. Run through `make previews`, which
 /// passes `SCREENSHOTS_OUTPUT` and `SCREENSHOTS_RECEIPT`. Each shot is written in light and dark
-/// appearance as a PNG beside JSON manifests that `ScreenshotComposer` reads.
-final class StoreScreenshots: ScenarioTestCase {
-  @MainActor
-  func testReading() throws {
+/// appearance as a PNG beside JSON manifests that `ScreenshotComposer` reads. Each test is named
+/// for what `make previews of=` calls it.
+@Suite(.serialized, .enabled(if: ScenarioCapture.environment != nil, "Run through make previews."))
+final class StoreScreenshots: ScenarioCapture {
+  @Test func reading() throws {
     let rows = 8
     try capture(
       name: "02-reading",
@@ -15,12 +19,11 @@ final class StoreScreenshots: ScenarioTestCase {
     ) { app in
       let label = app.descendants(matching: .any)
         .matching(NSPredicate(format: "label CONTAINS %@", "\(rows) items")).firstMatch
-      XCTAssertTrue(label.waitForExistence(timeout: 10), "\(rows) items never appeared")
+      try #require(label.waitForExistence(timeout: 10), "\(rows) items never appeared")
     }
   }
 
-  @MainActor
-  func testSplit() throws {
+  @Test func split() throws {
     try capture(name: "03-split", scenario: "split", highlight: "receipt-participants") { app in
       try self.waitForHighlight("receipt-participants")
       for name in ["Jillian", "Will"] {
@@ -29,16 +32,14 @@ final class StoreScreenshots: ScenarioTestCase {
     }
   }
 
-  @MainActor
-  func testRequests() throws {
+  @Test func requests() throws {
     try capture(name: "04-requests", scenario: "requests", highlight: "request-Jillian") { app in
       try self.waitForHighlight("request-Jillian")
       self.scrollPaymentsToEnd(app)
     }
   }
 
-  @MainActor
-  func testShare() throws {
+  @Test func share() throws {
     try capture(
       name: "05-share",
       scenario: "groupShare",
@@ -46,15 +47,13 @@ final class StoreScreenshots: ScenarioTestCase {
       arguments: ["-groupShareIncludesEveryBreakdown", "YES"])
   }
 
-  @MainActor
-  func testLibrary() throws {
+  @Test func library() throws {
     try capture(
       name: "01-library", scenario: "library", highlight: "library-row-Comedy Cellar")
   }
 
   /// The receipt being read for the App Store search result, in the header's colors.
-  @MainActor
-  func testSearch() throws {
+  @Test func search() throws {
     let rows = 8
     try capture(
       name: "search",
@@ -67,15 +66,14 @@ final class StoreScreenshots: ScenarioTestCase {
     ) { app in
       let label = app.descendants(matching: .any)
         .matching(NSPredicate(format: "label CONTAINS %@", "\(rows) items")).firstMatch
-      XCTAssertTrue(label.waitForExistence(timeout: 10), "\(rows) items never appeared")
+      try #require(label.waitForExistence(timeout: 10), "\(rows) items never appeared")
     }
   }
 
   /// Everyone's breakdown slips for the App Store header, which the app draws itself. They are
   /// written to `breakdowns` beside the appearance directories.
-  @MainActor
-  func testHeader() throws {
-    let (output, receipt) = try makeEnvironment("previews")
+  @Test func header() throws {
+    let (output, receipt) = try #require(Self.environment)
     let directory = output.appending(path: "breakdowns", directoryHint: .isDirectory)
     try? FileManager.default.removeItem(at: directory)
     let app = XCUIApplication()
@@ -100,8 +98,7 @@ final class StoreScreenshots: ScenarioTestCase {
   private static let artworkStyle = "mint/blue"
 
   /// The in-app purchase's review screenshot, which App Review sees instead of customers.
-  @MainActor
-  func testPaywall() throws {
+  @Test func paywall() throws {
     try capture(
       name: "06-paywall", scenario: "paywall", highlight: "unlimited-reading-purchase")
   }
@@ -110,7 +107,6 @@ final class StoreScreenshots: ScenarioTestCase {
   /// `highlight`, and writes the screen with its manifests. Each appearance gets its own launch
   /// because changing XCUIDevice's appearance under a running app never reaches iPhone Duo's
   /// inner display.
-  @MainActor
   private func capture(
     name: String,
     scenario: String,
@@ -118,7 +114,7 @@ final class StoreScreenshots: ScenarioTestCase {
     arguments: [String] = [],
     prepare: (XCUIApplication) throws -> Void = { _ in }
   ) throws {
-    let (root, receipt) = try makeEnvironment("previews")
+    let (root, receipt) = try #require(Self.environment)
     let highlights = root.appending(path: "\(name).highlights.json")
     for appearance in Appearance.allCases {
       let directory = root.appending(path: appearance.rawValue, directoryHint: .isDirectory)
@@ -155,7 +151,6 @@ final class StoreScreenshots: ScenarioTestCase {
 
   /// The screen once `highlight` has stopped moving, retaken if it moves while the screenshot is
   /// taken, so the frame the composer lifts matches the pixels under it.
-  @MainActor
   private func settledScreenshot(of app: XCUIApplication, highlight: String) throws -> UIImage {
     for _ in 0..<3 {
       let frame = try waitForStableHighlight(highlight)
@@ -167,7 +162,6 @@ final class StoreScreenshots: ScenarioTestCase {
 
   /// Scrolls the payments page just far enough to bring its group breakdown button out from under
   /// the page switcher, unless that would scroll the page's top away.
-  @MainActor
   private func scrollPaymentsToEnd(_ app: XCUIApplication) {
     let button = app.buttons["Share Group Breakdown"].firstMatch
     let switcher = app.tabBars.firstMatch

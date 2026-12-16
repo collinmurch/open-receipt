@@ -1,10 +1,10 @@
-import XCTest
+import Testing
 
 @testable import SplitKit
 @testable import open_receipt
 
-final class PaymentMethodsDraftTests: XCTestCase {
-  func testUneditedDraftAppliesSavedMethods() {
+struct PaymentMethodsDraftTests {
+  @Test func uneditedDraftAppliesSavedMethods() {
     let saved = Person.PaymentMethods(
       defaultMethod: .cashApp,
       venmo: .init(username: "sam"),
@@ -14,10 +14,10 @@ final class PaymentMethodsDraftTests: XCTestCase {
 
     PaymentMethodsDraft(saved).apply(to: &methods)
 
-    XCTAssertEqual(methods, saved)
+    #expect(methods == saved)
   }
 
-  func testBlankFieldsRemoveMethods() {
+  @Test func blankFieldsRemoveMethods() {
     var methods = Person.PaymentMethods(
       venmo: .init(username: "sam"),
       cashApp: .init(cashtag: "sam"),
@@ -29,12 +29,12 @@ final class PaymentMethodsDraftTests: XCTestCase {
 
     draft.apply(to: &methods)
 
-    XCTAssertNil(methods.venmo)
-    XCTAssertNil(methods.cashApp)
-    XCTAssertNil(methods.iMessage)
+    #expect(methods.venmo == nil)
+    #expect(methods.cashApp == nil)
+    #expect(methods.iMessage == nil)
   }
 
-  func testContactRecipientKeepsTypedUsername() {
+  @Test func contactRecipientKeepsTypedUsername() {
     var methods = Person.PaymentMethods()
     var draft = PaymentMethodsDraft(methods)
     draft.venmoRecipient = .phoneNumber("5551234567")
@@ -42,31 +42,30 @@ final class PaymentMethodsDraftTests: XCTestCase {
 
     draft.apply(to: &methods)
 
-    XCTAssertEqual(
-      methods.venmo, .init(recipient: .phoneNumber("5551234567"), customUsername: "sam"))
+    #expect(methods.venmo == .init(recipient: .phoneNumber("5551234567"), customUsername: "sam"))
   }
 
-  func testSuggestPicksContactRecipients() {
+  @Test func suggestPicksContactRecipients() {
     var draft = PaymentMethodsDraft(Person.PaymentMethods())
 
     draft.suggest(from: contact, unlessSetIn: Person.PaymentMethods())
 
-    XCTAssertEqual(draft.venmoRecipient, .phoneNumber("5551234567"))
-    XCTAssertEqual(draft.iMessageRecipient, .phoneNumber("5551234567"))
+    #expect(draft.venmoRecipient == .phoneNumber("5551234567"))
+    #expect(draft.iMessageRecipient == .phoneNumber("5551234567"))
   }
 
-  func testSuggestKeepsWhatWasTyped() {
+  @Test func suggestKeepsWhatWasTyped() {
     var draft = PaymentMethodsDraft(Person.PaymentMethods())
     draft.venmoUsername = "sam"
     draft.customIMessageRecipient = "sam@example.com"
 
     draft.suggest(from: contact, unlessSetIn: Person.PaymentMethods())
 
-    XCTAssertNil(draft.venmoRecipient)
-    XCTAssertNil(draft.iMessageRecipient)
+    #expect(draft.venmoRecipient == nil)
+    #expect(draft.iMessageRecipient == nil)
   }
 
-  func testSuggestSkipsSavedMethods() {
+  @Test func suggestSkipsSavedMethods() {
     let saved = Person.PaymentMethods(
       venmo: .init(username: "sam"),
       iMessage: .init(recipient: .init(kind: .custom, value: "sam@example.com")))
@@ -76,8 +75,8 @@ final class PaymentMethodsDraftTests: XCTestCase {
 
     draft.suggest(from: contact, unlessSetIn: saved)
 
-    XCTAssertNil(draft.venmoRecipient)
-    XCTAssertNil(draft.iMessageRecipient)
+    #expect(draft.venmoRecipient == nil)
+    #expect(draft.iMessageRecipient == nil)
   }
 
   private var contact: ContactSummary {
@@ -87,42 +86,42 @@ final class PaymentMethodsDraftTests: XCTestCase {
       phoneNumbers: [.init(label: nil, value: "5551234567")])
   }
 
-  func testEmptyCashtagIsBlank() {
+  @Test func emptyCashtagIsBlank() {
     var draft = PaymentMethodsDraft(Person.PaymentMethods())
     draft.cashtag = " $ "
 
-    XCTAssertTrue(draft.isBlank(.cashApp))
+    #expect(draft.isBlank(.cashApp))
   }
 
-  func testTypedCashtagIsNotBlank() {
+  @Test func typedCashtagIsNotBlank() {
     var draft = PaymentMethodsDraft(Person.PaymentMethods())
     draft.cashtag = "sam"
 
-    XCTAssertFalse(draft.isBlank(.cashApp))
+    #expect(!draft.isBlank(.cashApp))
   }
 
-  func testEmptyVenmoUsernameIsBlank() {
+  @Test func emptyVenmoUsernameIsBlank() {
     var draft = PaymentMethodsDraft(Person.PaymentMethods())
     draft.venmoUsername = "@"
 
-    XCTAssertTrue(draft.isBlank(.venmo))
+    #expect(draft.isBlank(.venmo))
   }
 
-  func testVenmoContactRecipientIsNotBlank() {
+  @Test func venmoContactRecipientIsNotBlank() {
     var draft = PaymentMethodsDraft(Person.PaymentMethods())
     draft.venmoRecipient = .phoneNumber("5551234567")
 
-    XCTAssertFalse(draft.isBlank(.venmo))
+    #expect(!draft.isBlank(.venmo))
   }
 
-  func testEmptyIMessageRecipientIsBlank() {
+  @Test func emptyIMessageRecipientIsBlank() {
     var draft = PaymentMethodsDraft(Person.PaymentMethods())
     draft.customIMessageRecipient = " "
 
-    XCTAssertTrue(draft.isBlank(.iMessage))
+    #expect(draft.isBlank(.iMessage))
   }
 
-  func testNoMethodIsNeverBlank() {
-    XCTAssertFalse(PaymentMethodsDraft(Person.PaymentMethods()).isBlank(.none))
+  @Test func noMethodIsNeverBlank() {
+    #expect(!PaymentMethodsDraft(Person.PaymentMethods()).isBlank(.none))
   }
 }

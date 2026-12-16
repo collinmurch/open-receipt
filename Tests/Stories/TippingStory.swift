@@ -1,9 +1,10 @@
-import XCTest
+import Testing
 
 /// As the person who paid, I want the tip split along with the bill, so that everyone pays their
 /// part of it, whether I choose it now or wrote it on the receipt.
-final class TippingStory: StoryTestCase {
-  func testAChosenTipIsAddedToTheTotal() {
+@Suite(.serialized)
+final class TippingStory: Story {
+  @Test func aChosenTipIsAddedToTheTotal() {
     startAsNewUser(reading: "comedy-cellar")
     tap("New Receipt")
     tap("Import")
@@ -17,7 +18,7 @@ final class TippingStory: StoryTestCase {
     see("Comedy Cellar, Sep 26, $303.23")
   }
 
-  func testATipWrittenInAfterPrintingIsFilledIn() {
+  @Test func aTipWrittenInAfterPrintingIsFilledIn() {
     startAsNewUser(reading: "comedy-cellar-tipped")
     tap("New Receipt")
     tap("Import")

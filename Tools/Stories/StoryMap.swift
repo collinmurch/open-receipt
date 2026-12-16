@@ -1,11 +1,12 @@
 // Which stories run which lines of the app, so `make e2e` runs only the stories a change reaches.
 // Every run keeps the map up to date, so nothing has to be measured separately.
 //
-//   story-map begin <map> <e2e> [all | <story>[/<test>]]
+//   story-map begin <map> <e2e> <simulators> [all | <story>[/<test>]]
 //       Notes the watched files as this run tests them, empties <e2e>'s coverage and results for
 //       the run, and prints the `-only-testing:` arguments for the stories a change since the
-//       last run reaches, saying why each one runs. It prints nothing when no story needs to.
-//       `all` runs every story, and a story's name runs that one.
+//       last run reaches, saying why each one runs: a line for each simulator, which share the
+//       stories by how many tests each has. It prints nothing when no story needs to. `all` runs
+//       every story, and a story's name runs that one.
 //   story-map finish <map> <e2e> <derived data>
 //       Lists the run's failures from <e2e>/results.xcresult, and takes in the lines each story
 //       that passed ran, as the app noted them in <e2e>/coverage/<Story>/. Then moves what the
@@ -234,13 +235,15 @@ func report(_ results: URL) throws -> Set<String> {
   for test in cases where test.result == "Failed" {
     let name = test.nodeIdentifier ?? test.name
     print("\n\(name.hasSuffix("()") ? String(name.dropLast(2)) : name) failed")
-    for failure in test.children ?? [] where failure.nodeType == "Failure Message" {
+    // Results merged from several simulators hold each failure under the device it ran on.
+    for failure in test.all where failure.nodeType == "Failure Message" {
       if let location = failure.sourceLocation {
         let path = relativePath(location.filePath) ?? location.filePath
         print("  at \(path):\(location.lineNumber)")
       }
       let message =
-        failure.name.hasPrefix("failed - ") ? String(failure.name.dropFirst(9)) : failure.name
+        failure.name.hasPrefix("Issue recorded: ")
+        ? String(failure.name.dropFirst("Issue recorded: ".count)) : failure.name
       let lines = message.split(separator: "\n", omittingEmptySubsequences: false)
       print(lines.map { "  " + $0 }.joined(separator: "\n"))
     }
@@ -261,7 +264,7 @@ func report(_ results: URL) throws -> Set<String> {
 /// How many tests a story has.
 func testCount(of story: String, in root: URL) throws -> Int {
   try String(contentsOf: root.appending(path: "Tests/Stories/\(story).swift"), encoding: .utf8)
-    .matches(of: #/func test\w*\(/#).count
+    .matches(of: #/@Test func \w+\(/#).count
 }
 
 func load(_ paths: Paths) throws -> StoryMap {
@@ -438,6 +441,26 @@ func run(_ executable: String, _ arguments: [String]) throws -> String {
 
 // MARK: Main
 
+/// The `-only-testing:` arguments for each of `simulators`, which share `tests`, each a story or
+/// one of its tests, so that each runs about as many tests as the others. A story's tests stay
+/// on one simulator, since a story passes only when every test it has passes in one run.
+func shares(of tests: [String], among simulators: Int, in root: URL) -> [String] {
+  let sized = tests.map { test in
+    (test: test, size: test.contains("/") ? 1 : (try? testCount(of: test, in: root)) ?? 1)
+  }
+  var shares = Array(repeating: (size: 0, tests: [String]()), count: max(1, simulators))
+  for (test, size) in sized.sorted(by: { ($0.size, $1.test) > ($1.size, $0.test) }) {
+    guard let smallest = shares.indices.min(by: { shares[$0].size < shares[$1].size }) else {
+      continue
+    }
+    shares[smallest].size += size
+    shares[smallest].tests.append(test)
+  }
+  return shares.filter { !$0.tests.isEmpty }.map { share in
+    share.tests.map { "-only-testing:Stories/\($0)" }.joined(separator: " ")
+  }
+}
+
 func explain(_ line: String) {
   FileHandle.standardError.write(Data((line + "\n").utf8))
 }
@@ -445,7 +468,7 @@ func explain(_ line: String) {
 func usage() -> Never {
   explain(
     """
-    usage: story-map begin <map> <e2e> [all | <story>[/<test>]]
+    usage: story-map begin <map> <e2e> <simulators> [all | <story>[/<test>]]
            story-map finish <map> <e2e> <derived data>
     """)
   exit(2)
@@ -463,24 +486,27 @@ let e2e = Run(folder: url(arguments[2]))
 try FileManager.default.createDirectory(at: paths.map, withIntermediateDirectories: true)
 switch arguments[0] {
 case "begin":
-  guard arguments.count <= 4 else { usage() }
+  guard (4...5).contains(arguments.count), let simulators = Int(arguments[3]) else { usage() }
   let selection = try begin(paths, e2e: e2e, root: root)
-  let picked = arguments.count == 4 ? arguments[3] : nil
+  let picked = arguments.count == 5 ? arguments[4] : nil
+  var tests: [String] = []
   if picked == "all" {
-    print("-only-testing:Stories")
+    tests = try storyClasses(in: root)
   } else if let picked {
-    print("-only-testing:Stories/\(picked)")
+    // Xcode names a test by its function, parentheses and all.
+    tests = [picked.contains("/") && !picked.hasSuffix(")") ? "\(picked)()" : picked]
   } else if let reason = selection.all {
     explain("Every story, since \(reason).")
-    print("-only-testing:Stories")
+    tests = try storyClasses(in: root)
   } else if selection.stories.isEmpty {
     explain("No story reaches what changed since the last run. all=1 runs every one.")
   } else {
     for (story, reason) in selection.stories.sorted(by: { $0.key < $1.key }) {
       explain("\(story), since \(reason).")
-      print("-only-testing:Stories/\(story)")
+      tests.append(story)
     }
   }
+  for share in shares(of: tests, among: simulators, in: root) { print(share) }
 case "finish":
   guard arguments.count == 4 else { usage() }
   try finish(paths, e2e: e2e, derived: url(arguments[3]))

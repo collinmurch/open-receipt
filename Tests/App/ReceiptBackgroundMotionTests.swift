@@ -1,38 +1,37 @@
-import XCTest
+import Foundation
+import Testing
 
 @testable import open_receipt
 
-final class ReceiptBackgroundMotionTests: XCTestCase {
+struct ReceiptBackgroundMotionTests {
   private let start = Date(timeIntervalSinceReferenceDate: 1_000)
 
-  func testStartsFromRestingFrame() {
+  @Test func startsFromRestingFrame() {
     let motion = ReceiptBackgroundMotion(origin: start)
 
-    XCTAssertEqual(motion.phase(at: start), 0, accuracy: 0.0001)
+    #expect(abs(motion.phase(at: start)) < 0.0001)
   }
 
-  func testDriftsAfterStarting() {
+  @Test func driftsAfterStarting() {
     let motion = ReceiptBackgroundMotion(origin: start)
 
-    XCTAssertNotEqual(motion.phase(at: start.addingTimeInterval(2)), 0)
+    #expect(motion.phase(at: start.addingTimeInterval(2)) != 0)
   }
 
-  func testRepeatsEachPeriod() {
+  @Test func repeatsEachPeriod() {
     let motion = ReceiptBackgroundMotion(origin: start)
     let date = start.addingTimeInterval(5)
+    let later = date.addingTimeInterval(ReceiptBackgroundMotion.period)
 
-    XCTAssertEqual(
-      motion.phase(at: date),
-      motion.phase(at: date.addingTimeInterval(ReceiptBackgroundMotion.period)),
-      accuracy: 0.0001)
+    #expect(abs(motion.phase(at: later) - motion.phase(at: date)) < 0.0001)
   }
 
-  func testSameSeedLaysOutTheSameWash() {
+  @Test func sameSeedLaysOutTheSameWash() {
     let seed = UUID()
     let first = ReceiptBackgroundMotion(seed: seed).pattern
     let second = ReceiptBackgroundMotion(seed: seed).pattern
 
-    XCTAssertEqual(first.leadingStart, second.leadingStart)
-    XCTAssertEqual(first.trailingEnd, second.trailingEnd)
+    #expect(first.leadingStart == second.leadingStart)
+    #expect(first.trailingEnd == second.trailingEnd)
   }
 }

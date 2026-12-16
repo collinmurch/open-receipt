@@ -1,18 +1,19 @@
-import XCTest
+import Foundation
+import Testing
 
 @testable import open_receipt
 
 @MainActor
-final class ContactPhotosTests: XCTestCase {
-  func testLoadedPhotoIsKept() async {
+struct ContactPhotosTests {
+  @Test func loadedPhotoIsKept() async {
     let photos = ContactPhotos(client: makeClient { _ in Data([1, 2, 3]) })
 
     await photos.load("1")
 
-    XCTAssertEqual(photos["1"], Data([1, 2, 3]))
+    #expect(photos["1"] == Data([1, 2, 3]))
   }
 
-  func testPhotoIsFetchedOnce() async {
+  @Test func photoIsFetchedOnce() async {
     let fetches = CallCounter()
     let photos = ContactPhotos(
       client: makeClient { _ in
@@ -24,10 +25,10 @@ final class ContactPhotosTests: XCTestCase {
     await photos.load("1")
 
     let count = fetches.value
-    XCTAssertEqual(count, 1)
+    #expect(count == 1)
   }
 
-  func testFailedFetchIsTriedAgain() async {
+  @Test func failedFetchIsTriedAgain() async {
     let fetches = CallCounter()
     let photos = ContactPhotos(
       client: makeClient { _ in
@@ -39,10 +40,10 @@ final class ContactPhotosTests: XCTestCase {
     await photos.load("1")
 
     let count = fetches.value
-    XCTAssertEqual(count, 2)
+    #expect(count == 2)
   }
 
-  func testPhotoIsNotFetchedWithoutContactsAccess() async {
+  @Test func photoIsNotFetchedWithoutContactsAccess() async {
     let fetches = CallCounter()
     let photos = ContactPhotos(
       client: makeClient(status: .denied) { _ in
@@ -53,14 +54,14 @@ final class ContactPhotosTests: XCTestCase {
     await photos.load("1")
 
     let count = fetches.value
-    XCTAssertEqual(count, 0)
-    XCTAssertNil(photos["1"])
+    #expect(count == 0)
+    #expect(photos["1"] == nil)
   }
 
-  func testMissingIdentifierHasNoPhoto() {
+  @Test func missingIdentifierHasNoPhoto() {
     let photos = ContactPhotos(client: makeClient { _ in Data([1]) })
 
-    XCTAssertNil(photos[nil])
+    #expect(photos[nil] == nil)
   }
 
   private func makeClient(

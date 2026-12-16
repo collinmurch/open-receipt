@@ -1,22 +1,22 @@
 import ReceiptKit
-import XCTest
+import Testing
 
 @testable import SplitKit
 @testable import open_receipt
 
-final class ReceiptSummaryTests: XCTestCase {
-  func testTheLibraryShowsAnOlderReceiptsCalculatedTotal() throws {
+struct ReceiptSummaryTests {
+  @Test func theLibraryShowsAnOlderReceiptsCalculatedTotal() throws {
     var document = try Self.saved(Self.manualDraft(items: [10]))
     document.receipt?.amounts.calculated = nil
     document.receipt?.amounts.total = DecimalString(Money.zero)
 
-    XCTAssertEqual(try ReceiptSummary(document).total, 10)
+    #expect(try ReceiptSummary(document).total == 10)
   }
 
-  func testTheLibraryShowsAnEnteredTotal() throws {
+  @Test func theLibraryShowsAnEnteredTotal() throws {
     let document = try Self.saved(ReceiptDraft.fixture(total: 35))
 
-    XCTAssertEqual(try ReceiptSummary(document).total, 35)
+    #expect(try ReceiptSummary(document).total == 35)
   }
 
   /// A receipt being entered by hand, with an item for each of `items`.

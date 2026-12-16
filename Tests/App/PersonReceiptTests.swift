@@ -1,60 +1,60 @@
+import Foundation
 import ReceiptKit
-import XCTest
+import Testing
 
 @testable import SplitKit
 @testable import open_receipt
 
-@MainActor
-final class PersonReceiptTests: XCTestCase {
-  func testOwedIsPersonsShare() throws {
+struct PersonReceiptTests {
+  @Test func owedIsPersonsShare() throws {
     let sam = Person.fixture(name: "Sam")
     var draft = ReceiptDraft.fixture(items: ["Sandwich": 6, "Coffee": 4], tax: 1)
     let participant = draft.addPerson(sam)
     draft.items[0].participantIDs = [participant.id]
     draft.items[1].participantIDs = [draft.ownerID]
 
-    let receipt = try XCTUnwrap(make(draft, person: sam, people: [sam]))
+    let receipt = try #require(make(draft, person: sam, people: [sam]))
 
-    XCTAssertEqual(receipt.owed ?? 0, 6.6)
-    XCTAssertEqual(receipt.currency, "USD")
+    #expect(receipt.owed ?? 0 == 6.6)
+    #expect(receipt.currency == "USD")
   }
 
-  func testOwedIsNilWhileItemsAreUnassigned() throws {
+  @Test func owedIsNilWhileItemsAreUnassigned() throws {
     let sam = Person.fixture(name: "Sam")
     var draft = ReceiptDraft.fixture(items: ["Sandwich": 6, "Coffee": 4], tax: 1)
     let participant = draft.addPerson(sam)
     draft.items[0].participantIDs = [participant.id]
 
-    let receipt = try XCTUnwrap(make(draft, person: sam, people: [sam]))
+    let receipt = try #require(make(draft, person: sam, people: [sam]))
 
-    XCTAssertNil(receipt.owed)
+    #expect(receipt.owed == nil)
   }
 
-  func testPersonNotOnReceiptIsLeftOut() {
+  @Test func personNotOnReceiptIsLeftOut() {
     let sam = Person.fixture(name: "Sam")
     let alex = Person.fixture(name: "Alex")
     var draft = ReceiptDraft.fixture(items: ["Sandwich": 6, "Coffee": 4], tax: 1)
     draft.addPerson(alex)
 
-    XCTAssertNil(make(draft, person: sam, people: [sam, alex]))
+    #expect(make(draft, person: sam, people: [sam, alex]) == nil)
   }
 
-  func testLegacyParticipantMatchesByName() {
+  @Test func legacyParticipantMatchesByName() {
     let sam = Person.fixture(name: "Sam")
     var draft = ReceiptDraft.fixture(items: ["Sandwich": 6, "Coffee": 4], tax: 1)
     draft.addManualParticipant(named: "Sam")
     var document = ReceiptDocument.pending(id: draft.id).updating(from: draft)
     document.split?.participants[1].personID = nil
 
-    XCTAssertNotNil(
+    #expect(
       PersonReceipt.make(
         summary: .fixture(id: draft.id),
         document: document,
         person: sam,
-        people: [sam]))
+        people: [sam]) != nil)
   }
 
-  func testDeletedContactMatchesReaddedPerson() throws {
+  @Test func deletedContactMatchesReaddedPerson() throws {
     let deleted = Person.fixture(name: "Sam", contactIdentifier: "contact-1")
     let readded = Person.fixture(name: "Sam", contactIdentifier: "contact-1")
     var draft = ReceiptDraft.fixture(items: ["Sandwich": 6, "Coffee": 4], tax: 1)
@@ -62,12 +62,12 @@ final class PersonReceiptTests: XCTestCase {
     draft.items[0].participantIDs = [participant.id]
     draft.items[1].participantIDs = [draft.ownerID]
 
-    let receipt = try XCTUnwrap(make(draft, person: readded, people: [readded]))
+    let receipt = try #require(make(draft, person: readded, people: [readded]))
 
-    XCTAssertEqual(receipt.owed ?? 0, 6.6)
+    #expect(receipt.owed ?? 0 == 6.6)
   }
 
-  func testOwedAddsLegacyAndLinkedParticipantsForSamePerson() throws {
+  @Test func owedAddsLegacyAndLinkedParticipantsForSamePerson() throws {
     let sam = Person.fixture(name: "Sam")
     var draft = ReceiptDraft.fixture(items: ["Sandwich": 6, "Coffee": 4], tax: 1)
     let legacy = draft.addManualParticipant(named: "Sam")
@@ -77,25 +77,25 @@ final class PersonReceiptTests: XCTestCase {
     var document = ReceiptDocument.pending(id: draft.id).updating(from: draft)
     document.split?.participants[1].personID = nil
 
-    let receipt = try XCTUnwrap(
+    let receipt = try #require(
       PersonReceipt.make(
         summary: .fixture(id: draft.id),
         document: document,
         person: sam,
         people: [sam]))
 
-    XCTAssertEqual(receipt.owed ?? 0, 11)
+    #expect(receipt.owed ?? 0 == 11)
   }
 
-  func testCurrentUserIsNotMatched() {
+  @Test func currentUserIsNotMatched() {
     let owner = Person.fixture(name: "Alex", contactIdentifier: "me")
     var draft = ReceiptDraft.fixture(items: ["Sandwich": 6, "Coffee": 4], tax: 1)
     draft.setOwner(ReceiptOwner(contactIdentifier: "me", displayName: "Alex"))
 
-    XCTAssertNil(make(draft, person: owner, people: [owner]))
+    #expect(make(draft, person: owner, people: [owner]) == nil)
   }
 
-  func testLoadSkipsUnreadAndUnavailableReceipts() async {
+  @Test func loadSkipsUnreadAndUnavailableReceipts() async {
     let sam = Person.fixture(name: "Sam")
     var draft = ReceiptDraft.fixture(items: ["Sandwich": 6, "Coffee": 4], tax: 1)
     draft.addPerson(sam)
@@ -112,10 +112,10 @@ final class PersonReceiptTests: XCTestCase {
       people: [sam],
       storage: makeStorage { _ in document })
 
-    XCTAssertEqual(receipts.map(\.id), [draft.id])
+    #expect(receipts.map(\.id) == [draft.id])
   }
 
-  func testLoadSkipsReceiptsThatFailToLoad() async {
+  @Test func loadSkipsReceiptsThatFailToLoad() async {
     let sam = Person.fixture(name: "Sam")
 
     let receipts = await PersonReceipt.load(
@@ -124,10 +124,10 @@ final class PersonReceiptTests: XCTestCase {
       people: [sam],
       storage: makeStorage { _ in throw TestError.failed })
 
-    XCTAssertTrue(receipts.isEmpty)
+    #expect(receipts.isEmpty)
   }
 
-  func testLoadSkipsReceiptsWithoutThePersonUnloaded() async {
+  @Test func loadSkipsReceiptsWithoutThePersonUnloaded() async {
     let sam = Person.fixture(name: "Sam")
     let loads = CallCounter()
 
@@ -141,53 +141,53 @@ final class PersonReceiptTests: XCTestCase {
       })
 
     let count = loads.value
-    XCTAssertTrue(receipts.isEmpty)
-    XCTAssertEqual(count, 0)
+    #expect(receipts.isEmpty)
+    #expect(count == 0)
   }
 
-  func testSummaryMayIncludeSavedPersonOnReceipt() throws {
+  @Test func summaryMayIncludeSavedPersonOnReceipt() throws {
     let sam = Person.fixture(name: "Sam")
     var draft = ReceiptDraft.fixture(items: ["Sandwich": 6, "Coffee": 4], tax: 1)
     draft.addPerson(sam)
     let document = ReceiptDocument.pending(id: draft.id).updating(from: draft)
 
-    XCTAssertTrue(try ReceiptSummary(document).mayInclude(sam))
+    #expect(try ReceiptSummary(document).mayInclude(sam))
   }
 
-  func testSummaryExcludesSavedPersonNotOnReceipt() throws {
+  @Test func summaryExcludesSavedPersonNotOnReceipt() throws {
     var draft = ReceiptDraft.fixture(items: ["Sandwich": 6, "Coffee": 4], tax: 1)
     draft.addPerson(.fixture(name: "Alex"))
     let document = ReceiptDocument.pending(id: draft.id).updating(from: draft)
 
-    XCTAssertFalse(try ReceiptSummary(document).mayInclude(.fixture(name: "Sam")))
+    #expect(try !ReceiptSummary(document).mayInclude(.fixture(name: "Sam")))
   }
 
-  func testSummaryMayIncludeReaddedPersonForSameContact() throws {
+  @Test func summaryMayIncludeReaddedPersonForSameContact() throws {
     var draft = ReceiptDraft.fixture(items: ["Sandwich": 6, "Coffee": 4], tax: 1)
     draft.addPerson(.fixture(name: "Sam", contactIdentifier: "contact-1"))
     let document = ReceiptDocument.pending(id: draft.id).updating(from: draft)
 
-    XCTAssertTrue(
+    #expect(
       try ReceiptSummary(document).mayInclude(
         .fixture(name: "Sam", contactIdentifier: "contact-1")))
   }
 
-  func testSummaryExcludesOwnerContact() throws {
+  @Test func summaryExcludesOwnerContact() throws {
     var draft = ReceiptDraft.fixture(items: ["Sandwich": 6, "Coffee": 4], tax: 1)
     draft.setOwner(ReceiptOwner(contactIdentifier: "me", displayName: "Alex"))
     let document = ReceiptDocument.pending(id: draft.id).updating(from: draft)
 
-    XCTAssertFalse(
-      try ReceiptSummary(document).mayInclude(.fixture(name: "Alex", contactIdentifier: "me")))
+    #expect(
+      try !ReceiptSummary(document).mayInclude(.fixture(name: "Alex", contactIdentifier: "me")))
   }
 
-  func testSummaryMayIncludeAnyoneWithUnlinkedParticipant() throws {
+  @Test func summaryMayIncludeAnyoneWithUnlinkedParticipant() throws {
     var draft = ReceiptDraft.fixture(items: ["Sandwich": 6, "Coffee": 4], tax: 1)
     draft.addManualParticipant(named: "Sam")
     var document = ReceiptDocument.pending(id: draft.id).updating(from: draft)
     document.split?.participants[1].personID = nil
 
-    XCTAssertTrue(try ReceiptSummary(document).mayInclude(.fixture(name: "Sam")))
+    #expect(try ReceiptSummary(document).mayInclude(.fixture(name: "Sam")))
   }
 
   private func make(_ draft: ReceiptDraft, person: Person, people: [Person]) -> PersonReceipt? {

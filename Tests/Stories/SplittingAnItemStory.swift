@@ -1,9 +1,10 @@
-import XCTest
+import Testing
 
 /// As the person who paid, I want to split one item into parts, so that people who shared it
 /// each pay for theirs, and to put them back together if I change my mind.
-final class SplittingAnItemStory: StoryTestCase {
-  func testAnItemSplitsIntoPartsThatAddUpToItAndGoBackTogether() {
+@Suite(.serialized)
+final class SplittingAnItemStory: Story {
+  @Test func anItemSplitsIntoPartsThatAddUpToItAndGoBackTogether() {
     startAsNewUser(reading: "comedy-cellar")
     importReceipt()
 

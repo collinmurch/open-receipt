@@ -1,95 +1,60 @@
 import CoreGraphics
 import Foundation
 import ImageIO
-import XCTest
+import Testing
 
 @testable import ReceiptKit
 
-final class ReceiptImageNormalizerTests: XCTestCase {
-  func testNormalizesUpMirroredOrientation() throws {
-    try assertNormalizationMatchesImageIO(.upMirrored)
-  }
-
-  func testNormalizesDownOrientation() throws {
-    try assertNormalizationMatchesImageIO(.down)
-  }
-
-  func testNormalizesDownMirroredOrientation() throws {
-    try assertNormalizationMatchesImageIO(.downMirrored)
-  }
-
-  func testNormalizesLeftOrientation() throws {
-    try assertNormalizationMatchesImageIO(.left)
-  }
-
-  func testNormalizesRightOrientationAndSwapsDimensions() throws {
+struct ReceiptImageNormalizerTests {
+  @Test(
+    arguments: [
+      .upMirrored, .down, .downMirrored, .left, .leftMirrored, .right, .rightMirrored,
+    ] as [CGImagePropertyOrientation])
+  func normalizesAsImageIODoes(_ orientation: CGImagePropertyOrientation) throws {
     let image = try makeImage()
-    let normalized = try XCTUnwrap(
-      ReceiptImageNormalizer.normalized(image, orientation: .right))
 
-    XCTAssertEqual(normalized.width, image.height)
-    XCTAssertEqual(normalized.height, image.width)
-    try assertNormalizationMatchesImageIO(.right)
+    let normalized = try #require(
+      ReceiptImageNormalizer.normalized(image, orientation: orientation))
+
+    let expected = try imageIONormalized(image, orientation: orientation)
+    #expect(normalized.width == expected.width)
+    #expect(normalized.height == expected.height)
+    #expect(try rgbaData(normalized) == rgbaData(expected))
   }
 
-  func testNormalizesLeftMirroredOrientationAndSwapsDimensions() throws {
+  @Test(arguments: [.left, .leftMirrored, .right, .rightMirrored] as [CGImagePropertyOrientation])
+  func quarterTurnSwapsDimensions(_ orientation: CGImagePropertyOrientation) throws {
     let image = try makeImage()
-    let normalized = try XCTUnwrap(
-      ReceiptImageNormalizer.normalized(image, orientation: .leftMirrored))
 
-    XCTAssertEqual(normalized.width, image.height)
-    XCTAssertEqual(normalized.height, image.width)
-    try assertNormalizationMatchesImageIO(.leftMirrored)
+    let normalized = try #require(
+      ReceiptImageNormalizer.normalized(image, orientation: orientation))
+
+    #expect(normalized.width == image.height)
+    #expect(normalized.height == image.width)
   }
 
-  func testNormalizesRightMirroredOrientation() throws {
-    try assertNormalizationMatchesImageIO(.rightMirrored)
-  }
-
-  func testUpOrientationReturnsOriginalImage() throws {
+  @Test func upOrientationReturnsOriginalImage() throws {
     let image = try makeImage()
-    let normalized = try XCTUnwrap(
-      ReceiptImageNormalizer.normalized(image, orientation: .up))
+    let normalized = try #require(ReceiptImageNormalizer.normalized(image, orientation: .up))
 
-    XCTAssertTrue(normalized === image)
+    #expect(normalized === image)
   }
 
-  func testDownscaleLimitsLongestSide() throws {
+  @Test func downscaleLimitsLongestSide() throws {
     let image = try makeImage(width: 300, height: 1200)
 
-    let scaled = try XCTUnwrap(ReceiptImageNormalizer.downscaled(image, maxPixelDimension: 600))
+    let scaled = try #require(ReceiptImageNormalizer.downscaled(image, maxPixelDimension: 600))
 
-    XCTAssertEqual(scaled.width, 150)
-    XCTAssertEqual(scaled.height, 600)
+    #expect(scaled.width == 150)
+    #expect(scaled.height == 600)
   }
 
-  func testDownscaleKeepsImageThatFits() throws {
+  @Test func downscaleKeepsImageThatFits() throws {
     let image = try makeImage(width: 300, height: 400)
 
-    let scaled = try XCTUnwrap(ReceiptImageNormalizer.downscaled(image, maxPixelDimension: 600))
+    let scaled = try #require(ReceiptImageNormalizer.downscaled(image, maxPixelDimension: 600))
 
-    XCTAssertTrue(scaled === image)
-  }
-
-  private func assertNormalizationMatchesImageIO(
-    _ orientation: CGImagePropertyOrientation,
-    file: StaticString = #filePath,
-    line: UInt = #line
-  ) throws {
-    let image = try makeImage()
-    let actual = try XCTUnwrap(
-      ReceiptImageNormalizer.normalized(image, orientation: orientation),
-      file: file,
-      line: line)
-    let expected = try imageIONormalized(image, orientation: orientation)
-
-    XCTAssertEqual(actual.width, expected.width, file: file, line: line)
-    XCTAssertEqual(actual.height, expected.height, file: file, line: line)
-    XCTAssertEqual(
-      Array(try rgbaData(actual)),
-      Array(try rgbaData(expected)),
-      file: file,
-      line: line)
+    #expect(scaled === image)
   }
 
   private func makeImage() throws -> CGImage {
@@ -101,8 +66,8 @@ final class ReceiptImageNormalizerTests: XCTestCase {
       255, 0, 255, 255,
       255, 255, 0, 255,
     ]
-    let provider = try XCTUnwrap(CGDataProvider(data: Data(pixels) as CFData))
-    return try XCTUnwrap(
+    let provider = try #require(CGDataProvider(data: Data(pixels) as CFData))
+    return try #require(
       CGImage(
         width: 3,
         height: 2,
@@ -122,28 +87,28 @@ final class ReceiptImageNormalizerTests: XCTestCase {
     orientation: CGImagePropertyOrientation
   ) throws -> CGImage {
     let data = NSMutableData()
-    let destination = try XCTUnwrap(
+    let destination = try #require(
       CGImageDestinationCreateWithData(data, "public.tiff" as CFString, 1, nil))
     CGImageDestinationAddImage(
       destination,
       image,
       [kCGImagePropertyOrientation: orientation.rawValue] as CFDictionary)
-    XCTAssertTrue(CGImageDestinationFinalize(destination))
+    #expect(CGImageDestinationFinalize(destination))
 
-    let source = try XCTUnwrap(CGImageSourceCreateWithData(data, nil))
+    let source = try #require(CGImageSourceCreateWithData(data, nil))
     let options =
       [
         kCGImageSourceCreateThumbnailFromImageAlways: true,
         kCGImageSourceCreateThumbnailWithTransform: true,
         kCGImageSourceThumbnailMaxPixelSize: max(image.width, image.height),
       ] as CFDictionary
-    return try XCTUnwrap(CGImageSourceCreateThumbnailAtIndex(source, 0, options))
+    return try #require(CGImageSourceCreateThumbnailAtIndex(source, 0, options))
   }
 
   private func rgbaData(_ image: CGImage) throws -> Data {
     var data = Data(count: image.width * image.height * 4)
     try data.withUnsafeMutableBytes { bytes in
-      let context = try XCTUnwrap(
+      let context = try #require(
         CGContext(
           data: bytes.baseAddress,
           width: image.width,
@@ -159,7 +124,7 @@ final class ReceiptImageNormalizerTests: XCTestCase {
   }
 
   private func makeImage(width: Int, height: Int) throws -> CGImage {
-    let context = try XCTUnwrap(
+    let context = try #require(
       CGContext(
         data: nil,
         width: width,
@@ -170,6 +135,6 @@ final class ReceiptImageNormalizerTests: XCTestCase {
         bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
     context.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
     context.fill(CGRect(x: 0, y: 0, width: width, height: height))
-    return try XCTUnwrap(context.makeImage())
+    return try #require(context.makeImage())
   }
 }

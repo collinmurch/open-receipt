@@ -1,9 +1,10 @@
-import XCTest
+import Testing
 
 /// As someone trying the app, I want a few free reads before I pay, and I want a read that fails
 /// to cost me nothing, so that I only pay once I know it works.
-final class FreeReadsStory: StoryTestCase {
-  func testAReadThatFailsGivesItsFreeReadBack() {
+@Suite(.serialized)
+final class FreeReadsStory: Story {
+  @Test func aReadThatFailsGivesItsFreeReadBack() {
     startAsNewUser(reading: "service-unavailable", "comedy-cellar")
 
     tap("New Receipt")
@@ -14,7 +15,7 @@ final class FreeReadsStory: StoryTestCase {
     dontSee("Free Reads Left")
   }
 
-  func testTryingAFailedReadAgainUsesOneFreeRead() {
+  @Test func tryingAFailedReadAgainUsesOneFreeRead() {
     startAsNewUser(reading: "service-unavailable", "comedy-cellar")
     tap("New Receipt")
     tap("Import")

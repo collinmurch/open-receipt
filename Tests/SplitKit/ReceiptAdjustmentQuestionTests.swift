@@ -1,235 +1,236 @@
+import Foundation
 import ReceiptKit
-import XCTest
+import Testing
 
 @testable import SplitKit
 
-final class ReceiptAdjustmentQuestionTests: XCTestCase {
-  func testNewDraftAsksNothing() {
+struct ReceiptAdjustmentQuestionTests {
+  @Test func newDraftAsksNothing() {
     let draft = ReceiptDraft.fixture(items: ["Coffee": 4.5])
 
-    XCTAssertTrue(draft.unconfirmedAdjustments.isEmpty)
+    #expect(draft.unconfirmedAdjustments.isEmpty)
   }
 
-  func testAsksAboutMissingTaxAndTip() {
+  @Test func asksAboutMissingTaxAndTip() {
     var draft = ReceiptDraft.fixture(items: ["Coffee": 4.5])
 
     draft.askAboutMissingAdjustments()
 
-    XCTAssertEqual(draft.unconfirmedAdjustments, [.tax, .tip])
+    #expect(draft.unconfirmedAdjustments == [.tax, .tip])
   }
 
-  func testDoesNotAskAboutTaxThatWasFound() {
+  @Test func doesNotAskAboutTaxThatWasFound() {
     var draft = ReceiptDraft.fixture(items: ["Coffee": 4.5], tax: 0.40)
 
     draft.askAboutMissingAdjustments()
 
-    XCTAssertEqual(draft.unconfirmedAdjustments, [.tip])
+    #expect(draft.unconfirmedAdjustments == [.tip])
   }
 
-  func testNeverAsksAboutSavings() {
+  @Test func neverAsksAboutSavings() {
     var draft = ReceiptDraft.fixture(items: ["Coffee": 4.5])
 
     draft.askAboutMissingAdjustments()
 
-    XCTAssertFalse(draft.unconfirmedAdjustments.contains(.savings))
+    #expect(!draft.unconfirmedAdjustments.contains(.savings))
   }
 
-  func testConfirmingRecordsAmount() {
+  @Test func confirmingRecordsAmount() {
     var draft = ReceiptDraft.fixture(items: ["Coffee": 4.5])
     draft.askAboutMissingAdjustments()
 
     draft.confirm(.tip, amount: 0.90)
 
-    XCTAssertEqual(draft.tip, 0.90)
+    #expect(draft.tip == 0.90)
   }
 
-  func testConfirmingStopsAsking() {
+  @Test func confirmingStopsAsking() {
     var draft = ReceiptDraft.fixture(items: ["Coffee": 4.5])
     draft.askAboutMissingAdjustments()
 
     draft.confirm(.tax, amount: 0.40)
 
-    XCTAssertEqual(draft.unconfirmedAdjustments, [.tip])
+    #expect(draft.unconfirmedAdjustments == [.tip])
   }
 
-  func testConfirmingRaisesTotalThatAddedUp() {
+  @Test func confirmingRaisesTotalThatAddedUp() {
     var draft = ReceiptDraft.fixture(items: ["Coffee": 4.5])
     draft.askAboutMissingAdjustments()
 
     draft.confirm(.tip, amount: 0.90)
 
-    XCTAssertEqual(draft.total, 5.40)
+    #expect(draft.total == 5.40)
   }
 
-  func testConfirmingLeavesTotalThatDidNotAddUp() {
+  @Test func confirmingLeavesTotalThatDidNotAddUp() {
     var draft = ReceiptDraft.fixture(items: ["Coffee": 4.5], total: 4.90)
     draft.askAboutMissingAdjustments()
 
     draft.confirm(.tax, amount: 0.40)
 
-    XCTAssertEqual(draft.total, 4.90)
-    XCTAssertTrue(draft.balance.isBalanced)
+    #expect(draft.total == 4.90)
+    #expect(draft.balance.isBalanced)
   }
 
-  func testStoppingAskingStopsAsking() {
+  @Test func stoppingAskingStopsAsking() {
     var draft = ReceiptDraft.fixture(items: ["Coffee": 4.5])
     draft.askAboutMissingAdjustments()
 
     draft.stopAsking(about: .tax)
 
-    XCTAssertEqual(draft.unconfirmedAdjustments, [.tip])
+    #expect(draft.unconfirmedAdjustments == [.tip])
   }
 
-  func testStoppingAskingRecordsNothing() {
+  @Test func stoppingAskingRecordsNothing() {
     var draft = ReceiptDraft.fixture(items: ["Coffee": 4.5])
     draft.askAboutMissingAdjustments()
 
     draft.stopAsking(about: .tax)
 
-    XCTAssertFalse(draft.adjustments.contains(.tax))
+    #expect(!draft.adjustments.contains(.tax))
   }
 
-  func testStoppingAskingLeavesTotal() {
+  @Test func stoppingAskingLeavesTotal() {
     var draft = ReceiptDraft.fixture(items: ["Coffee": 4.5])
     draft.askAboutMissingAdjustments()
 
     draft.stopAsking(about: .tip)
 
-    XCTAssertEqual(draft.total, 4.50)
+    #expect(draft.total == 4.50)
   }
 
-  func testAnsweringChangesTheDraft() {
+  @Test func answeringChangesTheDraft() {
     var draft = ReceiptDraft.fixture(items: ["Coffee": 4.5])
     draft.askAboutMissingAdjustments()
     let before = draft
 
     draft.stopAsking(about: .tip)
 
-    XCTAssertNotEqual(draft, before)
+    #expect(draft != before)
   }
 
-  func testImpliedTaxIsWhatTotalHasBeyondSubtotal() {
+  @Test func impliedTaxIsWhatTotalHasBeyondSubtotal() {
     let draft = ReceiptDraft.fixture(items: ["Coffee": 4.5], total: 4.90)
 
-    XCTAssertEqual(draft.impliedTax, 0.40)
+    #expect(draft.impliedTax == 0.40)
   }
 
-  func testNoImpliedTaxWhenTotalAddsUp() {
+  @Test func noImpliedTaxWhenTotalAddsUp() {
     let draft = ReceiptDraft.fixture(items: ["Coffee": 4.5])
 
-    XCTAssertNil(draft.impliedTax)
+    #expect(draft.impliedTax == nil)
   }
 
-  func testNoImpliedTaxWhenTotalIsLess() {
+  @Test func noImpliedTaxWhenTotalIsLess() {
     let draft = ReceiptDraft.fixture(items: ["Coffee": 4.5], total: 4)
 
-    XCTAssertNil(draft.impliedTax)
+    #expect(draft.impliedTax == nil)
   }
 
-  func testNoImpliedTaxWhenSubtotalMissesAnItem() {
+  @Test func noImpliedTaxWhenSubtotalMissesAnItem() {
     let draft = ReceiptDraft.fixture(items: ["Coffee": 4.5], subtotal: 6.50, total: 7)
 
-    XCTAssertNil(draft.impliedTax)
+    #expect(draft.impliedTax == nil)
   }
 
-  func testImpliedTipIsWhatTotalHasBeyondSubtotalAndTax() {
+  @Test func impliedTipIsWhatTotalHasBeyondSubtotalAndTax() {
     let draft = ReceiptDraft.fixture(items: ["Coffee": 10], tax: 1, total: 13)
 
-    XCTAssertEqual(draft.impliedTip, 2)
+    #expect(draft.impliedTip == 2)
   }
 
-  func testImpliedTipIgnoresItemsThatMissTheSubtotal() {
+  @Test func impliedTipIgnoresItemsThatMissTheSubtotal() {
     let draft = ReceiptDraft.fixture(items: ["Coffee": 10], subtotal: 12, tax: 1, total: 15)
 
-    XCTAssertEqual(draft.impliedTip, 2)
+    #expect(draft.impliedTip == 2)
   }
 
-  func testNoImpliedTipWhenTotalAddsUp() {
+  @Test func noImpliedTipWhenTotalAddsUp() {
     let draft = ReceiptDraft.fixture(items: ["Coffee": 10], tax: 1)
 
-    XCTAssertNil(draft.impliedTip)
+    #expect(draft.impliedTip == nil)
   }
 
-  func testNoImpliedTipWithoutPrintedSubtotal() {
+  @Test func noImpliedTipWithoutPrintedSubtotal() {
     let draft = ReceiptDraft.fixture(items: ["Coffee": 10], subtotal: 0, total: 12)
 
-    XCTAssertNil(draft.impliedTip)
+    #expect(draft.impliedTip == nil)
   }
 
-  func testNoImpliedTaxWithoutPrintedSubtotal() {
+  @Test func noImpliedTaxWithoutPrintedSubtotal() {
     let draft = ReceiptDraft.fixture(items: ["Coffee": 4.5], subtotal: 0, total: 4.90)
 
-    XCTAssertNil(draft.impliedTax)
+    #expect(draft.impliedTax == nil)
   }
 
-  func testNoImpliedTaxWithoutItems() {
+  @Test func noImpliedTaxWithoutItems() {
     let draft = ReceiptDraft(receipt: ParsedReceipt(subtotal: 4.50, total: 4.90))
 
-    XCTAssertNil(draft.impliedTax)
+    #expect(draft.impliedTax == nil)
   }
 
-  func testAsksNothingWithoutItems() {
+  @Test func asksNothingWithoutItems() {
     var draft = ReceiptDraft(receipt: ParsedReceipt(total: 4.90))
 
     draft.askAboutMissingAdjustments()
 
-    XCTAssertTrue(draft.unconfirmedAdjustments.isEmpty)
+    #expect(draft.unconfirmedAdjustments.isEmpty)
   }
 
-  func testAsksNothingWhenItemsHaveNoPrices() {
+  @Test func asksNothingWhenItemsHaveNoPrices() {
     var draft = ReceiptDraft(
       receipt: ParsedReceipt(
         total: 4.90, items: [ReceiptItem(description: "Coffee", quantity: 1, lineTotal: 0)]))
 
     draft.askAboutMissingAdjustments()
 
-    XCTAssertTrue(draft.unconfirmedAdjustments.isEmpty)
+    #expect(draft.unconfirmedAdjustments.isEmpty)
   }
 
-  func testAsksWhenTotalWasNotRead() {
+  @Test func asksWhenTotalWasNotRead() {
     var draft = ReceiptDraft.fixture(items: ["Coffee": 4.5], total: 0)
 
     draft.askAboutMissingAdjustments()
 
-    XCTAssertEqual(draft.unconfirmedAdjustments, [.tax, .tip])
+    #expect(draft.unconfirmedAdjustments == [.tax, .tip])
   }
 
-  func testConfirmingRaisesTotalThatWasNotRead() {
+  @Test func confirmingRaisesTotalThatWasNotRead() {
     var draft = ReceiptDraft.fixture(items: ["Coffee": 4.5], total: 0)
     draft.askAboutMissingAdjustments()
 
     draft.confirm(.tip, amount: 0.90)
 
-    XCTAssertEqual(draft.total, 5.40)
+    #expect(draft.total == 5.40)
   }
 
-  func testUnconfirmedAdjustmentsSurviveRoundTrip() throws {
+  @Test func unconfirmedAdjustmentsSurviveRoundTrip() throws {
     var draft = ReceiptDraft.fixture(items: ["Coffee": 4.5])
     draft.askAboutMissingAdjustments()
     let document = ReceiptDocument.pending(id: draft.id).updating(from: draft)
 
     let loaded = try ReceiptDraft(document: document)
 
-    XCTAssertEqual(loaded.unconfirmedAdjustments, [.tax, .tip])
+    #expect(loaded.unconfirmedAdjustments == [.tax, .tip])
   }
 
-  func testNothingToAskIsLeftOutOfDocument() {
+  @Test func nothingToAskIsLeftOutOfDocument() {
     let draft = ReceiptDraft.fixture(items: ["Coffee": 4.5])
 
     let document = ReceiptDocument.pending(id: draft.id).updating(from: draft)
 
-    XCTAssertNil(document.presentation.unconfirmedAdjustments)
+    #expect(document.presentation.unconfirmedAdjustments == nil)
   }
 
-  func testDocumentSavedBeforeQuestionsAsksNothing() throws {
+  @Test func documentSavedBeforeQuestionsAsksNothing() throws {
     var draft = ReceiptDraft.fixture(items: ["Coffee": 4.5])
     draft.askAboutMissingAdjustments()
     let document = ReceiptDocument.pending(id: draft.id).updating(from: draft)
     let encoder = JSONEncoder()
     encoder.dateEncodingStrategy = .iso8601
-    var json = try XCTUnwrap(
+    var json = try #require(
       JSONSerialization.jsonObject(with: encoder.encode(document)) as? [String: Any])
-    var presentation = try XCTUnwrap(json["presentation"] as? [String: Any])
+    var presentation = try #require(json["presentation"] as? [String: Any])
     presentation.removeValue(forKey: "unconfirmedAdjustments")
     json["presentation"] = presentation
     let decoder = JSONDecoder()
@@ -238,6 +239,6 @@ final class ReceiptAdjustmentQuestionTests: XCTestCase {
     let legacy = try decoder.decode(
       ReceiptDocument.self, from: JSONSerialization.data(withJSONObject: json))
 
-    XCTAssertTrue(try ReceiptDraft(document: legacy).unconfirmedAdjustments.isEmpty)
+    #expect(try ReceiptDraft(document: legacy).unconfirmedAdjustments.isEmpty)
   }
 }

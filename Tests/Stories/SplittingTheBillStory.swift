@@ -1,9 +1,10 @@
-import XCTest
+import Testing
 
 /// As the person who paid, I want to give each item to whoever had it, so that everyone pays for
 /// what they had, with their part of the tax.
-final class SplittingTheBillStory: StoryTestCase {
-  func testEachPersonPaysForWhatTheyHad() {
+@Suite(.serialized)
+final class SplittingTheBillStory: Story {
+  @Test func eachPersonPaysForWhatTheyHad() {
     startAsNewUser(reading: "comedy-cellar")
     importReceipt()
 

@@ -57,6 +57,8 @@ SIM_PHOTO            = $(ASSETS)/Receipts/example-receipt.jpg
 # The read fixtures make sim e2e=1 reads, as a story's reads= names them.
 comma                := ,
 space                := $(subst ,, )
+# A bare ( inside a function call reads as one that never closes.
+open_paren           := (
 STORY_READS          = $(subst $(space),:,$(foreach read,$(subst $(comma), ,$(or $(reads),comedy-cellar)),$(abspath Tests/Stories/Reads/$(read).json)))
 SCREENSHOT_OUTPUT    = $(ASSETS)/Previews
 DEVICE_STATE         = $(BUILD_DIR)/simulator/device-state
@@ -64,7 +66,7 @@ DUO_PREVIEW_NAME     = iPhone Duo
 DUO_PREVIEW_SIMULATOR = platform=iOS Simulator,name=$(DUO_PREVIEW_NAME),OS=latest
 # The App Store shots iPhone Duo also gets, each captured both folded on its cover display and
 # unfolded on its inner one. The header, search, and paywall art is iPhone's alone.
-DUO_PREVIEW_SHOTS    = Library Reading Split Requests Share
+DUO_PREVIEW_SHOTS    = library reading split requests share
 # The scenarios make sim launches into. Breakdowns only writes slips for make previews.
 SCENARIOS            = $(filter-out breakdowns,$(shell awk '/enum Kind/,/^    }/' App/ScreenshotScenario.swift | grep -oE 'case [a-zA-Z]+' | cut -d' ' -f2))
 # Matches ScreenshotHighlights.readyName, which the app records once a scenario is staged.
@@ -97,39 +99,28 @@ ASC_ISSUER_ID ?=
 ASC_KEY_PATH  ?=
 ASC_AUTH_FLAGS = $(if $(strip $(ASC_KEY_PATH)),-authenticationKeyPath "$(ASC_KEY_PATH)" -authenticationKeyID "$(ASC_KEY_ID)" -authenticationKeyIssuerID "$(ASC_ISSUER_ID)",)
 
-# only= names an XCTest class, or class/test, and runs from whichever test folder holds it:
-# App on the simulator, ReceiptKit and ReceiptLab through SPM.
-ONLY_CLASS     = $(firstword $(subst /, ,$(only)))
-ONLY_FOLDER   := $(if $(only),$(notdir $(patsubst %/,%,$(dir $(firstword $(shell grep -lE '^[[:space:]]*(final )?class $(ONLY_CLASS)[:[:space:]]' Tests/*/*.swift))))))
+# only= names a suite, or suite/test, and runs from whichever test folder holds it: App on the
+# simulator, the rest through SPM. Xcode names a test by its function, parentheses and all.
+ONLY_SUITE     = $(firstword $(subst /, ,$(only)))
+ONLY_TEST      = $(if $(findstring /,$(only)),$(if $(findstring $(open_paren),$(only)),$(only),$(only)()),$(only))
+ONLY_FOLDER   := $(if $(only),$(notdir $(patsubst %/,%,$(dir $(firstword $(shell grep -lE '^[^/]*(struct|class) $(ONLY_SUITE)[:[:space:]{]' Tests/*/*.swift))))))
 TEST_APP       = $(if $(only),$(filter App,$(ONLY_FOLDER)),$(if $(fast),,App))
 TEST_SPM       = $(if $(only),$(filter-out App,$(ONLY_FOLDER)),all)
-# Prints failures and one total. SPM runs each test bundle apart, and xcbeautify drops the lines
-# that tell a bundle's total from a class's, so only bundle totals are kept before it and added up
-# after. Running no tests fails, since it means only= named a test that doesn't exist.
-TEST_OUTPUT    = awk ' \
-	/Test Suite .(All|Selected) tests. (passed|failed)/ { top = 1 } \
-	/^[[:space:]]*Executed / { if (!top) next; top = 0 } \
-	{ print; fflush() }' | \
-	xcbeautify --quieter --disable-logging | awk ' \
-	/^Executed / { tests += $$2; failures += $$5; ran = 1; next } \
-	/Test Suite .* passed|Test run started|Test run with 0 tests|Testing started|Test Succeeded/ { next } \
-	{ print; shown = 1 } \
-	END { if (ran) printf "Ran %d test%s, %d failed.\n", tests, (tests == 1 ? "" : "s"), failures; \
-		if (tests == 0 && (ran || !shown)) { print "No tests matched." > "/dev/stderr"; exit 1 } }'
+TEST_OUTPUT    = awk -f Tools/Tests/summary.awk
 
 .DEFAULT_GOAL := help
 
 ifneq ($(and $(only),$(filter test check,$(MAKECMDGOALS))),)
   ifeq ($(ONLY_FOLDER),)
-    $(error No XCTest class named $(ONLY_CLASS) in Tests/)
+    $(error No suite named $(ONLY_SUITE) in Tests/)
   endif
   ifeq ($(ONLY_FOLDER),Stories)
-    $(error $(ONLY_CLASS) is a story. Run it with make e2e only=$(only))
+    $(error $(ONLY_SUITE) is a story. Run it with make e2e only=$(only))
   endif
 endif
 ifneq ($(and $(only),$(filter e2e,$(MAKECMDGOALS))),)
   ifneq ($(ONLY_FOLDER),Stories)
-    $(error No story named $(ONLY_CLASS) in Tests/Stories)
+    $(error No story named $(ONLY_SUITE) in Tests/Stories)
   endif
 endif
 ifneq ($(filter sim,$(MAKECMDGOALS)),)
@@ -238,14 +229,13 @@ $(ASSETS)/Icons/open-receipt-iOS-%-1024@1x.png: $(ICON)/icon.json $(wildcard $(I
 #        of=reading|split|requests|share|library|paywall|header|search limits both steps.
 .PHONY: previews
 previews: $(if $(cached),license,gen $(DEVICE_STATE)) ## Capture and compose App Store screenshots, header, and search artwork
-	@test_name="$$(echo "$(of)" | awk '{print toupper(substr($$0,1,1)) substr($$0,2)}')"; \
-	if [ -z "$(cached)" ]; then \
+	@if [ -z "$(cached)" ]; then \
 		$(if $(of),,rm -rf "$(SCREENSHOT_CAPTURES)";) \
 		$(CAPTURE) '$(SCREENSHOT_SIMULATOR)' "$(abspath $(SCREENSHOT_CAPTURES))" \
-			$(if $(of),test$$test_name) || exit $$?; \
+			$(of) || exit $$?; \
 		shots="$(DUO_PREVIEW_SHOTS)"; \
 		if [ -n "$(of)" ]; then \
-			echo " $$shots " | grep -q " $$test_name " && shots="$$test_name" || shots=""; \
+			echo " $$shots " | grep -q " $(of) " && shots="$(of)" || shots=""; \
 		fi; \
 		for pass in "0:duo-folded" "180:duo-unfolded"; do \
 			[ -n "$$shots" ] || break; \
@@ -256,7 +246,7 @@ previews: $(if $(cached),license,gen $(DEVICE_STATE)) ## Capture and compose App
 			xcrun simctl spawn "$(DUO_PREVIEW_NAME)" "$(abspath $(DEVICE_STATE))" orientation portrait || exit $$?; \
 			sleep 2; \
 			$(CAPTURE) '$(DUO_PREVIEW_SIMULATOR)' "$(abspath $(SCREENSHOT_CAPTURES))/$$directory" \
-				$$(printf 'test%s ' $$shots) || exit $$?; \
+				$$shots || exit $$?; \
 		done; \
 	elif [ ! -d "$(SCREENSHOT_CAPTURES)/light" ]; then \
 		echo "No capture in $(SCREENSHOT_CAPTURES). Run make previews first." >&2; exit 66; \
@@ -282,20 +272,22 @@ build: configuration gen ## Build the app. Set release=1 for a signed Release bu
 		ONLY_ACTIVE_ARCH=YES \
 		2>&1 | xcbeautify
 
-# Prints only failures and the final count.
+# Says what each step tests as it starts, since its output only comes at the end: what failed, and the count.
 # Flags: fast=1 runs only the SPM tests, which need no simulator.
-#        only=<class> or only=<class>/<test> runs one XCTest class or test, wherever it lives.
+#        only=<suite> or only=<suite>/<test> runs one suite or test, wherever it lives.
 .PHONY: test
 test: $(if $(TEST_APP),gen simulator,license) ## Run every test
-	@$(if $(TEST_SPM),swift test \
+	@$(if $(TEST_SPM),echo "Testing $(if $(only),$(only) in $(ONLY_FOLDER),ReceiptKit$(comma) SplitKit$(comma) and ReceiptLab)."; \
+		swift test \
 		$(if $(only),--filter '$(ONLY_FOLDER)Tests\.$(only)([^A-Za-z0-9_]|$$)') \
 		2>&1 | $(TEST_OUTPUT) || exit $$?;) \
-	$(if $(TEST_APP),xcodebuild test \
+	$(if $(TEST_APP),echo "Testing $(if $(only),$(only) in )the app on $(SIM_NAME)."; \
+		xcodebuild test \
 		-project $(PROJECT) \
 		-scheme $(SCHEME) \
 		-destination '$(SIMULATOR)' \
 		-derivedDataPath $(BUILD_DIR)/derived \
-		$(if $(only),-only-testing:'open-receiptTests/$(only)') \
+		$(if $(only),-only-testing:'open-receiptTests/$(ONLY_TEST)') \
 		2>&1 | $(TEST_OUTPUT) || exit $$?;) \
 	echo "Took $(elapsed)." >&2
 
@@ -308,29 +300,21 @@ check: lint test ## Check finished work: lint and run every test
 STORY_MAP_TOOL = $(BUILD_DIR)/tools/story-map
 STORY_FOLDERS  = $(BUILD_DIR)/story-map $(BUILD_DIR)/e2e
 
-# Runs the stories a change reaches, on clones of the stories' simulator, a few at once, and lists
-# them as they end. A failing step names its line, what was on screen, and a screenshot in
+# Runs the stories a change reaches, sharing them among a few copies of the stories' simulator at
+# once, and lists them as they end. A failing step names its line, what was on screen, and a screenshot in
 # .build/e2e/. Each run counts the lines each story runs, so the next knows which stories a change
 # reaches: those that ran a line it touches, and those that haven't passed since a change reached
 # them. Without a run before, or after a change it can't place, it runs every story.
 # Flags: all=1 runs every story.
 #        only=<story> or only=<story>/<test> runs one story, or one of its tests.
 #        workers=<N> runs that many simulators at once. The default is 2, since each one is a whole iPhone.
+#          The second and later are copies of the stories' simulator, made when first needed.
 .PHONY: e2e
 e2e: gen simulator $(STORY_MAP_TOOL) ## Run the user stories a change reaches, driving the app end to end
-	@tests="$$($(STORY_MAP_TOOL) begin $(STORY_FOLDERS) $(or $(only),$(if $(all),all)))" || exit 1; \
-	[ -n "$$tests" ] || exit 0; \
-	xcodebuild test \
-		-project $(PROJECT) \
-		-scheme Stories \
-		-destination '$(SIMULATOR)' \
-		-derivedDataPath $(BUILD_DIR)/derived \
-		-resultBundlePath $(BUILD_DIR)/e2e/results.xcresult \
-		-enableCodeCoverage YES \
-		-parallel-testing-enabled YES \
-		-parallel-testing-worker-count $(or $(workers),2) \
-		$$tests \
-		2>&1 | xcbeautify --quieter --is-ci --disable-logging; \
+	@shares="$$($(STORY_MAP_TOOL) begin $(STORY_FOLDERS) $(or $(workers),2) \
+		$(or $(only),$(if $(all),all)))" || exit 1; \
+	[ -n "$$shares" ] || exit 0; \
+	echo "$$shares" | Tools/Stories/run.sh $(PROJECT) $(BUILD_DIR)/derived $(BUILD_DIR)/e2e '$(SIM_NAME)'; \
 	status=$$?; \
 	$(STORY_MAP_TOOL) finish $(STORY_FOLDERS) $(BUILD_DIR)/derived || exit 1; \
 	echo "Took $(elapsed)." >&2; \
@@ -529,7 +513,7 @@ lint: ## Lint Swift source files and check the house rules, failing on any findi
 clean: ## Remove build artifacts, and a linked worktree's simulators
 	rm -rf $(BUILD_DIR)
 ifdef WORKTREE
-	@xcrun simctl list devices --json | jq -r --arg suffix ' ($(WORKTREE))' --arg e2e ' ($(WORKTREE) e2e)' \
-		'.devices[][] | select((.name | endswith($$suffix)) or (.name | endswith($$e2e))) | .udid' | \
+	@xcrun simctl list devices --json | jq -r --arg worktree '$(WORKTREE)' \
+		'.devices[][] | select(.name | test(" \\(\($$worktree)( e2e( [0-9]+)?)?\\)$$")) | .udid' | \
 		while read -r udid; do xcrun simctl delete "$$udid" && echo "Deleted simulator $$udid"; done
 endif

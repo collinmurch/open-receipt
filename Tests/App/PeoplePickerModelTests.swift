@@ -1,10 +1,10 @@
-import XCTest
+import Testing
 
 @testable import open_receipt
 
 @MainActor
-final class PeoplePickerModelTests: XCTestCase {
-  func testLoadRequestsAccessWhenStatusIsNotDetermined() async {
+struct PeoplePickerModelTests {
+  @Test func loadRequestsAccessWhenStatusIsNotDetermined() async {
     let model = PeoplePickerModel(
       client: .stub(
         status: .notDetermined,
@@ -13,11 +13,11 @@ final class PeoplePickerModelTests: XCTestCase {
 
     await model.load()
 
-    XCTAssertEqual(model.authorization, .limited)
-    XCTAssertEqual(model.contacts.map(\.displayName), ["Avery"])
+    #expect(model.authorization == .limited)
+    #expect(model.contacts.map(\.displayName) == ["Avery"])
   }
 
-  func testLoadFetchesAuthorizedContacts() async {
+  @Test func loadFetchesAuthorizedContacts() async {
     let model = PeoplePickerModel(
       client: .stub(
         status: .authorized,
@@ -25,31 +25,31 @@ final class PeoplePickerModelTests: XCTestCase {
 
     await model.load()
 
-    XCTAssertEqual(model.authorization, .authorized)
-    XCTAssertEqual(model.contacts.map(\.displayName), ["Morgan"])
+    #expect(model.authorization == .authorized)
+    #expect(model.contacts.map(\.displayName) == ["Morgan"])
   }
 
-  func testLoadDoesNotFetchWhenAccessIsDenied() async {
+  @Test func loadDoesNotFetchWhenAccessIsDenied() async {
     let model = PeoplePickerModel(client: .stub(status: .denied))
 
     await model.load()
 
-    XCTAssertEqual(model.authorization, .denied)
-    XCTAssertTrue(model.contacts.isEmpty)
-    XCTAssertNil(model.errorDescription)
+    #expect(model.authorization == .denied)
+    #expect(model.contacts.isEmpty)
+    #expect(model.errorDescription == nil)
   }
 
-  func testLoadDoesNotFetchWhenAccessIsRestricted() async {
+  @Test func loadDoesNotFetchWhenAccessIsRestricted() async {
     let model = PeoplePickerModel(client: .stub(status: .restricted))
 
     await model.load()
 
-    XCTAssertEqual(model.authorization, .restricted)
-    XCTAssertTrue(model.contacts.isEmpty)
-    XCTAssertNil(model.errorDescription)
+    #expect(model.authorization == .restricted)
+    #expect(model.contacts.isEmpty)
+    #expect(model.errorDescription == nil)
   }
 
-  func testSearchIsCaseInsensitive() async {
+  @Test func searchIsCaseInsensitive() async {
     let model = PeoplePickerModel(
       client: .stub(
         status: .authorized,
@@ -61,10 +61,10 @@ final class PeoplePickerModelTests: XCTestCase {
 
     model.searchText = "mORg"
 
-    XCTAssertEqual(model.filteredContacts.map(\.displayName), ["Alex Morgan"])
+    #expect(model.filteredContacts.map(\.displayName) == ["Alex Morgan"])
   }
 
-  func testResolvedContactsMergeWithoutDuplicates() async {
+  @Test func resolvedContactsMergeWithoutDuplicates() async {
     let contact = ContactSummary(identifier: "1", displayName: "Alex Morgan")
     let model = PeoplePickerModel(
       client: .stub(status: .limited, contacts: [contact]))
@@ -72,20 +72,20 @@ final class PeoplePickerModelTests: XCTestCase {
 
     _ = await model.resolveContacts(identifiers: ["1"])
 
-    XCTAssertEqual(model.contacts, [contact])
+    #expect(model.contacts == [contact])
   }
 
-  func testRequestFailureIsPresented() async {
+  @Test func requestFailureIsPresented() async {
     var client = ContactClient.stub(status: .notDetermined)
     client.requestAccess = { throw TestError.failed }
     let model = PeoplePickerModel(client: client)
 
     await model.load()
 
-    XCTAssertNotNil(model.errorDescription)
+    #expect(model.errorDescription != nil)
   }
 
-  func testReloadReplacesCachedContacts() async {
+  @Test func reloadReplacesCachedContacts() async {
     let responses = ContactResponseSequence([
       [ContactSummary(identifier: "1", displayName: "Alex")],
       [ContactSummary(identifier: "2", displayName: "Morgan")],
@@ -97,7 +97,7 @@ final class PeoplePickerModelTests: XCTestCase {
 
     await model.reload()
 
-    XCTAssertEqual(model.contacts.map(\.displayName), ["Morgan"])
+    #expect(model.contacts.map(\.displayName) == ["Morgan"])
   }
 }
 

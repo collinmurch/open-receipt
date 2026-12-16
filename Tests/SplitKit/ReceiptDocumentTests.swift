@@ -1,22 +1,22 @@
+import Foundation
 import ReceiptKit
-import XCTest
+import Testing
 
 @testable import SplitKit
 
-@MainActor
-final class ReceiptDocumentTests: XCTestCase {
-  func testDraftRoundTripPreservesReceiptValues() throws {
+struct ReceiptDocumentTests {
+  @Test func draftRoundTripPreservesReceiptValues() throws {
     let draft = makeDraft()
     let document = ReceiptDocument.pending(id: draft.id).updating(from: draft)
 
     let loadedDraft = try ReceiptDraft(document: document)
 
-    XCTAssertEqual(loadedDraft.merchantName, "Cafe")
-    XCTAssertEqual(loadedDraft.total, 11)
-    XCTAssertEqual(loadedDraft.items.first?.description, "Coffee")
+    #expect(loadedDraft.merchantName == "Cafe")
+    #expect(loadedDraft.total == 11)
+    #expect(loadedDraft.items.first?.description == "Coffee")
   }
 
-  func testDraftRoundTripPreservesParticipantsAndAssignments() throws {
+  @Test func draftRoundTripPreservesParticipantsAndAssignments() throws {
     var draft = makeDraft()
     let participant = draft.addManualParticipant(named: "Sam")
     draft.items[0].participantIDs.insert(participant.id)
@@ -24,22 +24,22 @@ final class ReceiptDocumentTests: XCTestCase {
 
     let loadedDraft = try ReceiptDraft(document: document)
 
-    XCTAssertEqual(loadedDraft.participants.map(\.displayName), ["Me", "Sam"])
-    XCTAssertEqual(loadedDraft.items[0].participantIDs, [participant.id])
+    #expect(loadedDraft.participants.map(\.displayName) == ["Me", "Sam"])
+    #expect(loadedDraft.items[0].participantIDs == [participant.id])
   }
 
-  func testDraftRoundTripPreservesOwner() throws {
+  @Test func draftRoundTripPreservesOwner() throws {
     var draft = makeDraft()
     draft.setOwner(ReceiptOwner(contactIdentifier: "me", displayName: "Alex"))
     let document = ReceiptDocument.pending(id: draft.id).updating(from: draft)
 
     let loadedDraft = try ReceiptDraft(document: document)
 
-    XCTAssertEqual(loadedDraft.currentUser?.source, .currentUser(contactIdentifier: "me"))
-    XCTAssertEqual(loadedDraft.currentUser?.displayName, "Alex")
+    #expect(loadedDraft.currentUser?.source == .currentUser(contactIdentifier: "me"))
+    #expect(loadedDraft.currentUser?.displayName == "Alex")
   }
 
-  func testDraftRoundTripPreservesGlobalPersonIdentifier() throws {
+  @Test func draftRoundTripPreservesGlobalPersonIdentifier() throws {
     var draft = makeDraft()
     let person = Person.fixture(name: "Sam")
     let participant = draft.addPerson(person)
@@ -47,30 +47,30 @@ final class ReceiptDocumentTests: XCTestCase {
 
     let loadedDraft = try ReceiptDraft(document: document)
 
-    XCTAssertEqual(loadedDraft.participant(forPersonID: person.id)?.id, participant.id)
+    #expect(loadedDraft.participant(forPersonID: person.id)?.id == participant.id)
   }
 
-  func testDraftRoundTripPreservesAdjustmentMethod() throws {
+  @Test func draftRoundTripPreservesAdjustmentMethod() throws {
     var draft = makeDraft()
     draft.adjustmentSplitMethod = .even
     let document = ReceiptDocument.pending(id: draft.id).updating(from: draft)
 
     let loadedDraft = try ReceiptDraft(document: document)
 
-    XCTAssertEqual(loadedDraft.adjustmentSplitMethod, .even)
+    #expect(loadedDraft.adjustmentSplitMethod == .even)
   }
 
-  func testDraftRoundTripPreservesAdjustmentOrder() throws {
+  @Test func draftRoundTripPreservesAdjustmentOrder() throws {
     var draft = makeDraft()
     draft.setAdjustmentOrder([.savings, .tax, .tip])
     let document = ReceiptDocument.pending(id: draft.id).updating(from: draft)
 
     let loadedDraft = try ReceiptDraft(document: document)
 
-    XCTAssertEqual(loadedDraft.adjustmentOrder, [.savings, .tax, .tip])
+    #expect(loadedDraft.adjustmentOrder == [.savings, .tax, .tip])
   }
 
-  func testDraftRoundTripPreservesSplitParts() throws {
+  @Test func draftRoundTripPreservesSplitParts() throws {
     var draft = makeDraft()
     let ids = draft.splitItem(id: draft.items[0].id, into: 2)
     let document = ReceiptDocument.pending(id: draft.id).updating(from: draft)
@@ -78,47 +78,47 @@ final class ReceiptDocumentTests: XCTestCase {
     var loadedDraft = try ReceiptDraft(
       document: decoder.decode(ReceiptDocument.self, from: encoder.encode(document)))
 
-    XCTAssertEqual(loadedDraft.splitParts(of: ids[0]).map(\.id), ids)
+    #expect(loadedDraft.splitParts(of: ids[0]).map(\.id) == ids)
     loadedDraft.recombineItem(id: ids[0])
-    XCTAssertEqual(loadedDraft.items.map(\.description), ["Coffee"])
+    #expect(loadedDraft.items.map(\.description) == ["Coffee"])
   }
 
-  func testItemWithoutSplitOriginDecodesWithNone() throws {
+  @Test func itemWithoutSplitOriginDecodesWithNone() throws {
     let draft = makeDraft()
     let document = ReceiptDocument.pending(id: draft.id).updating(from: draft)
 
     let object = try JSONSerialization.jsonObject(with: encoder.encode(document.receipt?.items[0]))
 
-    XCTAssertNil((object as? [String: Any])?["splitFrom"])
-    XCTAssertNil(document.receipt?.items[0].splitFrom)
+    #expect((object as? [String: Any])?["splitFrom"] == nil)
+    #expect(document.receipt?.items[0].splitFrom == nil)
   }
 
-  func testSplitWithoutAdjustmentOrderDecodesWithNone() throws {
+  @Test func splitWithoutAdjustmentOrderDecodesWithNone() throws {
     let draft = makeDraft()
     let document = ReceiptDocument.pending(id: draft.id).updating(from: draft)
     let data = try encoder.encode(document)
-    var json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
-    var split = try XCTUnwrap(json["split"] as? [String: Any])
+    var json = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    var split = try #require(json["split"] as? [String: Any])
     split.removeValue(forKey: "adjustmentOrder")
     json["split"] = split
 
     let legacyData = try JSONSerialization.data(withJSONObject: json)
     let decoded = try decoder.decode(ReceiptDocument.self, from: legacyData)
 
-    XCTAssertNil(decoded.split?.adjustmentOrder)
+    #expect(decoded.split?.adjustmentOrder == nil)
   }
 
-  func testDraftRoundTripPreservesCompletion() throws {
+  @Test func draftRoundTripPreservesCompletion() throws {
     var draft = makeDraft()
     draft.complete()
     let document = ReceiptDocument.pending(id: draft.id).updating(from: draft)
 
     let loadedDraft = try ReceiptDraft(document: document)
 
-    XCTAssertTrue(loadedDraft.isCompleted)
+    #expect(loadedDraft.isCompleted)
   }
 
-  func testDraftRoundTripPreservesLastRequestedDate() throws {
+  @Test func draftRoundTripPreservesLastRequestedDate() throws {
     var draft = makeDraft()
     let participant = draft.addManualParticipant(named: "Sam")
     let date = Date(timeIntervalSince1970: 1_700_000_000)
@@ -127,19 +127,17 @@ final class ReceiptDocumentTests: XCTestCase {
     let document = ReceiptDocument.pending(id: draft.id).updating(from: draft)
     let loadedDraft = try ReceiptDraft(document: document)
 
-    XCTAssertEqual(
-      loadedDraft.participants.first { $0.id == participant.id }?.lastRequestedAt,
-      date)
+    #expect(loadedDraft.participants.first { $0.id == participant.id }?.lastRequestedAt == date)
   }
 
-  func testParticipantWithoutLastRequestedDateDecodesWithNoDate() throws {
+  @Test func participantWithoutLastRequestedDateDecodesWithNoDate() throws {
     var draft = makeDraft()
     draft.addManualParticipant(named: "Sam")
     let document = ReceiptDocument.pending(id: draft.id).updating(from: draft)
     let data = try encoder.encode(document)
-    var json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
-    var split = try XCTUnwrap(json["split"] as? [String: Any])
-    var participants = try XCTUnwrap(split["participants"] as? [[String: Any]])
+    var json = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    var split = try #require(json["split"] as? [String: Any])
+    var participants = try #require(split["participants"] as? [[String: Any]])
     participants[1].removeValue(forKey: "lastRequestedAt")
     split["participants"] = participants
     json["split"] = split
@@ -147,122 +145,121 @@ final class ReceiptDocumentTests: XCTestCase {
     let legacyData = try JSONSerialization.data(withJSONObject: json)
     let decoded = try decoder.decode(ReceiptDocument.self, from: legacyData)
 
-    XCTAssertNil(decoded.split?.participants[1].lastRequestedAt)
+    #expect(decoded.split?.participants[1].lastRequestedAt == nil)
   }
 
-  func testSavingsIsStoredAsSignedAdjustment() throws {
+  @Test func savingsIsStoredAsSignedAdjustment() throws {
     var draft = makeDraft()
     draft.savings = 2
 
     let document = ReceiptDocument.pending(id: draft.id).updating(from: draft)
-    let savings = try XCTUnwrap(
-      document.receipt?.amounts.adjustments.first { $0.kind == .savings })
+    let savings = try #require(document.receipt?.amounts.adjustments.first { $0.kind == .savings })
 
-    XCTAssertEqual(savings.amount.value, "-2")
+    #expect(savings.amount.value == "-2")
   }
 
-  func testDraftRoundTripPreservesSavings() throws {
+  @Test func draftRoundTripPreservesSavings() throws {
     let draft = makeDraft()
     let document = ReceiptDocument.pending(id: draft.id).updating(from: draft)
 
     let loadedDraft = try ReceiptDraft(document: document)
 
-    XCTAssertEqual(loadedDraft.savings, 1)
+    #expect(loadedDraft.savings == 1)
   }
 
-  func testDraftRoundTripPreservesNegativeSavings() throws {
+  @Test func draftRoundTripPreservesNegativeSavings() throws {
     var draft = makeDraft()
     draft.savings = -2
     let document = ReceiptDocument.pending(id: draft.id).updating(from: draft)
 
     let loadedDraft = try ReceiptDraft(document: document)
 
-    XCTAssertEqual(loadedDraft.savings, -2)
+    #expect(loadedDraft.savings == -2)
   }
 
-  func testDraftRoundTripPreservesTipPercentage() throws {
+  @Test func draftRoundTripPreservesTipPercentage() throws {
     var draft = makeDraft()
     draft.setTipPercentage(20)
     let document = ReceiptDocument.pending(id: draft.id).updating(from: draft)
 
     let loadedDraft = try ReceiptDraft(document: document)
 
-    XCTAssertEqual(loadedDraft.tipPercentage, 20)
-    XCTAssertEqual(loadedDraft.tip, draft.tip)
+    #expect(loadedDraft.tipPercentage == 20)
+    #expect(loadedDraft.tip == draft.tip)
   }
 
-  func testDraftRoundTripKeepsEnteredTipAnAmount() throws {
+  @Test func draftRoundTripKeepsEnteredTipAnAmount() throws {
     var draft = makeDraft()
     draft.tip = 2
     let document = ReceiptDocument.pending(id: draft.id).updating(from: draft)
 
     let loadedDraft = try ReceiptDraft(document: document)
 
-    XCTAssertNil(loadedDraft.tipPercentage)
+    #expect(loadedDraft.tipPercentage == nil)
   }
 
-  func testDraftRoundTripPreservesSavingsPercentage() throws {
+  @Test func draftRoundTripPreservesSavingsPercentage() throws {
     var draft = makeDraft()
     draft.savingsPercentage = 10
     let document = ReceiptDocument.pending(id: draft.id).updating(from: draft)
 
     let loadedDraft = try ReceiptDraft(document: document)
 
-    XCTAssertTrue(loadedDraft.isSavingsPercentage)
-    XCTAssertEqual(loadedDraft.savingsPercentage, 10)
+    #expect(loadedDraft.isSavingsPercentage)
+    #expect(loadedDraft.savingsPercentage == 10)
   }
 
-  func testDraftRoundTripKeepsEnteredSavingsAnAmount() throws {
+  @Test func draftRoundTripKeepsEnteredSavingsAnAmount() throws {
     var draft = makeDraft()
     draft.addAdjustment(.savings, amount: 1)
     let document = ReceiptDocument.pending(id: draft.id).updating(from: draft)
 
     let loadedDraft = try ReceiptDraft(document: document)
 
-    XCTAssertFalse(loadedDraft.isSavingsPercentage)
+    #expect(!loadedDraft.isSavingsPercentage)
   }
 
-  func testSplitWithoutTipPercentageDecodesWithNone() throws {
+  @Test func splitWithoutTipPercentageDecodesWithNone() throws {
     var draft = makeDraft()
     draft.setTipPercentage(20)
     let document = ReceiptDocument.pending(id: draft.id).updating(from: draft)
     let data = try encoder.encode(document)
-    var json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
-    var split = try XCTUnwrap(json["split"] as? [String: Any])
+    var json = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    var split = try #require(json["split"] as? [String: Any])
     split.removeValue(forKey: "tipPercentage")
     json["split"] = split
 
     let legacyData = try JSONSerialization.data(withJSONObject: json)
     let decoded = try decoder.decode(ReceiptDocument.self, from: legacyData)
 
-    XCTAssertNil(decoded.split?.tipPercentage)
+    #expect(decoded.split?.tipPercentage == nil)
   }
 
-  func testLegacyTipMatchingOneSuggestionFollowsIt() throws {
+  @Test func legacyTipMatchingOneSuggestionFollowsIt() throws {
     let loaded = try ReceiptDraft(document: legacyDocument(itemTotal: 10, tip: 2))
 
-    XCTAssertEqual(loaded.tipPercentage, 20)
+    #expect(loaded.tipPercentage == 20)
   }
 
-  func testLegacyTipMatchingSeveralSuggestionsStaysAnAmount() throws {
+  @Test func legacyTipMatchingSeveralSuggestionsStaysAnAmount() throws {
     let loaded = try ReceiptDraft(document: legacyDocument(itemTotal: 0.05, tip: 0.01))
 
-    XCTAssertNil(loaded.tipPercentage)
+    #expect(loaded.tipPercentage == nil)
   }
 
-  func testLegacyTipMatchingNoSuggestionStaysAnAmount() throws {
+  @Test func legacyTipMatchingNoSuggestionStaysAnAmount() throws {
     let loaded = try ReceiptDraft(document: legacyDocument(itemTotal: 10, tip: 2.50))
 
-    XCTAssertNil(loaded.tipPercentage)
+    #expect(loaded.tipPercentage == nil)
   }
 
-  func testEnteredTipMatchingSuggestionStaysAnAmount() throws {
+  @Test func enteredTipMatchingSuggestionStaysAnAmount() throws {
     let draft = ReceiptDraft.fixture(items: ["Coffee": 10], tip: 2)
     let document = ReceiptDocument.pending(id: draft.id).updating(from: draft)
 
     let loaded = try ReceiptDraft(document: document)
 
-    XCTAssertNil(loaded.tipPercentage)
+    #expect(loaded.tipPercentage == nil)
   }
 
   /// A receipt saved before tips followed a percentage.
@@ -273,146 +270,144 @@ final class ReceiptDocumentTests: XCTestCase {
     return document
   }
 
-  func testDecimalStringEncodesAsJSONString() throws {
+  @Test func decimalStringEncodesAsJSONString() throws {
     let data = try JSONEncoder().encode(DecimalString(7.23 as Money))
 
-    XCTAssertEqual(String(data: data, encoding: .utf8), "\"7.23\"")
+    #expect(String(data: data, encoding: .utf8) == "\"7.23\"")
   }
 
-  func testDecimalStringWritesAmountAsWritten() {
-    XCTAssertEqual(DecimalString(12.5 as Money).value, "12.5")
-    XCTAssertEqual(DecimalString(-0.0000325 as Money).value, "-0.0000325")
-    XCTAssertEqual(DecimalString(Money.zero).value, "0")
+  @Test func decimalStringWritesAmountAsWritten() {
+    #expect(DecimalString(12.5 as Money).value == "12.5")
+    #expect(DecimalString(-0.0000325 as Money).value == "-0.0000325")
+    #expect(DecimalString(Money.zero).value == "0")
   }
 
-  func testDecimalStringReadsAmountDigitForDigit() throws {
+  @Test func decimalStringReadsAmountDigitForDigit() throws {
     let data = Data("\"0.30000000000000004\"".utf8)
 
     let decimal = try JSONDecoder().decode(DecimalString.self, from: data)
 
-    XCTAssertEqual(try decimal.requiredMoney(), Money("0.30000000000000004"))
+    #expect(try decimal.requiredMoney() == Money("0.30000000000000004"))
   }
 
-  func testDecimalStringMatchesSchemaPatternForAmounts() throws {
-    for amount: Money in [12.34, -0.0000325, 0, 1e20] {
-      XCTAssertTrue(try matchesSchemaDecimalPattern(DecimalString(amount).value), "\(amount)")
-    }
+  @Test(arguments: [12.34, -0.0000325, 0, 1e20] as [Money])
+  func decimalStringMatchesSchemaPatternForAmounts(_ amount: Money) throws {
+    #expect(try matchesSchemaDecimalPattern(DecimalString(amount).value))
   }
 
-  func testDecimalStringWritesSmallQuantityWithoutExponent() {
-    XCTAssertEqual(DecimalString(0.00001 as Double).value, "0.00001")
+  @Test func decimalStringWritesSmallQuantityWithoutExponent() {
+    #expect(DecimalString(0.00001 as Double).value == "0.00001")
   }
 
-  func testDecimalStringWritesLargeQuantityWithoutExponent() {
-    XCTAssertEqual(DecimalString(1e16 as Double).value, "10000000000000000")
+  @Test func decimalStringWritesLargeQuantityWithoutExponent() {
+    #expect(DecimalString(1e16 as Double).value == "10000000000000000")
   }
 
-  func testDecimalStringWritesNegativeSmallQuantityWithoutExponent() {
-    XCTAssertEqual(DecimalString(-3.25e-5 as Double).value, "-0.0000325")
+  @Test func decimalStringWritesNegativeSmallQuantityWithoutExponent() {
+    #expect(DecimalString(-3.25e-5 as Double).value == "-0.0000325")
   }
 
-  func testDecimalStringWritesLargeFractionalQuantityWithoutExponent() {
-    XCTAssertEqual(DecimalString(1.5e17 as Double).value, "150000000000000000")
+  @Test func decimalStringWritesLargeFractionalQuantityWithoutExponent() {
+    #expect(DecimalString(1.5e17 as Double).value == "150000000000000000")
   }
 
-  func testDecimalStringKeepsWholeQuantityDecimalPoint() {
-    XCTAssertEqual(DecimalString(-2 as Double).value, "-2.0")
+  @Test func decimalStringKeepsWholeQuantityDecimalPoint() {
+    #expect(DecimalString(-2 as Double).value == "-2.0")
   }
 
-  func testDecimalStringRoundTripsSplitQuantity() throws {
+  @Test func decimalStringRoundTripsSplitQuantity() throws {
     let quantity: Double = 0.0001 / 7
 
-    XCTAssertEqual(try DecimalString(quantity).requiredDouble(), quantity)
+    #expect(try DecimalString(quantity).requiredDouble() == quantity)
   }
 
-  func testDecimalStringRoundTripsSmallestQuantity() throws {
-    XCTAssertEqual(
-      try DecimalString(.leastNonzeroMagnitude).requiredDouble(), .leastNonzeroMagnitude)
+  @Test func decimalStringRoundTripsSmallestQuantity() throws {
+    #expect(try DecimalString(.leastNonzeroMagnitude).requiredDouble() == .leastNonzeroMagnitude)
   }
 
-  func testDecimalStringRoundTripsLargestQuantity() throws {
-    XCTAssertEqual(
-      try DecimalString(.greatestFiniteMagnitude).requiredDouble(), .greatestFiniteMagnitude)
+  @Test func decimalStringRoundTripsLargestQuantity() throws {
+    #expect(
+      try DecimalString(.greatestFiniteMagnitude).requiredDouble() == .greatestFiniteMagnitude)
   }
 
-  func testDecimalStringMatchesSchemaPatternForSplitQuantity() throws {
+  @Test func decimalStringMatchesSchemaPatternForSplitQuantity() throws {
     let quantity: Double = 0.0001 / 7
 
-    XCTAssertTrue(try matchesSchemaDecimalPattern(DecimalString(quantity).value))
+    #expect(try matchesSchemaDecimalPattern(DecimalString(quantity).value))
   }
 
-  func testDecimalStringMatchesSchemaPatternForLargeQuantity() throws {
-    XCTAssertTrue(try matchesSchemaDecimalPattern(DecimalString(1e16 as Double).value))
+  @Test func decimalStringMatchesSchemaPatternForLargeQuantity() throws {
+    #expect(try matchesSchemaDecimalPattern(DecimalString(1e16 as Double).value))
   }
 
-  func testDecimalStringMatchesSchemaPatternForSmallestQuantity() throws {
-    XCTAssertTrue(try matchesSchemaDecimalPattern(DecimalString(-.leastNonzeroMagnitude).value))
+  @Test func decimalStringMatchesSchemaPatternForSmallestQuantity() throws {
+    #expect(try matchesSchemaDecimalPattern(DecimalString(-.leastNonzeroMagnitude).value))
   }
 
-  func testDecimalStringReadsExponentForm() throws {
+  @Test func decimalStringReadsExponentForm() throws {
     let data = Data("\"1e-05\"".utf8)
 
     let decimal = try JSONDecoder().decode(DecimalString.self, from: data)
 
-    XCTAssertEqual(try decimal.requiredDouble(), 0.00001)
-    XCTAssertEqual(try decimal.requiredMoney(), 0.00001)
+    #expect(try decimal.requiredDouble() == 0.00001)
+    #expect(try decimal.requiredMoney() == 0.00001)
   }
 
-  func testDecimalStringRejectsNonFiniteValue() {
+  @Test func decimalStringRejectsNonFiniteValue() {
     let data = Data("\"nan\"".utf8)
 
-    XCTAssertThrowsError(try JSONDecoder().decode(DecimalString.self, from: data))
+    #expect(throws: (any Error).self) { try JSONDecoder().decode(DecimalString.self, from: data) }
   }
 
-  func testDecimalStringRejectsNonFiniteEncoding() {
-    XCTAssertThrowsError(try JSONEncoder().encode(DecimalString(.infinity)))
+  @Test func decimalStringRejectsNonFiniteEncoding() {
+    #expect(throws: (any Error).self) { try JSONEncoder().encode(DecimalString(.infinity)) }
   }
 
-  func testNeedsRescanWhenPagesWereNotRecognized() {
+  @Test func needsRescanWhenPagesWereNotRecognized() {
     var document = ReceiptDocument.pending(id: UUID())
     document.scan.pages = [makePage()]
 
-    XCTAssertTrue(document.needsRescan)
+    #expect(document.needsRescan)
   }
 
-  func testNeedsRescanAfterPageIsAdded() {
+  @Test func needsRescanAfterPageIsAdded() {
     var document = ReceiptDocument.pending(id: UUID())
     let recognized = makePage()
     document.scan.pages = [recognized, makePage()]
     document.recognition.pageIDs = [recognized.id]
 
-    XCTAssertTrue(document.needsRescan)
+    #expect(document.needsRescan)
   }
 
-  func testDoesNotNeedRescanWhenPagesWereRecognized() {
+  @Test func doesNotNeedRescanWhenPagesWereRecognized() {
     var document = ReceiptDocument.pending(id: UUID())
     let page = makePage()
     document.scan.pages = [page]
     document.recognition.pageIDs = [page.id]
 
-    XCTAssertFalse(document.needsRescan)
+    #expect(!document.needsRescan)
   }
 
-  func testReorderedPagesDoNotNeedRescan() {
+  @Test func reorderedPagesDoNotNeedRescan() {
     var document = ReceiptDocument.pending(id: UUID())
     let pages = [makePage(), makePage()]
     document.scan.pages = pages.reversed()
     document.recognition.pageIDs = pages.map(\.id)
 
-    XCTAssertFalse(document.needsRescan)
+    #expect(!document.needsRescan)
   }
 
-  func testReceiptWithoutPagesDoesNotNeedRescan() {
-    XCTAssertFalse(ReceiptDocument.pending(id: UUID()).needsRescan)
+  @Test func receiptWithoutPagesDoesNotNeedRescan() {
+    #expect(!ReceiptDocument.pending(id: UUID()).needsRescan)
   }
 
-  func testRecognizedPagesEncodeAsPageIds() throws {
+  @Test func recognizedPagesEncodeAsPageIds() throws {
     var document = ReceiptDocument.pending(id: UUID())
     document.recognition.pageIDs = [UUID()]
 
     let object = try JSONSerialization.jsonObject(with: encoder.encode(document.recognition))
 
-    XCTAssertNotNil((object as? [String: Any])?["pageIds"])
+    #expect((object as? [String: Any])?["pageIds"] != nil)
   }
 
   /// Whether `value` matches the schema's decimal pattern, read from the schema itself.
@@ -424,7 +419,7 @@ final class ReceiptDocumentTests: XCTestCase {
     let decimal = (schema as? [String: Any])
       .flatMap { $0["$defs"] as? [String: Any] }
       .flatMap { $0["decimal"] as? [String: Any] }
-    let pattern = try XCTUnwrap(decimal?["pattern"] as? String)
+    let pattern = try #require(decimal?["pattern"] as? String)
     return try Regex(pattern).firstMatch(in: value) != nil
   }
 

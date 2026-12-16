@@ -1,9 +1,10 @@
-import XCTest
+import Testing
 
 /// As someone holding a receipt, I want the app to read it for me, so that I never type its
 /// items in myself.
-final class ReadingReceiptsStory: StoryTestCase {
-  func testAnImportedReceiptIsReadIntoItsItemsAndKept() {
+@Suite(.serialized)
+final class ReadingReceiptsStory: Story {
+  @Test func anImportedReceiptIsReadIntoItsItemsAndKept() {
     startAsNewUser(reading: "comedy-cellar")
 
     tap("New Receipt")

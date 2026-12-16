@@ -1,95 +1,91 @@
-import XCTest
+import Foundation
+import Testing
 
 @testable import SplitKit
 @testable import open_receipt
 
-final class SettingsTests: XCTestCase {
-  private var defaults: UserDefaults!
+struct SettingsTests {
+  private let defaults = UserDefaults.isolated()
 
-  override func setUp() {
-    super.setUp()
-    defaults = isolatedDefaults()
+  @Test func currencyIsUSDWhenUnset() {
+    #expect(Settings.defaultCurrency.value(in: defaults) == "USD")
   }
 
-  func testCurrencyIsUSDWhenUnset() {
-    XCTAssertEqual(Settings.defaultCurrency.value(in: defaults), "USD")
-  }
-
-  func testCurrencyUsesStoredCode() {
+  @Test func currencyUsesStoredCode() {
     defaults.set("EUR", forKey: Settings.defaultCurrency.key)
 
-    XCTAssertEqual(Settings.defaultCurrency.value(in: defaults), "EUR")
+    #expect(Settings.defaultCurrency.value(in: defaults) == "EUR")
   }
 
-  func testCurrencyIgnoresInvalidStoredCode() {
+  @Test func currencyIgnoresInvalidStoredCode() {
     defaults.set("euro", forKey: Settings.defaultCurrency.key)
 
-    XCTAssertEqual(Settings.defaultCurrency.value(in: defaults), "USD")
+    #expect(Settings.defaultCurrency.value(in: defaults) == "USD")
   }
 
-  func testSplitMethodIsProportionalWhenUnset() {
-    XCTAssertEqual(Settings.adjustmentSplitMethod.value(in: defaults), .proportional)
+  @Test func splitMethodIsProportionalWhenUnset() {
+    #expect(Settings.adjustmentSplitMethod.value(in: defaults) == .proportional)
   }
 
-  func testSplitMethodUsesStoredMethod() {
+  @Test func splitMethodUsesStoredMethod() {
     defaults.set("even", forKey: Settings.adjustmentSplitMethod.key)
 
-    XCTAssertEqual(Settings.adjustmentSplitMethod.value(in: defaults), .even)
+    #expect(Settings.adjustmentSplitMethod.value(in: defaults) == .even)
   }
 
-  func testSplitMethodIgnoresInvalidStoredMethod() {
+  @Test func splitMethodIgnoresInvalidStoredMethod() {
     defaults.set("weighted", forKey: Settings.adjustmentSplitMethod.key)
 
-    XCTAssertEqual(Settings.adjustmentSplitMethod.value(in: defaults), .proportional)
+    #expect(Settings.adjustmentSplitMethod.value(in: defaults) == .proportional)
   }
 
-  func testTipBaseStartsBeforeTax() {
-    XCTAssertEqual(Settings.tipBase.value(in: defaults), .beforeTax)
+  @Test func tipBaseStartsBeforeTax() {
+    #expect(Settings.tipBase.value(in: defaults) == .beforeTax)
   }
 
-  func testTipBaseUsesStoredChoice() {
+  @Test func tipBaseUsesStoredChoice() {
     defaults.set(TipBase.afterTax.rawValue, forKey: Settings.tipBase.key)
 
-    XCTAssertEqual(Settings.tipBase.value(in: defaults), .afterTax)
+    #expect(Settings.tipBase.value(in: defaults) == .afterTax)
   }
 
-  func testTipBaseIgnoresUnknownChoice() {
+  @Test func tipBaseIgnoresUnknownChoice() {
     defaults.set("withTip", forKey: Settings.tipBase.key)
 
-    XCTAssertEqual(Settings.tipBase.value(in: defaults), .beforeTax)
+    #expect(Settings.tipBase.value(in: defaults) == .beforeTax)
   }
 
-  func testTipPercentagesStartAtInitialSuggestions() {
-    XCTAssertEqual(ReceiptPreferences.current(in: defaults).suggestedTipPercentages, [18, 20, 22])
+  @Test func tipPercentagesStartAtInitialSuggestions() {
+    #expect(ReceiptPreferences.current(in: defaults).suggestedTipPercentages == [18, 20, 22])
   }
 
-  func testTipPercentagesUseStoredValue() {
+  @Test func tipPercentagesUseStoredValue() {
     defaults.set(25, forKey: Settings.tipPercentages[2].key)
 
-    XCTAssertEqual(ReceiptPreferences.current(in: defaults).suggestedTipPercentages, [18, 20, 25])
+    #expect(ReceiptPreferences.current(in: defaults).suggestedTipPercentages == [18, 20, 25])
   }
 
-  func testTipPercentagesAreSorted() {
+  @Test func tipPercentagesAreSorted() {
     defaults.set(30, forKey: Settings.tipPercentages[0].key)
 
-    XCTAssertEqual(ReceiptPreferences.current(in: defaults).suggestedTipPercentages, [20, 22, 30])
+    #expect(ReceiptPreferences.current(in: defaults).suggestedTipPercentages == [20, 22, 30])
   }
 
-  func testTipPercentagesDropRepeats() {
+  @Test func tipPercentagesDropRepeats() {
     defaults.set(20, forKey: Settings.tipPercentages[0].key)
 
-    XCTAssertEqual(ReceiptPreferences.current(in: defaults).suggestedTipPercentages, [20, 22])
+    #expect(ReceiptPreferences.current(in: defaults).suggestedTipPercentages == [20, 22])
   }
 
-  func testTipPercentagesIgnoreValueOutOfRange() {
+  @Test func tipPercentagesIgnoreValueOutOfRange() {
     defaults.set(0, forKey: Settings.tipPercentages[1].key)
 
-    XCTAssertEqual(ReceiptPreferences.current(in: defaults).suggestedTipPercentages, [18, 20, 22])
+    #expect(ReceiptPreferences.current(in: defaults).suggestedTipPercentages == [18, 20, 22])
   }
 
-  func testTipPercentagesIgnoreValueOfWrongType() {
+  @Test func tipPercentagesIgnoreValueOfWrongType() {
     defaults.set("twenty", forKey: Settings.tipPercentages[1].key)
 
-    XCTAssertEqual(ReceiptPreferences.current(in: defaults).suggestedTipPercentages, [18, 20, 22])
+    #expect(ReceiptPreferences.current(in: defaults).suggestedTipPercentages == [18, 20, 22])
   }
 }

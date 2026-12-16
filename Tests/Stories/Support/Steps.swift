@@ -1,11 +1,12 @@
 import Foundation
+import Testing
 
 // Steps that several stories take on the way to what they're about, named as a person would
 // put them.
 
 // MARK: Receipts
 
-extension StoryTestCase {
+extension Story {
   /// Imports a photo of a receipt and reads it, skipping the tip it asks about, which leaves its
   /// items open.
   func importReceipt() {
@@ -43,17 +44,17 @@ extension StoryTestCase {
 
 // MARK: Photos
 
-extension StoryTestCase {
+extension Story {
   /// Sees, in Photos, `count` photos added at `time` or the minute after, as Photos names them:
   /// "Photo, December 15, 18:38". The simulator's own photos are years old.
   func seePhotos(
-    _ count: Int = 1, addedAt time: Date, file: StaticString = #filePath, line: UInt = #line
+    _ count: Int = 1, addedAt time: Date, sourceLocation: SourceLocation = #_sourceLocation
   ) {
     let day = Date.FormatStyle().month(.wide).day(.twoDigits)
     let minute = Date.FormatStyle().hour().minute()
     let names = [time, time.addingTimeInterval(60)].map {
       "Photo, \($0.formatted(day)), \($0.formatted(minute))"
     }
-    see(count, namedOneOf: names, file: file, line: line)
+    see(count, namedOneOf: names, sourceLocation: sourceLocation)
   }
 }

@@ -1,104 +1,98 @@
-import XCTest
+import Foundation
+import Testing
 
 @testable import open_receipt
 
-final class PaymentRequestDateFormatterTests: XCTestCase {
-  func testFormatsWholeHourInCurrentWeekWithoutMinutes() throws {
+struct PaymentRequestDateFormatterTests {
+  @Test func formatsWholeHourInCurrentWeekWithoutMinutes() throws {
     let calendar = testCalendar
     let now = try date(2026, 9, 18, 16, 0, calendar: calendar)
     let requestedAt = try date(2026, 9, 15, 13, 0, calendar: calendar)
 
-    XCTAssertEqual(
+    #expect(
       PaymentRequestDateFormatter.formatted(
         requestedAt,
         relativeTo: now,
         calendar: calendar,
-        locale: testLocale),
-      "Tuesday 1pm")
+        locale: testLocale) == "Tuesday 1pm")
   }
 
-  func testFormatsMinutesInCurrentWeek() throws {
+  @Test func formatsMinutesInCurrentWeek() throws {
     let calendar = testCalendar
     let now = try date(2026, 9, 18, 16, 0, calendar: calendar)
     let requestedAt = try date(2026, 9, 15, 13, 30, calendar: calendar)
 
-    XCTAssertEqual(
+    #expect(
       PaymentRequestDateFormatter.formatted(
         requestedAt,
         relativeTo: now,
         calendar: calendar,
-        locale: testLocale),
-      "Tuesday 1:30pm")
+        locale: testLocale) == "Tuesday 1:30pm")
   }
 
-  func testFormatsTodayWithTime() throws {
+  @Test func formatsTodayWithTime() throws {
     let calendar = testCalendar
     let now = try date(2026, 9, 18, 16, 0, calendar: calendar)
     let requestedAt = try date(2026, 9, 18, 13, 30, calendar: calendar)
 
-    XCTAssertEqual(
+    #expect(
       PaymentRequestDateFormatter.formatted(
         requestedAt,
         relativeTo: now,
         calendar: calendar,
-        locale: testLocale),
-      "today 1:30pm")
+        locale: testLocale) == "today 1:30pm")
   }
 
-  func testFormatsYesterdayWithTime() throws {
+  @Test func formatsYesterdayWithTime() throws {
     let calendar = testCalendar
     let now = try date(2026, 9, 18, 16, 0, calendar: calendar)
     let requestedAt = try date(2026, 9, 17, 13, 0, calendar: calendar)
 
-    XCTAssertEqual(
+    #expect(
       PaymentRequestDateFormatter.formatted(
         requestedAt,
         relativeTo: now,
         calendar: calendar,
-        locale: testLocale),
-      "yesterday 1pm")
+        locale: testLocale) == "yesterday 1pm")
   }
 
-  func testFormatsYesterdayInPreviousWeek() throws {
+  @Test func formatsYesterdayInPreviousWeek() throws {
     let calendar = testCalendar
     let now = try date(2026, 9, 20, 9, 0, calendar: calendar)
     let requestedAt = try date(2026, 9, 19, 22, 0, calendar: calendar)
 
-    XCTAssertEqual(
+    #expect(
       PaymentRequestDateFormatter.formatted(
         requestedAt,
         relativeTo: now,
         calendar: calendar,
-        locale: testLocale),
-      "yesterday 10pm")
+        locale: testLocale) == "yesterday 10pm")
   }
 
-  func testFormatsDateOutsideCurrentWeek() throws {
+  @Test func formatsDateOutsideCurrentWeek() throws {
     let calendar = testCalendar
     let now = try date(2026, 9, 18, 16, 0, calendar: calendar)
     let requestedAt = try date(2026, 9, 8, 13, 0, calendar: calendar)
 
-    XCTAssertEqual(
+    #expect(
       PaymentRequestDateFormatter.formatted(
         requestedAt,
         relativeTo: now,
         calendar: calendar,
-        locale: testLocale),
-      "Sep 8")
+        locale: testLocale) == "Sep 8")
   }
 
-  func testIncludesYearOutsideCurrentYear() throws {
+  @Test func includesYearOutsideCurrentYear() throws {
     let calendar = testCalendar
     let now = try date(2026, 9, 18, 16, 0, calendar: calendar)
     let requestedAt = try date(2025, 12, 8, 13, 0, calendar: calendar)
 
-    XCTAssertEqual(
+    #expect(
       PaymentRequestDateFormatter.formatted(
         requestedAt,
         relativeTo: now,
         calendar: calendar,
-        locale: testLocale),
-      "Dec 8, 2025")
+        locale: testLocale) == "Dec 8, 2025")
   }
 
   private var testCalendar: Calendar {
@@ -121,7 +115,7 @@ final class PaymentRequestDateFormatterTests: XCTestCase {
     _ minute: Int,
     calendar: Calendar
   ) throws -> Date {
-    try XCTUnwrap(
+    try #require(
       calendar.date(
         from: DateComponents(
           year: year,

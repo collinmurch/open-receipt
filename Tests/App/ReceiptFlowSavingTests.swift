@@ -1,66 +1,66 @@
 import ReceiptKit
-import XCTest
+import Testing
 
 @testable import SplitKit
 @testable import open_receipt
 
 @MainActor
-final class ReceiptFlowSavingTests: XCTestCase, ReceiptFlowTesting {
-  func testAutosaveWritesChangedDraft() async throws {
+struct ReceiptFlowSavingTests: ReceiptFlowTesting {
+  @Test func autosaveWritesChangedDraft() async throws {
     let recorder = Recorder<ReceiptDocument>()
     let model = await reviewingModel(merchantName: "Saved", recorder: recorder)
-    let editor = try XCTUnwrap(model.editor)
+    let editor = try #require(model.editor)
 
     editor.draft.merchantName = "Updated"
     await model.autosave()
 
     let saved = await recorder.values
-    XCTAssertEqual(saved.last?.receipt?.merchant.name, "Updated")
+    #expect(saved.last?.receipt?.merchant.name == "Updated")
   }
 
-  func testFlushWritesWithoutDebounce() async throws {
+  @Test func flushWritesWithoutDebounce() async throws {
     let recorder = Recorder<ReceiptDocument>()
     let model = await reviewingModel(merchantName: "Saved", recorder: recorder)
-    let editor = try XCTUnwrap(model.editor)
+    let editor = try #require(model.editor)
     editor.draft.setTotal(12)
 
     let didSave = await model.flush()
 
-    XCTAssertTrue(didSave)
+    #expect(didSave)
     let saved = await recorder.values
-    XCTAssertEqual(saved.last?.receipt?.amounts.total.value, "12")
+    #expect(saved.last?.receipt?.amounts.total.value == "12")
   }
 
-  func testSaveKeepsReviewingSameReceipt() async throws {
+  @Test func saveKeepsReviewingSameReceipt() async throws {
     let model = await reviewingModel(merchantName: "Saved")
-    let editor = try XCTUnwrap(model.editor)
+    let editor = try #require(model.editor)
     editor.draft.merchantName = "Updated"
 
     _ = await model.flush()
 
-    XCTAssertTrue(model.editor === editor)
-    XCTAssertEqual(model.document?.receipt?.merchant.name, "Updated")
+    #expect(model.editor === editor)
+    #expect(model.document?.receipt?.merchant.name == "Updated")
   }
 
-  func testFlushWithoutChangesDoesNotSave() async {
+  @Test func flushWithoutChangesDoesNotSave() async {
     let recorder = Recorder<ReceiptDocument>()
     let model = await reviewingModel(merchantName: "Saved", recorder: recorder)
 
     _ = await model.flush()
 
     let saved = await recorder.values
-    XCTAssertTrue(saved.isEmpty)
+    #expect(saved.isEmpty)
   }
 
-  func testFlushAfterOnlyStartingToTypeDoesNotSave() async throws {
+  @Test func flushAfterOnlyStartingToTypeDoesNotSave() async throws {
     let recorder = Recorder<ReceiptDocument>()
     let model = await reviewingModel(merchantName: "Saved", recorder: recorder)
-    let editor = try XCTUnwrap(model.editor)
+    let editor = try #require(model.editor)
     editor.draft.beginEditing(.total)
 
     _ = await model.flush()
 
     let saved = await recorder.values
-    XCTAssertTrue(saved.isEmpty)
+    #expect(saved.isEmpty)
   }
 }

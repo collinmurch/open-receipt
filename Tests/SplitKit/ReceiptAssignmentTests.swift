@@ -1,9 +1,10 @@
+import Foundation
 import ReceiptKit
-import XCTest
+import Testing
 
 @testable import SplitKit
 
-final class ReceiptAssignmentTests: XCTestCase {
+final class ReceiptAssignmentTests {
   private var draft = ReceiptDraft.fixture(items: ["Coffee": 4, "Bagel": 3, "Juice": 5])
   private var assignment = ReceiptAssignment()
 
@@ -13,37 +14,37 @@ final class ReceiptAssignmentTests: XCTestCase {
 
   // MARK: Selecting people
 
-  func testStartsWithNoOneSelected() {
-    XCTAssertFalse(assignment.hasSelection)
+  @Test func startsWithNoOneSelected() {
+    #expect(!assignment.hasSelection)
   }
 
-  func testTogglingSelectsSomeone() {
+  @Test func togglingSelectsSomeone() {
     let alex = draft.addManualParticipant(named: "Alex").id
 
     assignment.toggle(alex)
 
-    XCTAssertEqual(assignment.participantIDs, [alex])
+    #expect(assignment.participantIDs == [alex])
   }
 
-  func testTogglingAgainLetsThemGo() {
+  @Test func togglingAgainLetsThemGo() {
     let alex = draft.addManualParticipant(named: "Alex").id
     assignment.toggle(alex)
 
     assignment.toggle(alex)
 
-    XCTAssertFalse(assignment.hasSelection)
+    #expect(!assignment.hasSelection)
   }
 
-  func testClearingLetsEveryoneGo() {
+  @Test func clearingLetsEveryoneGo() {
     assignment.toggle(draft.addManualParticipant(named: "Alex").id)
     assignment.toggle(draft.addManualParticipant(named: "Sam").id)
 
     assignment.clear()
 
-    XCTAssertFalse(assignment.hasSelection)
+    #expect(!assignment.hasSelection)
   }
 
-  func testKeepingLetsGoOfSomeoneRemoved() {
+  @Test func keepingLetsGoOfSomeoneRemoved() {
     let alex = draft.addManualParticipant(named: "Alex").id
     let sam = draft.addManualParticipant(named: "Sam").id
     assignment.toggle(alex)
@@ -52,81 +53,81 @@ final class ReceiptAssignmentTests: XCTestCase {
 
     assignment.keep(draft.participants)
 
-    XCTAssertEqual(assignment.participantIDs, [alex])
+    #expect(assignment.participantIDs == [alex])
   }
 
-  func testItemIsAssignedWhenEveryoneSelectedSharesIt() {
+  @Test func itemIsAssignedWhenEveryoneSelectedSharesIt() {
     let alex = draft.addManualParticipant(named: "Alex").id
     draft.items[0].participantIDs = [alex, draft.ownerID]
     assignment.toggle(alex)
 
-    XCTAssertTrue(assignment.isAssigned(draft.items[0]))
+    #expect(assignment.isAssigned(draft.items[0]))
   }
 
-  func testItemIsNotAssignedWhenSomeoneSelectedDoesNotShareIt() {
+  @Test func itemIsNotAssignedWhenSomeoneSelectedDoesNotShareIt() {
     let alex = draft.addManualParticipant(named: "Alex").id
     draft.items[0].participantIDs = [alex]
     assignment.toggle(alex)
     assignment.toggle(draft.ownerID)
 
-    XCTAssertFalse(assignment.isAssigned(draft.items[0]))
+    #expect(!assignment.isAssigned(draft.items[0]))
   }
 
-  func testNoItemIsAssignedWithoutSelection() {
-    XCTAssertFalse(assignment.isAssigned(draft.items[0]))
+  @Test func noItemIsAssignedWithoutSelection() {
+    #expect(!assignment.isAssigned(draft.items[0]))
   }
 
   // MARK: Tapping items
 
-  func testTappingUnsharedItemWithoutSelectionDoesNothingHere() {
-    XCTAssertFalse(assignment.tap(coffee, in: &draft))
-    XCTAssertFalse(assignment.hasSelection)
+  @Test func tappingUnsharedItemWithoutSelectionDoesNothingHere() {
+    #expect(!assignment.tap(coffee, in: &draft))
+    #expect(!assignment.hasSelection)
   }
 
-  func testTappingUnknownItemDoesNothing() {
-    XCTAssertFalse(assignment.tap(UUID(), in: &draft))
+  @Test func tappingUnknownItemDoesNothing() {
+    #expect(!assignment.tap(UUID(), in: &draft))
   }
 
-  func testTappingSharedItemWithoutSelectionSelectsItsPeople() {
+  @Test func tappingSharedItemWithoutSelectionSelectsItsPeople() {
     let alex = draft.addManualParticipant(named: "Alex").id
     draft.items[0].participantIDs = [alex, draft.ownerID]
 
-    XCTAssertTrue(assignment.tap(coffee, in: &draft))
+    #expect(assignment.tap(coffee, in: &draft))
 
-    XCTAssertEqual(assignment.participantIDs, [alex, draft.ownerID])
+    #expect(assignment.participantIDs == [alex, draft.ownerID])
   }
 
-  func testTappingSameItemAgainLetsItsPeopleGo() {
+  @Test func tappingSameItemAgainLetsItsPeopleGo() {
     let alex = draft.addManualParticipant(named: "Alex").id
     draft.items[0].participantIDs = [alex]
     _ = assignment.tap(coffee, in: &draft)
 
-    XCTAssertTrue(assignment.tap(coffee, in: &draft))
+    #expect(assignment.tap(coffee, in: &draft))
 
-    XCTAssertFalse(assignment.hasSelection)
-    XCTAssertEqual(draft.items[0].participantIDs, [alex])
+    #expect(!assignment.hasSelection)
+    #expect(draft.items[0].participantIDs == [alex])
   }
 
-  func testTappingAnotherItemAssignsTheSelection() {
+  @Test func tappingAnotherItemAssignsTheSelection() {
     let alex = draft.addManualParticipant(named: "Alex").id
     assignment.toggle(alex)
 
-    XCTAssertTrue(assignment.tap(bagel, in: &draft))
+    #expect(assignment.tap(bagel, in: &draft))
 
-    XCTAssertEqual(draft.items[1].participantIDs, [alex])
+    #expect(draft.items[1].participantIDs == [alex])
   }
 
-  func testTappingAnAssignedItemUnassignsTheSelection() {
+  @Test func tappingAnAssignedItemUnassignsTheSelection() {
     let alex = draft.addManualParticipant(named: "Alex").id
     draft.items[1].participantIDs = [alex, draft.ownerID]
     assignment.toggle(alex)
 
     _ = assignment.tap(bagel, in: &draft)
 
-    XCTAssertEqual(draft.items[1].participantIDs, [draft.ownerID])
+    #expect(draft.items[1].participantIDs == [draft.ownerID])
   }
 
-  func testTappingSeededItemAfterChangingSelectionAssignsIt() {
+  @Test func tappingSeededItemAfterChangingSelectionAssignsIt() {
     let alex = draft.addManualParticipant(named: "Alex").id
     let sam = draft.addManualParticipant(named: "Sam").id
     draft.items[0].participantIDs = [alex]
@@ -135,37 +136,37 @@ final class ReceiptAssignmentTests: XCTestCase {
 
     _ = assignment.tap(coffee, in: &draft)
 
-    XCTAssertEqual(draft.items[0].participantIDs, [alex, sam])
-    XCTAssertEqual(assignment.participantIDs, [alex, sam])
+    #expect(draft.items[0].participantIDs == [alex, sam])
+    #expect(assignment.participantIDs == [alex, sam])
   }
 
   // MARK: Sweeping
 
-  func testSweepWithoutSelectionChangesNothing() {
-    XCTAssertFalse(assignment.sweep(to: coffee, in: &draft))
-    XCTAssertTrue(draft.items.allSatisfy(\.participantIDs.isEmpty))
+  @Test func sweepWithoutSelectionChangesNothing() {
+    #expect(!assignment.sweep(to: coffee, in: &draft))
+    #expect(draft.items.allSatisfy { $0.participantIDs.isEmpty })
   }
 
-  func testSweepAssignsTheItemItStartsOn() {
+  @Test func sweepAssignsTheItemItStartsOn() {
     let alex = draft.addManualParticipant(named: "Alex").id
     assignment.toggle(alex)
 
-    XCTAssertTrue(assignment.sweep(to: coffee, in: &draft))
+    #expect(assignment.sweep(to: coffee, in: &draft))
 
-    XCTAssertEqual(draft.items[0].participantIDs, [alex])
+    #expect(draft.items[0].participantIDs == [alex])
   }
 
-  func testSweepAssignsEveryItemItCrosses() {
+  @Test func sweepAssignsEveryItemItCrosses() {
     let alex = draft.addManualParticipant(named: "Alex").id
     assignment.toggle(alex)
     _ = assignment.sweep(to: coffee, in: &draft)
 
     _ = assignment.sweep(to: juice, in: &draft)
 
-    XCTAssertEqual(draft.items.map(\.participantIDs), [[alex], [alex], [alex]])
+    #expect(draft.items.map(\.participantIDs) == [[alex], [alex], [alex]])
   }
 
-  func testSweepBackRestoresItemsItNoLongerCovers() {
+  @Test func sweepBackRestoresItemsItNoLongerCovers() {
     let alex = draft.addManualParticipant(named: "Alex").id
     assignment.toggle(alex)
     _ = assignment.sweep(to: coffee, in: &draft)
@@ -173,17 +174,17 @@ final class ReceiptAssignmentTests: XCTestCase {
 
     _ = assignment.sweep(to: bagel, in: &draft)
 
-    XCTAssertEqual(draft.items.map(\.participantIDs), [[alex], [alex], []])
+    #expect(draft.items.map(\.participantIDs) == [[alex], [alex], []])
   }
 
-  func testSweepStayingOnAnItemChangesNothing() {
+  @Test func sweepStayingOnAnItemChangesNothing() {
     assignment.toggle(draft.addManualParticipant(named: "Alex").id)
     _ = assignment.sweep(to: coffee, in: &draft)
 
-    XCTAssertFalse(assignment.sweep(to: coffee, in: &draft))
+    #expect(!assignment.sweep(to: coffee, in: &draft))
   }
 
-  func testEndingASweepStartsTheNextOneAfresh() {
+  @Test func endingASweepStartsTheNextOneAfresh() {
     let alex = draft.addManualParticipant(named: "Alex").id
     assignment.toggle(alex)
     _ = assignment.sweep(to: coffee, in: &draft)
@@ -192,10 +193,10 @@ final class ReceiptAssignmentTests: XCTestCase {
 
     _ = assignment.sweep(to: juice, in: &draft)
 
-    XCTAssertEqual(draft.items.map(\.participantIDs), [[alex], [alex], [alex]])
+    #expect(draft.items.map(\.participantIDs) == [[alex], [alex], [alex]])
   }
 
-  func testSweepEndsTheSeededSelection() {
+  @Test func sweepEndsTheSeededSelection() {
     let alex = draft.addManualParticipant(named: "Alex").id
     draft.items[0].participantIDs = [alex]
     _ = assignment.tap(coffee, in: &draft)
@@ -204,7 +205,7 @@ final class ReceiptAssignmentTests: XCTestCase {
 
     _ = assignment.tap(coffee, in: &draft)
 
-    XCTAssertEqual(draft.items[0].participantIDs, [])
-    XCTAssertEqual(assignment.participantIDs, [alex])
+    #expect(draft.items[0].participantIDs == [])
+    #expect(assignment.participantIDs == [alex])
   }
 }

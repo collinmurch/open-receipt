@@ -1,36 +1,39 @@
 import Foundation
 import ReceiptKit
 import Synchronization
-import XCTest
 
 @testable import SplitKit
 @testable import open_receipt
 
-extension XCTestCase {
-  /// A defaults suite only this test reads and writes, removed when the test ends.
-  func isolatedDefaults() -> UserDefaults {
-    let suiteName = "\(type(of: self))-\(UUID().uuidString)"
-    addTeardownBlock {
-      UserDefaults.standard.removePersistentDomain(forName: suiteName)
+extension UserDefaults {
+  /// Defaults only the test that makes them reads and writes. Each run removes those the run
+  /// before it made, so they don't pile up in the simulator's copy of the app.
+  static func isolated() -> UserDefaults {
+    _ = leftoversRemoved
+    guard let defaults = UserDefaults(suiteName: isolatedPrefix + UUID().uuidString) else {
+      preconditionFailure("Only the app's own name or the global domain makes no defaults.")
     }
-    return UserDefaults(suiteName: suiteName)!
+    return defaults
   }
 
-  /// Reading access with no purchase that has already spent `used` free reads. Its testing settings
-  /// are this test's own, so a purchase removed in the simulator's app can't unlock it.
-  @MainActor
-  func lockedAccess(used: Int = 0) -> ReadingAccess {
+  private static let isolatedPrefix = "Tests-"
+
+  private static let leftoversRemoved: Void = {
+    let preferences = URL.libraryDirectory.appending(path: "Preferences")
+    let files = (try? FileManager.default.contentsOfDirectory(atPath: preferences.path)) ?? []
+    for file in files where file.hasPrefix(isolatedPrefix) {
+      standard.removePersistentDomain(forName: String(file.dropLast(".plist".count)))
+    }
+  }()
+}
+
+extension ReadingAccess {
+  /// Access with no purchase that has already spent `used` free reads. Its testing settings are
+  /// its own, so a purchase removed in the simulator's app can't unlock it.
+  static func locked(used: Int = 0) -> ReadingAccess {
     let reads = used > 0 ? Set((1...used).map { "used-\($0)" }) : []
     return ReadingAccess(
-      client: .fixed(isEntitled: false), store: .memory(reads), defaults: isolatedDefaults())
-  }
-
-  /// A directory only this test uses, removed when the test ends.
-  func isolatedDirectory() -> URL {
-    let url = FileManager.default.temporaryDirectory
-      .appending(path: "\(type(of: self))-\(UUID().uuidString)", directoryHint: .isDirectory)
-    addTeardownBlock { try? FileManager.default.removeItem(at: url) }
-    return url
+      client: .fixed(isEntitled: false), store: .memory(reads), defaults: .isolated())
   }
 }
 
@@ -178,6 +181,27 @@ extension ReceiptConnectivity {
 
   /// A connection that never returns until the waiting task is cancelled.
   static let offline = ReceiptConnectivity { try? await Task.sleep(for: .seconds(3600)) }
+}
+
+/// Lets a test wait for something another task does, such as a read starting, instead of
+/// checking again and again.
+final class Signal: Sendable {
+  private let stream: AsyncStream<Void>
+  private let continuation: AsyncStream<Void>.Continuation
+
+  init() {
+    (stream, continuation) = AsyncStream.makeStream()
+  }
+
+  /// Says it has happened.
+  func send() {
+    continuation.yield()
+  }
+
+  /// Returns once it has happened.
+  func wait() async {
+    for await _ in stream { return }
+  }
 }
 
 /// Values handed over from concurrent code, in the order they arrived.

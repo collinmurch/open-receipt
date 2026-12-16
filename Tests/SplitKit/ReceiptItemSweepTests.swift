@@ -1,161 +1,164 @@
+import Foundation
 import ReceiptKit
-import XCTest
+import Testing
 
 @testable import SplitKit
 
-final class ReceiptItemSweepTests: XCTestCase {
+struct ReceiptItemSweepTests {
   private let alex = UUID()
   private let jordan = UUID()
 
-  func testSweepNeedsSelectedPeople() {
+  @Test func sweepNeedsSelectedPeople() {
     let items = makeItems(count: 2)
 
-    XCTAssertNil(ReceiptItemSweep(startingAt: items[0].id, in: items, participantIDs: []))
+    #expect(ReceiptItemSweep(startingAt: items[0].id, in: items, participantIDs: []) == nil)
   }
 
-  func testSweepNeedsKnownStartingItem() {
+  @Test func sweepNeedsKnownStartingItem() {
     let items = makeItems(count: 2)
 
-    XCTAssertNil(ReceiptItemSweep(startingAt: UUID(), in: items, participantIDs: [alex]))
+    #expect(ReceiptItemSweep(startingAt: UUID(), in: items, participantIDs: [alex]) == nil)
   }
 
-  func testSweepStartingOnUnassignedItemAssigns() throws {
+  @Test func sweepStartingOnUnassignedItemAssigns() throws {
     let items = makeItems(count: 2)
 
-    let sweep = try XCTUnwrap(
+    let sweep = try #require(
       ReceiptItemSweep(startingAt: items[0].id, in: items, participantIDs: [alex]))
 
-    XCTAssertTrue(sweep.assigns)
-    XCTAssertEqual(sweep.applied(to: items)[0].participantIDs, [alex])
+    #expect(sweep.assigns)
+    #expect(sweep.applied(to: items)[0].participantIDs == [alex])
   }
 
-  func testSweepStartingOnAssignedItemRemoves() throws {
+  @Test func sweepStartingOnAssignedItemRemoves() throws {
     var items = makeItems(count: 2)
     items[0].participantIDs = [alex, jordan]
 
-    let sweep = try XCTUnwrap(
+    let sweep = try #require(
       ReceiptItemSweep(startingAt: items[0].id, in: items, participantIDs: [alex]))
 
-    XCTAssertFalse(sweep.assigns)
-    XCTAssertEqual(sweep.applied(to: items)[0].participantIDs, [jordan])
+    #expect(!sweep.assigns)
+    #expect(sweep.applied(to: items)[0].participantIDs == [jordan])
   }
 
-  func testSweepStartingOnPartlyAssignedItemAssigns() throws {
+  @Test func sweepStartingOnPartlyAssignedItemAssigns() throws {
     var items = makeItems(count: 1)
     items[0].participantIDs = [alex]
 
-    let sweep = try XCTUnwrap(
+    let sweep = try #require(
       ReceiptItemSweep(startingAt: items[0].id, in: items, participantIDs: [alex, jordan]))
 
-    XCTAssertTrue(sweep.assigns)
-    XCTAssertEqual(sweep.applied(to: items)[0].participantIDs, [alex, jordan])
+    #expect(sweep.assigns)
+    #expect(sweep.applied(to: items)[0].participantIDs == [alex, jordan])
   }
 
-  func testExtendingCoversEveryItemBetween() throws {
+  @Test func extendingCoversEveryItemBetween() throws {
     let items = makeItems(count: 4)
-    var sweep = try XCTUnwrap(
+    var sweep = try #require(
       ReceiptItemSweep(startingAt: items[0].id, in: items, participantIDs: [alex]))
 
-    XCTAssertTrue(sweep.extend(to: items[2].id))
+    let changed = sweep.extend(to: items[2].id)
 
-    XCTAssertEqual(Array(sweep.coveredItemIDs), items[0...2].map(\.id))
-    XCTAssertEqual(
-      sweep.applied(to: items).map(\.participantIDs), [[alex], [alex], [alex], []])
+    #expect(changed)
+
+    #expect(Array(sweep.coveredItemIDs) == items[0...2].map(\.id))
+    #expect(sweep.applied(to: items).map(\.participantIDs) == [[alex], [alex], [alex], []])
   }
 
-  func testExtendingUpwardCoversItemsAbove() throws {
+  @Test func extendingUpwardCoversItemsAbove() throws {
     let items = makeItems(count: 3)
-    var sweep = try XCTUnwrap(
+    var sweep = try #require(
       ReceiptItemSweep(startingAt: items[2].id, in: items, participantIDs: [alex]))
 
     _ = sweep.extend(to: items[0].id)
 
-    XCTAssertEqual(Array(sweep.coveredItemIDs), items.map(\.id))
+    #expect(Array(sweep.coveredItemIDs) == items.map(\.id))
   }
 
-  func testExtendingToSameItemReportsNoChange() throws {
+  @Test func extendingToSameItemReportsNoChange() throws {
     let items = makeItems(count: 2)
-    var sweep = try XCTUnwrap(
+    var sweep = try #require(
       ReceiptItemSweep(startingAt: items[0].id, in: items, participantIDs: [alex]))
 
-    XCTAssertFalse(sweep.extend(to: items[0].id))
+    let changed = sweep.extend(to: items[0].id)
+
+    #expect(!changed)
   }
 
-  func testExtendingToUnknownItemReportsNoChange() throws {
+  @Test func extendingToUnknownItemReportsNoChange() throws {
     let items = makeItems(count: 2)
-    var sweep = try XCTUnwrap(
+    var sweep = try #require(
       ReceiptItemSweep(startingAt: items[0].id, in: items, participantIDs: [alex]))
 
-    XCTAssertFalse(sweep.extend(to: UUID()))
-    XCTAssertEqual(Array(sweep.coveredItemIDs), [items[0].id])
+    let changed = sweep.extend(to: UUID())
+
+    #expect(!changed)
+    #expect(Array(sweep.coveredItemIDs) == [items[0].id])
   }
 
-  func testPullingBackRestoresUncoveredItems() throws {
+  @Test func pullingBackRestoresUncoveredItems() throws {
     var items = makeItems(count: 3)
     items[2].participantIDs = [jordan]
-    var sweep = try XCTUnwrap(
+    var sweep = try #require(
       ReceiptItemSweep(startingAt: items[0].id, in: items, participantIDs: [alex]))
     _ = sweep.extend(to: items[2].id)
     let swept = sweep.applied(to: items)
 
     _ = sweep.extend(to: items[0].id)
 
-    XCTAssertEqual(
-      sweep.applied(to: swept).map(\.participantIDs), [[alex], [], [jordan]])
+    #expect(sweep.applied(to: swept).map(\.participantIDs) == [[alex], [], [jordan]])
   }
 
-  func testRemovingKeepsOtherPeople() throws {
+  @Test func removingKeepsOtherPeople() throws {
     var items = makeItems(count: 2)
     items[0].participantIDs = [alex]
     items[1].participantIDs = [alex, jordan]
-    var sweep = try XCTUnwrap(
+    var sweep = try #require(
       ReceiptItemSweep(startingAt: items[0].id, in: items, participantIDs: [alex]))
 
     _ = sweep.extend(to: items[1].id)
 
-    XCTAssertEqual(sweep.applied(to: items).map(\.participantIDs), [[], [jordan]])
+    #expect(sweep.applied(to: items).map(\.participantIDs) == [[], [jordan]])
   }
 
-  func testItemsAddedAfterStartAreLeftAlone() throws {
+  @Test func itemsAddedAfterStartAreLeftAlone() throws {
     let items = makeItems(count: 1)
-    let sweep = try XCTUnwrap(
+    let sweep = try #require(
       ReceiptItemSweep(startingAt: items[0].id, in: items, participantIDs: [alex]))
     let added = makeItems(count: 1)[0]
 
-    XCTAssertEqual(sweep.applied(to: items + [added]).last, added)
+    #expect(sweep.applied(to: items + [added]).last == added)
   }
 
-  @MainActor
-  func testDraftApplyAssignsSweptItems() throws {
+  @Test func draftApplyAssignsSweptItems() throws {
     var draft = ReceiptDraft(
       receipt: ParsedReceipt(
         items: [
           ReceiptItem(description: "Tea", quantity: 1, lineTotal: 3),
           ReceiptItem(description: "Scone", quantity: 1, lineTotal: 4),
         ]))
-    let ownerID = try XCTUnwrap(draft.currentUser?.id)
-    var sweep = try XCTUnwrap(
+    let ownerID = try #require(draft.currentUser?.id)
+    var sweep = try #require(
       ReceiptItemSweep(startingAt: draft.items[0].id, in: draft.items, participantIDs: [ownerID]))
     _ = sweep.extend(to: draft.items[1].id)
 
     draft.apply(sweep)
 
-    XCTAssertEqual(draft.items.map(\.participantIDs), [[ownerID], [ownerID]])
+    #expect(draft.items.map(\.participantIDs) == [[ownerID], [ownerID]])
   }
 
-  @MainActor
-  func testDraftReapplyingSameSweepLeavesItEqual() throws {
+  @Test func draftReapplyingSameSweepLeavesItEqual() throws {
     var draft = ReceiptDraft(
       receipt: ParsedReceipt(items: [ReceiptItem(description: "Tea", quantity: 1, lineTotal: 3)]))
-    let ownerID = try XCTUnwrap(draft.currentUser?.id)
-    let sweep = try XCTUnwrap(
+    let ownerID = try #require(draft.currentUser?.id)
+    let sweep = try #require(
       ReceiptItemSweep(startingAt: draft.items[0].id, in: draft.items, participantIDs: [ownerID]))
     draft.apply(sweep)
     let before = draft
 
     draft.apply(sweep)
 
-    XCTAssertEqual(draft, before)
+    #expect(draft == before)
   }
 
   private func makeItems(count: Int) -> [ReceiptDraftItem] {

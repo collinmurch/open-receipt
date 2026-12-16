@@ -1,48 +1,48 @@
 import ReceiptKit
-import XCTest
+import Testing
 
 @testable import SplitKit
 @testable import open_receipt
 
 @MainActor
-final class ReceiptReadActivityTests: XCTestCase {
-  func testUserStartedReadContinuesInBackground() async {
+struct ReceiptReadActivityTests {
+  @Test func userStartedReadContinuesInBackground() async {
     let log = ActivityLog()
     let center = ReceiptRecognitionCenter.testing(activity: log.client)
 
     _ = await center.recognize(ReceiptScan(pages: [])).outcome
 
-    XCTAssertEqual(log.continuesInBackground, [true])
+    #expect(log.continuesInBackground == [true])
   }
 
-  func testAutomaticReadDoesNotContinueInBackground() async {
+  @Test func automaticReadDoesNotContinueInBackground() async {
     let log = ActivityLog()
     let center = ReceiptRecognitionCenter.testing(activity: log.client)
 
     _ = await center.recognize(ReceiptScan(pages: []), isUserInitiated: false).outcome
 
-    XCTAssertEqual(log.continuesInBackground, [false])
+    #expect(log.continuesInBackground == [false])
   }
 
-  func testReadReportsEachItemCount() async {
+  @Test func readReportsEachItemCount() async {
     let log = ActivityLog()
     let center = ReceiptRecognitionCenter.testing(activity: log.client)
 
     _ = await center.recognize(ReceiptScan(pages: [])).outcome
 
-    XCTAssertEqual(log.itemCounts.last, 3)
+    #expect(log.itemCounts.last == 3)
   }
 
-  func testRecognizedReadEndsAsSucceeded() async {
+  @Test func recognizedReadEndsAsSucceeded() async {
     let log = ActivityLog()
     let center = ReceiptRecognitionCenter.testing(activity: log.client)
 
     _ = await center.recognize(ReceiptScan(pages: [])).outcome
 
-    XCTAssertEqual(log.endings, [true])
+    #expect(log.endings == [true])
   }
 
-  func testFailedReadEndsAsFailed() async {
+  @Test func failedReadEndsAsFailed() async {
     let log = ActivityLog()
     let center = ReceiptRecognitionCenter.testing(
       parsingClient: ReceiptParsingClient { _ in throw ReceiptParserError.serviceUnavailable },
@@ -50,24 +50,29 @@ final class ReceiptReadActivityTests: XCTestCase {
 
     _ = await center.recognize(ReceiptScan(pages: [])).outcome
 
-    XCTAssertEqual(log.endings, [false])
+    #expect(log.endings == [false])
   }
 
-  func testExpiredActivityStopsTheRead() async {
+  @Test func expiredActivityStopsTheRead() async {
     let log = ActivityLog()
+    let reading = Signal()
     let center = ReceiptRecognitionCenter.testing(
       parsingClient: ReceiptParsingClient { _ in
+        reading.send()
         try await Task.sleep(for: .seconds(60))
         return ParsedReceipt()
       },
       activity: log.client)
-
     let recognition = center.recognize(ReceiptScan(pages: []))
-    for _ in 0..<1000 where log.continuesInBackground.isEmpty { await Task.yield() }
+    await reading.wait()
+
     log.expire()
     let outcome = await recognition.outcome
 
-    guard case .cancelled = outcome else { return XCTFail("Expected the read to stop") }
+    guard case .cancelled = outcome else {
+      Issue.record("Expected the read to stop")
+      return
+    }
   }
 }
 

@@ -1,19 +1,24 @@
-import XCTest
+import Foundation
+import Testing
 
 @testable import SplitKit
 @testable import open_receipt
 
-final class PeopleFileStorageTests: XCTestCase {
-  private var rootURL: URL!
-  private var storage: PeopleFileStorage!
+final class PeopleFileStorageTests {
+  /// A folder only this test uses, removed when it ends.
+  private let rootURL = URL.temporaryDirectory.appending(
+    path: UUID().uuidString, directoryHint: .isDirectory)
+  private let storage: PeopleFileStorage
 
-  override func setUp() {
-    super.setUp()
-    rootURL = isolatedDirectory()
+  init() {
     storage = PeopleFileStorage(rootURL: rootURL)
   }
 
-  func testIncludedPeopleAreSortedByMostRecentUse() async throws {
+  deinit {
+    try? FileManager.default.removeItem(at: rootURL)
+  }
+
+  @Test func includedPeopleAreSortedByMostRecentUse() async throws {
     _ = try await storage.include(
       id: nil,
       displayName: "Older",
@@ -27,10 +32,10 @@ final class PeopleFileStorageTests: XCTestCase {
 
     let people = try await storage.list()
 
-    XCTAssertEqual(people.map(\.displayName), ["Newer", "Older"])
+    #expect(people.map(\.displayName) == ["Newer", "Older"])
   }
 
-  func testIncludingSavedPersonUpdatesLastIncludedDate() async throws {
+  @Test func includingSavedPersonUpdatesLastIncludedDate() async throws {
     let person = try await storage.include(
       id: nil,
       displayName: "Sam",
@@ -43,11 +48,11 @@ final class PeopleFileStorageTests: XCTestCase {
       contactIdentifier: nil,
       at: Date(timeIntervalSince1970: 2))
 
-    XCTAssertEqual(updated.id, person.id)
-    XCTAssertEqual(updated.lastIncludedAt, Date(timeIntervalSince1970: 2))
+    #expect(updated.id == person.id)
+    #expect(updated.lastIncludedAt == Date(timeIntervalSince1970: 2))
   }
 
-  func testContactIdentifierDeduplicatesPeople() async throws {
+  @Test func contactIdentifierDeduplicatesPeople() async throws {
     let first = try await storage.include(
       id: nil,
       displayName: "Sam",
@@ -61,12 +66,12 @@ final class PeopleFileStorageTests: XCTestCase {
       at: Date(timeIntervalSince1970: 2))
     let people = try await storage.list()
 
-    XCTAssertEqual(second.id, first.id)
-    XCTAssertEqual(people.count, 1)
-    XCTAssertEqual(second.displayName, "Sam Lee")
+    #expect(second.id == first.id)
+    #expect(people.count == 1)
+    #expect(second.displayName == "Sam Lee")
   }
 
-  func testManualPeopleWithEqualNamesRemainDistinct() async throws {
+  @Test func manualPeopleWithEqualNamesRemainDistinct() async throws {
     _ = try await storage.include(
       id: nil,
       displayName: "Sam",
@@ -79,10 +84,10 @@ final class PeopleFileStorageTests: XCTestCase {
       at: Date(timeIntervalSince1970: 2))
     let people = try await storage.list()
 
-    XCTAssertEqual(people.count, 2)
+    #expect(people.count == 2)
   }
 
-  func testSaveNormalizesVenmoUsername() async throws {
+  @Test func saveNormalizesVenmoUsername() async throws {
     var person = try await storage.include(
       id: nil,
       displayName: "Sam",
@@ -92,11 +97,11 @@ final class PeopleFileStorageTests: XCTestCase {
 
     let saved = try await storage.save(person)
 
-    XCTAssertEqual(saved.paymentMethods.venmo?.recipient.value, "sam")
-    XCTAssertEqual(saved.paymentMethods.venmo?.customUsername, "sam")
+    #expect(saved.paymentMethods.venmo?.recipient.value == "sam")
+    #expect(saved.paymentMethods.venmo?.customUsername == "sam")
   }
 
-  func testSaveNormalizesVenmoRecipientAndPreservesCustomUsername() async throws {
+  @Test func saveNormalizesVenmoRecipientAndPreservesCustomUsername() async throws {
     var person = try await storage.include(
       id: nil,
       displayName: "Sam",
@@ -108,11 +113,11 @@ final class PeopleFileStorageTests: XCTestCase {
 
     let saved = try await storage.save(person)
 
-    XCTAssertEqual(saved.paymentMethods.venmo?.recipient.value, "646.863.9557")
-    XCTAssertEqual(saved.paymentMethods.venmo?.customUsername, "sam")
+    #expect(saved.paymentMethods.venmo?.recipient.value == "646.863.9557")
+    #expect(saved.paymentMethods.venmo?.customUsername == "sam")
   }
 
-  func testSaveNormalizesCashAppCashtag() async throws {
+  @Test func saveNormalizesCashAppCashtag() async throws {
     var person = try await storage.include(
       id: nil,
       displayName: "Sam",
@@ -122,11 +127,11 @@ final class PeopleFileStorageTests: XCTestCase {
 
     let saved = try await storage.save(person)
 
-    XCTAssertEqual(saved.paymentMethods.cashApp?.cashtag, "sam-123")
-    XCTAssertEqual(saved.paymentMethods.cashApp?.displayValue, "$sam-123")
+    #expect(saved.paymentMethods.cashApp?.cashtag == "sam-123")
+    #expect(saved.paymentMethods.cashApp?.displayValue == "$sam-123")
   }
 
-  func testSaveNormalizesIMessageRecipient() async throws {
+  @Test func saveNormalizesIMessageRecipient() async throws {
     var person = try await storage.include(
       id: nil,
       displayName: "Sam",
@@ -137,10 +142,10 @@ final class PeopleFileStorageTests: XCTestCase {
 
     let saved = try await storage.save(person)
 
-    XCTAssertEqual(saved.paymentMethods.iMessage?.recipient.value, "sam@example.com")
+    #expect(saved.paymentMethods.iMessage?.recipient.value == "sam@example.com")
   }
 
-  func testSavePersistsContactDefaultPaymentMethod() async throws {
+  @Test func savePersistsContactDefaultPaymentMethod() async throws {
     var person = try await storage.include(
       id: nil,
       displayName: "Sam",
@@ -150,12 +155,12 @@ final class PeopleFileStorageTests: XCTestCase {
 
     _ = try await storage.save(person)
     let people = try await storage.list()
-    let saved = try XCTUnwrap(people.first)
+    let saved = try #require(people.first)
 
-    XCTAssertEqual(saved.paymentMethods.defaultMethod, PaymentMethod.none)
+    #expect(saved.paymentMethods.defaultMethod == PaymentMethod.none)
   }
 
-  func testDeleteRemovesSavedPerson() async throws {
+  @Test func deleteRemovesSavedPerson() async throws {
     let person = try await storage.include(
       id: nil,
       displayName: "Sam",
@@ -165,55 +170,55 @@ final class PeopleFileStorageTests: XCTestCase {
     try await storage.delete(id: person.id)
     let people = try await storage.list()
 
-    XCTAssertTrue(people.isEmpty)
+    #expect(people.isEmpty)
   }
 
-  func testOwnerIsUnsetByDefault() async throws {
+  @Test func ownerIsUnsetByDefault() async throws {
     let owner = try await storage.owner()
 
-    XCTAssertNil(owner)
+    #expect(owner == nil)
   }
 
-  func testSetOwnerPersists() async throws {
+  @Test func setOwnerPersists() async throws {
     let owner = ReceiptOwner(contactIdentifier: "me", displayName: "Alex")
 
     try await storage.setOwner(owner)
 
     let reloaded = PeopleFileStorage(rootURL: rootURL)
     let stored = try await reloaded.owner()
-    XCTAssertEqual(stored, owner)
+    #expect(stored == owner)
   }
 
-  func testSetOwnerReplacesExistingOwner() async throws {
+  @Test func setOwnerReplacesExistingOwner() async throws {
     try await storage.setOwner(ReceiptOwner(contactIdentifier: "a", displayName: "Alex"))
     let replacement = ReceiptOwner(contactIdentifier: "b", displayName: "Blair")
 
     try await storage.setOwner(replacement)
 
     let stored = try await storage.owner()
-    XCTAssertEqual(stored, replacement)
+    #expect(stored == replacement)
   }
 
-  func testSetOwnerToNilClearsOwner() async throws {
+  @Test func setOwnerToNilClearsOwner() async throws {
     try await storage.setOwner(ReceiptOwner(contactIdentifier: "a", displayName: "Alex"))
 
     try await storage.setOwner(nil)
 
     let stored = try await storage.owner()
-    XCTAssertNil(stored)
+    #expect(stored == nil)
   }
 
-  func testAdoptOwnerStoresOwnerWhenUnset() async throws {
+  @Test func adoptOwnerStoresOwnerWhenUnset() async throws {
     let owner = ReceiptOwner(contactIdentifier: "a", displayName: "Alex")
 
     let adopted = try await storage.adoptOwner(owner)
 
     let stored = try await storage.owner()
-    XCTAssertEqual(adopted, owner)
-    XCTAssertEqual(stored, owner)
+    #expect(adopted == owner)
+    #expect(stored == owner)
   }
 
-  func testAdoptOwnerKeepsExistingOwner() async throws {
+  @Test func adoptOwnerKeepsExistingOwner() async throws {
     let existing = ReceiptOwner(contactIdentifier: "a", displayName: "Alex")
     try await storage.setOwner(existing)
 
@@ -221,15 +226,15 @@ final class PeopleFileStorageTests: XCTestCase {
       ReceiptOwner(contactIdentifier: "b", displayName: "Blair"))
 
     let stored = try await storage.owner()
-    XCTAssertEqual(adopted, existing)
-    XCTAssertEqual(stored, existing)
+    #expect(adopted == existing)
+    #expect(stored == existing)
   }
 
-  func testOwnerDoesNotAffectPeopleList() async throws {
+  @Test func ownerDoesNotAffectPeopleList() async throws {
     try await storage.setOwner(ReceiptOwner(contactIdentifier: "a", displayName: "Alex"))
 
     let people = try await storage.list()
 
-    XCTAssertTrue(people.isEmpty)
+    #expect(people.isEmpty)
   }
 }

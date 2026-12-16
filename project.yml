@@ -232,6 +232,10 @@ schemes:
       config: Debug
       targets:
         - Stories
+      # Xcode records the screen through each test and waits for the recording to stop as it ends,
+      # on the main actor the next test then runs on, until it calls that a stall. A failing story
+      # saves its own screenshot instead.
+      captureScreenshotsAutomatically: false
 
   Screenshots:
     build:
@@ -242,3 +246,6 @@ schemes:
       config: Debug
       targets:
         - ScreenshotCapture
+      # Recording the screen stalls the next test, as for the stories. A failing capture writes
+      # its own screenshot.
+      captureScreenshotsAutomatically: false

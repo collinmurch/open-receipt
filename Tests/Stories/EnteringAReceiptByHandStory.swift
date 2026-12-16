@@ -1,9 +1,10 @@
-import XCTest
+import Testing
 
 /// As someone with a receipt the app can't read, I want to enter it myself, so that I can still
 /// split it, with its totals worked out for me.
-final class EnteringAReceiptByHandStory: StoryTestCase {
-  func testTheTotalsFollowTheItems() {
+@Suite(.serialized)
+final class EnteringAReceiptByHandStory: Story {
+  @Test func theTotalsFollowTheItems() {
     startAsNewUser(reading: "comedy-cellar")
     tap("New Receipt")
     tap("Create")

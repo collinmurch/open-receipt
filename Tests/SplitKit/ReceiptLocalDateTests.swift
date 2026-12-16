@@ -1,56 +1,56 @@
-import XCTest
+import Foundation
+import Testing
 
 @testable import SplitKit
 
-final class ReceiptLocalDateTests: XCTestCase {
-  func testReadsDayInUTC() throws {
-    let date = try XCTUnwrap(ReceiptLocalDate.date(from: "2026-08-11"))
+struct ReceiptLocalDateTests {
+  @Test func readsDayInUTC() throws {
+    let date = try #require(ReceiptLocalDate.date(from: "2026-08-11"))
     let components = ReceiptLocalDate.calendar.dateComponents(
       [.year, .month, .day, .hour], from: date)
 
-    XCTAssertEqual(components.year, 2026)
-    XCTAssertEqual(components.month, 8)
-    XCTAssertEqual(components.day, 11)
-    XCTAssertEqual(components.hour, 0)
+    #expect(components.year == 2026)
+    #expect(components.month == 8)
+    #expect(components.day == 11)
+    #expect(components.hour == 0)
   }
 
-  func testReadsUnpaddedDayWithWhitespace() {
-    XCTAssertEqual(
-      ReceiptLocalDate.date(from: " 2026-8-1 "), ReceiptLocalDate.date(from: "2026-08-01"))
+  @Test func readsUnpaddedDayWithWhitespace() {
+    #expect(ReceiptLocalDate.date(from: " 2026-8-1 ") == ReceiptLocalDate.date(from: "2026-08-01"))
   }
 
-  func testRejectsDayPastEndOfMonth() {
-    XCTAssertNil(ReceiptLocalDate.date(from: "2026-02-31"))
+  @Test func rejectsDayPastEndOfMonth() {
+    #expect(ReceiptLocalDate.date(from: "2026-02-31") == nil)
   }
 
-  func testRejectsMonthOutOfRange() {
-    XCTAssertNil(ReceiptLocalDate.date(from: "2026-13-01"))
+  @Test func rejectsMonthOutOfRange() {
+    #expect(ReceiptLocalDate.date(from: "2026-13-01") == nil)
   }
 
-  func testRejectsMalformedValue() {
-    XCTAssertNil(ReceiptLocalDate.date(from: "Aug 11, 2026"))
+  @Test func rejectsMalformedValue() {
+    #expect(ReceiptLocalDate.date(from: "Aug 11, 2026") == nil)
   }
 
-  func testWritesZeroPaddedDay() throws {
-    let date = try XCTUnwrap(
+  @Test func writesZeroPaddedDay() throws {
+    let date = try #require(
       ReceiptLocalDate.calendar.date(from: DateComponents(year: 2027, month: 2, day: 3)))
 
-    XCTAssertEqual(ReceiptLocalDate.string(from: date), "2027-02-03")
+    #expect(ReceiptLocalDate.string(from: date) == "2027-02-03")
   }
 
-  func testDayFollowsTimeZone() throws {
-    let lateEvening = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-03-01T03:00:00Z"))
-    let losAngeles = try XCTUnwrap(TimeZone(identifier: "America/Los_Angeles"))
+  @Test func dayFollowsTimeZone() throws {
+    let lateEvening = try #require(ISO8601DateFormatter().date(from: "2026-03-01T03:00:00Z"))
+    let losAngeles = try #require(TimeZone(identifier: "America/Los_Angeles"))
 
-    XCTAssertEqual(
-      ReceiptLocalDate.day(of: lateEvening, in: losAngeles),
-      ReceiptLocalDate.date(from: "2026-02-28"))
+    #expect(
+      ReceiptLocalDate.day(of: lateEvening, in: losAngeles)
+        == ReceiptLocalDate.date(from: "2026-02-28"))
   }
 
-  func testDayIsStartOfDayInUTC() throws {
-    let afternoon = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-08-11T15:30:00Z"))
+  @Test func dayIsStartOfDayInUTC() throws {
+    let afternoon = try #require(ISO8601DateFormatter().date(from: "2026-08-11T15:30:00Z"))
 
-    XCTAssertEqual(
-      ReceiptLocalDate.day(of: afternoon, in: .gmt), ReceiptLocalDate.date(from: "2026-08-11"))
+    #expect(
+      ReceiptLocalDate.day(of: afternoon, in: .gmt) == ReceiptLocalDate.date(from: "2026-08-11"))
   }
 }

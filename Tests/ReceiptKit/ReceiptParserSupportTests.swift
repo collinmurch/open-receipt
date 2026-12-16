@@ -1,5 +1,5 @@
 import Foundation
-import XCTest
+import Testing
 
 @testable import ReceiptKit
 
@@ -7,27 +7,27 @@ import XCTest
   import FoundationModels
 #endif
 
-final class ReceiptParserSupportTests: XCTestCase {
-  func testPreviewItemTotalSumsKnownLineTotals() {
+struct ReceiptParserSupportTests {
+  @Test func previewItemTotalSumsKnownLineTotals() {
     let preview = ReceiptParsePreview(items: [
       .init(description: "Coffee", lineTotal: 4.5),
       .init(description: "Muffin"),
       .init(description: "Tea", lineTotal: 3),
     ])
 
-    XCTAssertEqual(preview.itemTotal, 7.5)
+    #expect(preview.itemTotal == 7.5)
   }
 
-  func testConnectionFailureIsRetryable() {
-    XCTAssertTrue(ReceiptParserError.connectionUnavailable.isRetryable)
+  @Test func connectionFailureIsRetryable() {
+    #expect(ReceiptParserError.connectionUnavailable.isRetryable)
   }
 
-  func testRefusalIsNotRetryable() {
-    XCTAssertFalse(ReceiptParserError.refused.isRetryable)
+  @Test func refusalIsNotRetryable() {
+    #expect(!ReceiptParserError.refused.isRetryable)
   }
 
   #if os(macOS)
-    func testPreviewReadsPartialResponse() throws {
+    @Test func previewReadsPartialResponse() throws {
       let partial = try ReceiptModelContract.Response.PartiallyGenerated(
         GeneratedContent(
           json: """
@@ -38,60 +38,60 @@ final class ReceiptParserSupportTests: XCTestCase {
 
       let preview = ReceiptModelContract.preview(from: partial)
 
-      XCTAssertEqual(preview.merchantName, "Juniper Market")
-      XCTAssertEqual(preview.total, 36.94)
-      XCTAssertEqual(preview.currency, "USD")
-      XCTAssertEqual(preview.items.map(\.description), ["Cold Brew", "Muf"])
-      XCTAssertNil(preview.items.last?.lineTotal)
+      #expect(preview.merchantName == "Juniper Market")
+      #expect(preview.total == 36.94)
+      #expect(preview.currency == "USD")
+      #expect(preview.items.map(\.description) == ["Cold Brew", "Muf"])
+      #expect(preview.items.last?.lineTotal == nil)
     }
 
-    func testPreviewHidesIncompleteCurrency() throws {
+    @Test func previewHidesIncompleteCurrency() throws {
       let partial = try ReceiptModelContract.Response.PartiallyGenerated(
         GeneratedContent(json: #"{"currency": "US"}"#))
 
-      XCTAssertNil(ReceiptModelContract.preview(from: partial).currency)
+      #expect(ReceiptModelContract.preview(from: partial).currency == nil)
     }
 
-    func testPreviewSkipsItemsWithoutDescription() throws {
+    @Test func previewSkipsItemsWithoutDescription() throws {
       let partial = try ReceiptModelContract.Response.PartiallyGenerated(
         GeneratedContent(json: #"{"items": [{"lineTotal": 2}]}"#))
 
-      XCTAssertTrue(ReceiptModelContract.preview(from: partial).items.isEmpty)
+      #expect(ReceiptModelContract.preview(from: partial).items.isEmpty)
     }
 
-    func testNetworkFailureMapsToConnectionFailure() {
+    @Test func networkFailureMapsToConnectionFailure() {
       let error = PrivateCloudComputeLanguageModel.Error.networkFailure(
         .init(debugDescription: "offline"))
 
-      XCTAssertEqual(PrivateCloudCompute.parserError(for: error), .connectionUnavailable)
+      #expect(PrivateCloudCompute.parserError(for: error) == .connectionUnavailable)
     }
 
-    func testQuotaFailureKeepsResetDate() {
+    @Test func quotaFailureKeepsResetDate() {
       let resetDate = Date(timeIntervalSince1970: 2_000_000_000)
       let error = PrivateCloudComputeLanguageModel.Error.quotaLimitReached(
         .init(resetDate: resetDate, debugDescription: "limit"))
 
-      XCTAssertEqual(
-        PrivateCloudCompute.parserError(for: error), .quotaLimitReached(resetDate: resetDate))
+      #expect(
+        PrivateCloudCompute.parserError(for: error) == .quotaLimitReached(resetDate: resetDate))
     }
 
-    func testRateLimitMapsToRateLimited() {
+    @Test func rateLimitMapsToRateLimited() {
       let error = LanguageModelError.rateLimited(.init(resetDate: nil, debugDescription: "slow"))
 
-      XCTAssertEqual(PrivateCloudCompute.parserError(for: error), .rateLimited(resetDate: nil))
+      #expect(PrivateCloudCompute.parserError(for: error) == .rateLimited(resetDate: nil))
     }
 
-    func testContextOverflowMapsToTooManyPages() {
+    @Test func contextOverflowMapsToTooManyPages() {
       let error = LanguageModelError.contextSizeExceeded(
         .init(contextSize: 10, tokenCount: 20, debugDescription: "large"))
 
-      XCTAssertEqual(PrivateCloudCompute.parserError(for: error), .tooManyPages)
+      #expect(PrivateCloudCompute.parserError(for: error) == .tooManyPages)
     }
 
-    func testURLErrorMapsToConnectionFailure() {
-      XCTAssertEqual(
-        PrivateCloudCompute.parserError(for: URLError(.notConnectedToInternet)),
-        .connectionUnavailable)
+    @Test func urlErrorMapsToConnectionFailure() {
+      #expect(
+        PrivateCloudCompute.parserError(for: URLError(.notConnectedToInternet))
+          == .connectionUnavailable)
     }
   #endif
 }

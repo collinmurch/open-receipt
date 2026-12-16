@@ -1,9 +1,10 @@
-import XCTest
+import Testing
 
 /// As someone who has used every free read, I want to unlock reading with one purchase, so that
 /// the receipt in front of me is read without starting over.
-final class UnlimitedReadingStory: StoryTestCase {
-  func testUnlockingReadsTheReceiptThatAskedForIt() {
+@Suite(.serialized)
+final class UnlimitedReadingStory: Story {
+  @Test func unlockingReadsTheReceiptThatAskedForIt() {
     startHavingUsedEveryFreeRead(reading: "comedy-cellar")
     see("Free Reads Used")
 

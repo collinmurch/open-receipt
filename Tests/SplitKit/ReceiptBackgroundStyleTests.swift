@@ -1,22 +1,23 @@
-import XCTest
+import Foundation
+import Testing
 
 @testable import SplitKit
 
-final class ReceiptBackgroundStyleTests: XCTestCase {
-  func testRandomStyleUsesTwoDistinctColors() {
+struct ReceiptBackgroundStyleTests {
+  @Test func randomStyleUsesTwoDistinctColors() {
     for _ in 0..<100 {
       let style = ReceiptBackgroundStyle.random()
 
-      XCTAssertNotEqual(style.primary, style.secondary)
+      #expect(style.primary != style.secondary)
     }
   }
 
-  func testColorPairRoundTrips() throws {
+  @Test func colorPairRoundTrips() throws {
     let style = ReceiptBackgroundStyle(primary: .amber, secondary: .indigo)
 
     let data = try JSONEncoder().encode(style)
     let decoded = try JSONDecoder().decode(ReceiptBackgroundStyle.self, from: data)
 
-    XCTAssertEqual(decoded, style)
+    #expect(decoded == style)
   }
 }

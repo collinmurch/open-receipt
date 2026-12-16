@@ -1,11 +1,12 @@
-import XCTest
+import Foundation
+import Testing
 
 @testable import SplitKit
 @testable import open_receipt
 
 @MainActor
-final class ReceiptFlowRescanTests: XCTestCase, ReceiptFlowTesting {
-  func testRescanWithoutPageChangesStaysInReview() async {
+struct ReceiptFlowRescanTests: ReceiptFlowTesting {
+  @Test func rescanWithoutPageChangesStaysInReview() async {
     let document = recognizedDocument(pageCount: 1, recognizedCount: 1)
     let storage = storage(document: document)
     let model = ReceiptFlowModel(
@@ -14,10 +15,10 @@ final class ReceiptFlowRescanTests: XCTestCase, ReceiptFlowTesting {
 
     model.rescan()
 
-    XCTAssertNotNil(model.editor)
+    #expect(model.editor != nil)
   }
 
-  func testRescanAfterPageChangesStartsRescanning() async {
+  @Test func rescanAfterPageChangesStartsRescanning() async {
     let document = recognizedDocument(pageCount: 2, recognizedCount: 1)
     let storage = storage(document: document)
     let model = ReceiptFlowModel(
@@ -27,11 +28,12 @@ final class ReceiptFlowRescanTests: XCTestCase, ReceiptFlowTesting {
     model.rescan()
 
     guard case .rescanning = model.phase else {
-      return XCTFail("Expected rescanning phase")
+      Issue.record("Expected rescanning phase")
+      return
     }
   }
 
-  func testRescanReadsReceiptAgain() async throws {
+  @Test func rescanReadsReceiptAgain() async throws {
     let document = recognizedDocument(pageCount: 2, recognizedCount: 1)
     let storage = storage(document: document)
     let center = ReceiptRecognitionCenter.testing(
@@ -43,10 +45,10 @@ final class ReceiptFlowRescanTests: XCTestCase, ReceiptFlowTesting {
     await model.performWork()
     await model.performWork()
 
-    XCTAssertEqual(try XCTUnwrap(model.editor?.draft).merchantName, "Rescanned")
+    #expect(try #require(model.editor?.draft).merchantName == "Rescanned")
   }
 
-  func testRescanRecordsRecognizedPages() async {
+  @Test func rescanRecordsRecognizedPages() async {
     let document = recognizedDocument(pageCount: 2, recognizedCount: 1)
     let storage = storage(document: document)
     let center = ReceiptRecognitionCenter.testing(
@@ -58,11 +60,11 @@ final class ReceiptFlowRescanTests: XCTestCase, ReceiptFlowTesting {
     await model.performWork()
     await model.performWork()
 
-    XCTAssertNotNil(model.editor)
-    XCTAssertFalse(model.needsRescan)
+    #expect(model.editor != nil)
+    #expect(!model.needsRescan)
   }
 
-  func testFailedRescanDoesNotMarkReceiptFailed() async {
+  @Test func failedRescanDoesNotMarkReceiptFailed() async {
     let document = recognizedDocument(pageCount: 2, recognizedCount: 1)
     let recorder = Recorder<ReceiptDocument>()
     let storage = storage(document: document, recorder: recorder)
@@ -78,13 +80,14 @@ final class ReceiptFlowRescanTests: XCTestCase, ReceiptFlowTesting {
     await model.performWork()
 
     guard case .failed = model.phase else {
-      return XCTFail("Expected failed phase")
+      Issue.record("Expected failed phase")
+      return
     }
     let saved = await recorder.values
-    XCTAssertTrue(saved.allSatisfy { $0.recognition.status == .succeeded })
+    #expect(saved.allSatisfy { $0.recognition.status == .succeeded })
   }
 
-  func testFailedRescanReturnsToReceipt() async {
+  @Test func failedRescanReturnsToReceipt() async {
     let document = recognizedDocument(pageCount: 2, recognizedCount: 1)
     let storage = storage(document: document)
     let center = ReceiptRecognitionCenter.testing(parsingClient: failingClient(), storage: storage)
@@ -96,13 +99,14 @@ final class ReceiptFlowRescanTests: XCTestCase, ReceiptFlowTesting {
     await model.performWork()
 
     guard case .failed(let failure) = model.phase else {
-      return XCTFail("Expected failed phase")
+      Issue.record("Expected failed phase")
+      return
     }
-    XCTAssertEqual(failure.title, "Couldn’t Read Receipt Again")
-    XCTAssertEqual(failure.manualEntryTitle, "Back to Receipt")
+    #expect(failure.title == "Couldn’t Read Receipt Again")
+    #expect(failure.manualEntryTitle == "Back to Receipt")
   }
 
-  func testAddingPagesUpdatesReviewedPages() async throws {
+  @Test func addingPagesUpdatesReviewedPages() async throws {
     let document = recognizedDocument(pageCount: 1, recognizedCount: 1)
     var updated = document
     updated.scan.pages.append(
@@ -115,7 +119,7 @@ final class ReceiptFlowRescanTests: XCTestCase, ReceiptFlowTesting {
 
     try await model.addPages([])
 
-    XCTAssertEqual(model.pages, updated.scan.pages)
-    XCTAssertTrue(model.needsRescan)
+    #expect(model.pages == updated.scan.pages)
+    #expect(model.needsRescan)
   }
 }

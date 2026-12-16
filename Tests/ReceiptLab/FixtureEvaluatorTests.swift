@@ -1,43 +1,43 @@
 import ReceiptKit
-import XCTest
+import Testing
 
 @testable import ReceiptLab
 
-final class FixtureEvaluatorTests: XCTestCase {
-  func testAcceptsMinorOCRDriftWhenAmountMatches() throws {
+struct FixtureEvaluatorTests {
+  @Test func acceptsMinorOCRDriftWhenAmountMatches() throws {
     let evaluation = FixtureEvaluator.evaluate(
       actual: ParsedReceipt(
         items: [ReceiptItem(description: "JFRGDN BANANA FRR RINGS", quantity: 1, lineTotal: 3.99)]),
       expected: ExpectedReceipt(
         items: [ExpectedItem(rawName: "JFGRDN BANANA PPR RINGS", lineTotal: 3.99)]))
 
-    let check = try XCTUnwrap(evaluation.checks.first { $0.field == "items[0].name" })
-    XCTAssertEqual(check.status, .pass)
+    let check = try #require(evaluation.checks.first { $0.field == "items[0].name" })
+    #expect(check.status == .pass)
   }
 
-  func testRejectsUnrelatedNameWhenAmountMatches() throws {
+  @Test func rejectsUnrelatedNameWhenAmountMatches() throws {
     let evaluation = FixtureEvaluator.evaluate(
       actual: ParsedReceipt(
         items: [ReceiptItem(description: "DISH SOAP", quantity: 1, lineTotal: 3.99)]),
       expected: ExpectedReceipt(
         items: [ExpectedItem(rawName: "JFGRDN BANANA PPR RINGS", lineTotal: 3.99)]))
 
-    let check = try XCTUnwrap(evaluation.checks.first { $0.field == "items[0].name" })
-    XCTAssertEqual(check.status, .fail)
+    let check = try #require(evaluation.checks.first { $0.field == "items[0].name" })
+    #expect(check.status == .fail)
   }
 
-  func testRequiresExactItemCountWithoutDetailedItems() throws {
+  @Test func requiresExactItemCountWithoutDetailedItems() throws {
     let evaluation = FixtureEvaluator.evaluate(
       actual: ParsedReceipt(
         items: [ReceiptItem(description: "BANANA", quantity: 1, lineTotal: 1.08)]),
       expected: ExpectedReceipt(itemCount: 3))
 
-    let check = try XCTUnwrap(evaluation.checks.first { $0.field == "itemCount" })
-    XCTAssertEqual(check.status, .fail)
-    XCTAssertEqual(check.detail, "Δ -2")
+    let check = try #require(evaluation.checks.first { $0.field == "itemCount" })
+    #expect(check.status == .fail)
+    #expect(check.detail == "Δ -2")
   }
 
-  func testAcceptsDerivedUnitPriceWithinTolerance() throws {
+  @Test func acceptsDerivedUnitPriceWithinTolerance() throws {
     let evaluation = FixtureEvaluator.evaluate(
       actual: ParsedReceipt(
         items: [ReceiptItem(description: "BANANAS", quantity: 2, lineTotal: 3.00)]),
@@ -47,11 +47,11 @@ final class FixtureEvaluatorTests: XCTestCase {
           ExpectedItem(rawName: "BANANAS", lineTotal: 3.00, unitPrice: 1.50)
         ]))
 
-    let check = try XCTUnwrap(evaluation.checks.first { $0.field == "items[0].unitPrice" })
-    XCTAssertEqual(check.status, .pass)
+    let check = try #require(evaluation.checks.first { $0.field == "items[0].unitPrice" })
+    #expect(check.status == .pass)
   }
 
-  func testRejectsIncorrectDerivedUnitPrice() throws {
+  @Test func rejectsIncorrectDerivedUnitPrice() throws {
     let evaluation = FixtureEvaluator.evaluate(
       actual: ParsedReceipt(
         items: [ReceiptItem(description: "BANANAS", quantity: 2, lineTotal: 3.00)]),
@@ -61,19 +61,19 @@ final class FixtureEvaluatorTests: XCTestCase {
           ExpectedItem(rawName: "BANANAS", lineTotal: 3.00, unitPrice: 1.25)
         ]))
 
-    let check = try XCTUnwrap(evaluation.checks.first { $0.field == "items[0].unitPrice" })
-    XCTAssertEqual(check.status, .fail)
+    let check = try #require(evaluation.checks.first { $0.field == "items[0].unitPrice" })
+    #expect(check.status == .fail)
   }
 
-  func testExplicitEmptyItemsRejectsParsedItems() throws {
+  @Test func explicitEmptyItemsRejectsParsedItems() throws {
     let evaluation = FixtureEvaluator.evaluate(
       actual: ParsedReceipt(
         items: [ReceiptItem(description: "BANANAS", quantity: 1, lineTotal: 1.50)]),
       expected: ExpectedReceipt(items: []))
 
-    let summary = try XCTUnwrap(evaluation.checks.first { $0.field == "itemAmounts" })
-    let extra = try XCTUnwrap(evaluation.checks.first { $0.field == "items.extra[0]" })
-    XCTAssertEqual(summary.status, .fail)
-    XCTAssertEqual(extra.status, .fail)
+    let summary = try #require(evaluation.checks.first { $0.field == "itemAmounts" })
+    let extra = try #require(evaluation.checks.first { $0.field == "items.extra[0]" })
+    #expect(summary.status == .fail)
+    #expect(extra.status == .fail)
   }
 }

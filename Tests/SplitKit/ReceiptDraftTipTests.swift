@@ -1,116 +1,116 @@
+import Foundation
 import ReceiptKit
-import XCTest
+import Testing
 
 @testable import SplitKit
 
-@MainActor
-final class ReceiptDraftTipTests: XCTestCase {
-  func testChoosingPercentageAddsTipOfIt() {
+struct ReceiptDraftTipTests {
+  @Test func choosingPercentageAddsTipOfIt() {
     var draft = ReceiptDraft.fixture()
 
     draft.setTipPercentage(20)
 
-    XCTAssertEqual(draft.tip, 6)
-    XCTAssertEqual(draft.tipPercentage, 20)
+    #expect(draft.tip == 6)
+    #expect(draft.tipPercentage == 20)
   }
 
-  func testChoosingPercentageMovesTotalThatAddedUp() {
+  @Test func choosingPercentageMovesTotalThatAddedUp() {
     var draft = ReceiptDraft.fixture()
 
     draft.setTipPercentage(20)
 
-    XCTAssertEqual(draft.total, 36)
+    #expect(draft.total == 36)
   }
 
-  func testChoosingCustomKeepsAmount() {
+  @Test func choosingCustomKeepsAmount() {
     var draft = ReceiptDraft.fixture()
     draft.setTipPercentage(20)
 
     draft.setTipPercentage(nil)
 
-    XCTAssertNil(draft.tipPercentage)
-    XCTAssertEqual(draft.tip, 6)
+    #expect(draft.tipPercentage == nil)
+    #expect(draft.tip == 6)
   }
 
-  func testEnteringAmountEndsPercentage() {
+  @Test func enteringAmountEndsPercentage() {
     var draft = ReceiptDraft.fixture()
     draft.setTipPercentage(20)
 
     draft.tip = 5
 
-    XCTAssertNil(draft.tipPercentage)
+    #expect(draft.tipPercentage == nil)
   }
 
-  func testAddingTipAmountEndsPercentage() {
+  @Test func addingTipAmountEndsPercentage() {
     var draft = ReceiptDraft.fixture()
     draft.setTipPercentage(20)
 
     draft.addAdjustment(.tip, amount: 6)
 
-    XCTAssertNil(draft.tipPercentage)
+    #expect(draft.tipPercentage == nil)
   }
 
-  func testRemovingTipEndsPercentage() {
+  @Test func removingTipEndsPercentage() {
     var draft = ReceiptDraft.fixture()
     draft.setTipPercentage(20)
 
     draft.removeAdjustment(.tip)
 
-    XCTAssertNil(draft.tipPercentage)
+    #expect(draft.tipPercentage == nil)
   }
 
-  func testReadTipIsAnAmount() {
+  @Test func readTipIsAnAmount() {
     let draft = ReceiptDraft.fixture(tip: 6)
 
-    XCTAssertNil(draft.tipPercentage)
+    #expect(draft.tipPercentage == nil)
   }
 
-  func testPercentageTipFollowsTaxAboveIt() {
+  @Test func percentageTipFollowsTaxAboveIt() {
     var draft = ReceiptDraft.fixture(tax: 3, order: [.tax, .tip, .savings])
     draft.setTipPercentage(20)
 
     draft.tax = 4
 
-    XCTAssertEqual(draft.tip, 6.80)
+    #expect(draft.tip == 6.80)
   }
 
-  func testPercentageTipFollowingTaxMovesTotal() {
+  @Test func percentageTipFollowingTaxMovesTotal() {
     var draft = ReceiptDraft.fixture(tax: 3, order: [.tax, .tip, .savings])
     draft.setTipPercentage(20)
 
     draft.tax = 4
 
-    XCTAssertEqual(draft.total, 40.80)
+    #expect(draft.total == 40.80)
   }
 
-  func testPercentageTipFollowsSubtotal() {
+  @Test func percentageTipFollowsSubtotal() {
     var draft = ReceiptDraft.fixture()
     draft.setTipPercentage(20)
 
     draft.setSubtotal(40)
 
-    XCTAssertEqual(draft.tip, 8)
+    #expect(draft.tip == 8)
   }
 
-  func testPercentageTipFollowsItemsWithoutSubtotal() {
+  @Test func percentageTipFollowsItemsWithoutSubtotal() {
     var draft = ReceiptDraft.fixture(subtotal: 0)
     draft.setTipPercentage(20)
 
     draft.items[1].lineTotal = 30
 
-    XCTAssertEqual(draft.tip, 8)
+    #expect(draft.tip == 8)
   }
 
-  func testPercentageTipFollowsSavingsAboveIt() {
+  @Test func percentageTipFollowsSavingsAboveIt() {
     var draft = ReceiptDraft.fixture(order: [.tax, .savings, .tip])
     draft.setTipPercentage(20)
 
     draft.savings = 5
 
-    XCTAssertEqual(draft.tip, 5)
+    #expect(draft.tip == 5)
   }
 
-  func testPercentageTipFollowsCurrency() {
+  @Test func percentageTipFollowsCurrency() {
     var draft = ReceiptDraft.fixture(subtotal: 0)
     draft.items[0].lineTotal = 1015
     draft.items[1].lineTotal = 0
@@ -118,285 +118,285 @@ final class ReceiptDraftTipTests: XCTestCase {
 
     draft.currency = "JPY"
 
-    XCTAssertEqual(draft.tip, 183)
+    #expect(draft.tip == 183)
   }
 
-  func testPercentageStaysChosenAsBaseChanges() {
+  @Test func percentageStaysChosenAsBaseChanges() {
     var draft = ReceiptDraft.fixture(tax: 3, order: [.tax, .tip, .savings])
     draft.setTipPercentage(20)
 
     draft.tax = 4
 
-    XCTAssertEqual(draft.tipPercentage, 20)
+    #expect(draft.tipPercentage == 20)
   }
 
-  func testEnteredTipKeepsAmountAsBaseChanges() {
+  @Test func enteredTipKeepsAmountAsBaseChanges() {
     var draft = ReceiptDraft.fixture(tax: 3, order: [.tax, .tip, .savings])
     draft.addAdjustment(.tip, amount: 6.60)
 
     draft.tax = 4
 
-    XCTAssertEqual(draft.tip, 6.60)
+    #expect(draft.tip == 6.60)
   }
 
-  func testPercentageOfZeroBaseStaysChosen() {
+  @Test func percentageOfZeroBaseStaysChosen() {
     var draft = ReceiptDraft.fixture(items: ["Coffee": 0])
 
     draft.setTipPercentage(20)
 
-    XCTAssertEqual(draft.tipPercentage, 20)
-    XCTAssertEqual(draft.tip, 0)
+    #expect(draft.tipPercentage == 20)
+    #expect(draft.tip == 0)
   }
 
-  func testPercentagesRoundingAlikeStayDistinct() {
+  @Test func percentagesRoundingAlikeStayDistinct() {
     var draft = ReceiptDraft.fixture(items: ["Coffee": 0.05])
     draft.setTipPercentage(18)
 
     draft.setTipPercentage(22)
 
-    XCTAssertEqual(draft.tipPercentage, 22)
+    #expect(draft.tipPercentage == 22)
   }
 
-  func testMovingTinyTipKeepsItsPercentage() {
+  @Test func movingTinyTipKeepsItsPercentage() {
     var draft = ReceiptDraft.fixture(items: ["Coffee": 0.1], tax: 10)
     draft.setTipPercentage(20)
 
     draft.setAdjustmentOrder([.tax, .tip, .savings])
 
-    XCTAssertEqual(draft.tip, 2.02)
+    #expect(draft.tip == 2.02)
   }
 
-  func testMovingEnteredTipAtPresetAmountKeepsIt() {
+  @Test func movingEnteredTipAtPresetAmountKeepsIt() {
     var draft = ReceiptDraft.fixture(tax: 3)
     draft.addAdjustment(.tip, amount: 6)
 
     draft.setAdjustmentOrder([.tax, .tip, .savings])
 
-    XCTAssertEqual(draft.tip, 6)
+    #expect(draft.tip == 6)
   }
 
-  func testTipThatExplainsSavingsKeepsItsBase() {
+  @Test func tipThatExplainsSavingsKeepsItsBase() {
     var draft = makeSavingsDraft()
 
     draft.setTipPercentage(18)
 
-    XCTAssertEqual(draft.tip, 5.04)
-    XCTAssertEqual(draft.tipBaseAmount, 28)
+    #expect(draft.tip == 5.04)
+    #expect(draft.tipBaseAmount == 28)
   }
 
-  func testTipThatExplainsSavingsLeavesPrintedTotal() {
+  @Test func tipThatExplainsSavingsLeavesPrintedTotal() {
     var draft = makeSavingsDraft()
 
     draft.setTipPercentage(18)
 
-    XCTAssertEqual(draft.total, 35.04)
+    #expect(draft.total == 35.04)
   }
 
-  func testTipThatExplainsSavingsBalancesReceipt() {
+  @Test func tipThatExplainsSavingsBalancesReceipt() {
     var draft = makeSavingsDraft()
 
     draft.setTipPercentage(18)
 
-    XCTAssertTrue(draft.balance.isBalanced)
+    #expect(draft.balance.isBalanced)
   }
 
-  func testTipThatExplainsSavingsKeepsItsBaseThroughEdits() {
+  @Test func tipThatExplainsSavingsKeepsItsBaseThroughEdits() {
     var draft = makeSavingsDraft()
     draft.setTipPercentage(18)
 
     draft.tax = 0
 
-    XCTAssertEqual(draft.tip, 5.04)
-    XCTAssertEqual(draft.total, 35.04)
+    #expect(draft.tip == 5.04)
+    #expect(draft.total == 35.04)
   }
 
-  func testTipThatExplainsSavingsIsCaptionedAsChosen() throws {
+  @Test func tipThatExplainsSavingsIsCaptionedAsChosen() throws {
     var draft = makeSavingsDraft()
     draft.setTipPercentage(18)
 
-    let caption = try XCTUnwrap(draft.tipCaption(for: draft.tip, percentage: 18))
+    let caption = try #require(draft.tipCaption(for: draft.tip, percentage: 18))
 
-    XCTAssertTrue(caption.hasPrefix(0.18.formatted(.percent.precision(.fractionLength(0...1)))))
+    #expect(caption.hasPrefix(0.18.formatted(.percent.precision(.fractionLength(0...1)))))
   }
 
-  func testTipOnSavingsInPricesFollowsTotal() {
+  @Test func tipOnSavingsInPricesFollowsTotal() {
     var draft = ReceiptDraft.fixture(
       subtotal: 0, savings: 2, total: 30, order: [.tax, .savings, .tip])
 
     draft.setTipPercentage(20)
 
-    XCTAssertEqual(draft.tip, 6)
-    XCTAssertTrue(draft.balance.isBalanced)
+    #expect(draft.tip == 6)
+    #expect(draft.balance.isBalanced)
   }
 
-  func testPresetOfChosenPercentageIsTheTip() throws {
+  @Test func presetOfChosenPercentageIsTheTip() throws {
     var draft = makeSavingsDraft()
     draft.setTipPercentage(18)
 
-    let preset = try XCTUnwrap(draft.tipPresets.first { $0.percentage == 18 })
+    let preset = try #require(draft.tipPresets.first { $0.percentage == 18 })
 
-    XCTAssertEqual(preset.amount, draft.tip)
+    #expect(preset.amount == draft.tip)
   }
 
-  func testConfirmingTipPercentageStopsAsking() {
+  @Test func confirmingTipPercentageStopsAsking() {
     var draft = ReceiptDraft.fixture()
     draft.askAboutMissingAdjustments()
 
     draft.confirmTip(percentage: 20)
 
-    XCTAssertEqual(draft.tipPercentage, 20)
-    XCTAssertFalse(draft.unconfirmedAdjustments.contains(.tip))
+    #expect(draft.tipPercentage == 20)
+    #expect(!draft.unconfirmedAdjustments.contains(.tip))
   }
 
   /// A receipt without a subtotal whose total is $7.04 over its items after savings, which an 18%
   /// tip after savings explains only if the savings were already in the item prices.
-  func testTipBaseBeforeTaxIsSubtotal() {
+  @Test func tipBaseBeforeTaxIsSubtotal() {
     let draft = ReceiptDraft.fixture(subtotal: 32, tax: 3)
 
-    XCTAssertEqual(draft.tipBaseAmount, 32)
+    #expect(draft.tipBaseAmount == 32)
   }
 
-  func testTipBaseWithoutSubtotalIsItems() {
+  @Test func tipBaseWithoutSubtotalIsItems() {
     let draft = ReceiptDraft.fixture(subtotal: 0, tax: 3)
 
-    XCTAssertEqual(draft.tipBaseAmount, 30)
+    #expect(draft.tipBaseAmount == 30)
   }
 
-  func testTipBelowTaxAddsTax() {
+  @Test func tipBelowTaxAddsTax() {
     let draft = ReceiptDraft.fixture(tax: 3, order: [.tax, .tip, .savings])
 
-    XCTAssertEqual(draft.tipBaseAmount, 33)
+    #expect(draft.tipBaseAmount == 33)
   }
 
-  func testTipAboveSavingsLeavesThemOut() {
+  @Test func tipAboveSavingsLeavesThemOut() {
     let draft = ReceiptDraft.fixture(tax: 3, savings: 2, order: [.tax, .tip, .savings])
 
-    XCTAssertEqual(draft.tipBaseAmount, 33)
+    #expect(draft.tipBaseAmount == 33)
   }
 
-  func testTipBelowSavingsTakesThemOff() {
+  @Test func tipBelowSavingsTakesThemOff() {
     let draft = ReceiptDraft.fixture(tax: 3, savings: 2, order: [.tax, .savings, .tip])
 
-    XCTAssertEqual(draft.tipBaseAmount, 31)
+    #expect(draft.tipBaseAmount == 31)
   }
 
-  func testTipBelowSavingsOnlyTakesThemOffSubtotal() {
+  @Test func tipBelowSavingsOnlyTakesThemOffSubtotal() {
     let draft = ReceiptDraft.fixture(savings: 2, order: [.savings, .tip, .tax])
 
-    XCTAssertEqual(draft.tipBaseAmount, 28)
+    #expect(draft.tipBaseAmount == 28)
   }
 
-  func testTipBelowSavingsInSubtotalLeavesSubtotal() {
+  @Test func tipBelowSavingsInSubtotalLeavesSubtotal() {
     let draft = ReceiptDraft.fixture(tax: 3, savings: 2, total: 33, order: [.tax, .savings, .tip])
 
-    XCTAssertEqual(draft.tipBaseAmount, 33)
+    #expect(draft.tipBaseAmount == 33)
   }
 
-  func testTipBaseLeavesOutTip() {
+  @Test func tipBaseLeavesOutTip() {
     var draft = ReceiptDraft.fixture(tax: 3, order: [.tax, .tip, .savings])
     draft.tip = 6
 
-    XCTAssertEqual(draft.tipBaseAmount, 33)
+    #expect(draft.tipBaseAmount == 33)
   }
 
-  func testTipAboveTaxIsBeforeTax() {
-    XCTAssertFalse(ReceiptDraft.fixture(tax: 3).isTipAfterTax)
+  @Test func tipAboveTaxIsBeforeTax() {
+    #expect(!ReceiptDraft.fixture(tax: 3).isTipAfterTax)
   }
 
-  func testTipBelowTaxIsAfterTax() {
-    XCTAssertTrue(ReceiptDraft.fixture(tax: 3, order: [.tax, .tip, .savings]).isTipAfterTax)
+  @Test func tipBelowTaxIsAfterTax() {
+    #expect(ReceiptDraft.fixture(tax: 3, order: [.tax, .tip, .savings]).isTipAfterTax)
   }
 
-  func testTipWithoutSavingsDoesNotNameThem() {
-    XCTAssertNil(ReceiptDraft.fixture(tax: 3).isTipAfterSavings)
+  @Test func tipWithoutSavingsDoesNotNameThem() {
+    #expect(ReceiptDraft.fixture(tax: 3).isTipAfterSavings == nil)
   }
 
-  func testTipAboveSavingsTakenOffAfterSubtotalIsBeforeThem() {
+  @Test func tipAboveSavingsTakenOffAfterSubtotalIsBeforeThem() {
     let draft = ReceiptDraft.fixture(tax: 3, savings: 2)
 
-    XCTAssertEqual(draft.isTipAfterSavings, false)
+    #expect(draft.isTipAfterSavings == false)
   }
 
-  func testTipAboveSavingsInSubtotalIsAfterThem() {
+  @Test func tipAboveSavingsInSubtotalIsAfterThem() {
     let draft = ReceiptDraft.fixture(subtotal: 28, tax: 3, savings: 2, total: 31)
 
-    XCTAssertEqual(draft.isTipAfterSavings, true)
+    #expect(draft.isTipAfterSavings == true)
   }
 
-  func testTipBelowSavingsIsAfterThem() {
+  @Test func tipBelowSavingsIsAfterThem() {
     let draft = ReceiptDraft.fixture(tax: 3, savings: 2, order: [.tax, .savings, .tip])
 
-    XCTAssertEqual(draft.isTipAfterSavings, true)
+    #expect(draft.isTipAfterSavings == true)
   }
 
-  func testMovingSuggestedTipBelowTaxKeepsItsPercentage() {
+  @Test func movingSuggestedTipBelowTaxKeepsItsPercentage() {
     var draft = ReceiptDraft.fixture(tax: 3)
     draft.setTipPercentage(20)
 
     draft.setAdjustmentOrder([.tax, .tip, .savings])
 
-    XCTAssertEqual(draft.adjustmentOrder, [.tax, .tip, .savings])
-    XCTAssertEqual(draft.tip, 6.60)
+    #expect(draft.adjustmentOrder == [.tax, .tip, .savings])
+    #expect(draft.tip == 6.60)
   }
 
-  func testMovingSuggestedTipMovesTotal() {
+  @Test func movingSuggestedTipMovesTotal() {
     var draft = ReceiptDraft.fixture(tax: 3)
     draft.setTipPercentage(20)
 
     draft.setAdjustmentOrder([.tax, .tip, .savings])
 
-    XCTAssertEqual(draft.total, 39.60)
+    #expect(draft.total == 39.60)
   }
 
-  func testMovingSuggestedTipAboveTaxKeepsItsPercentage() {
+  @Test func movingSuggestedTipAboveTaxKeepsItsPercentage() {
     var draft = ReceiptDraft.fixture(tax: 3, order: [.tax, .tip, .savings])
     draft.setTipPercentage(20)
 
     draft.setAdjustmentOrder([.tip, .tax, .savings])
 
-    XCTAssertEqual(draft.tip, 6)
+    #expect(draft.tip == 6)
   }
 
-  func testMovingSuggestedTipBelowSavingsKeepsItsPercentage() {
+  @Test func movingSuggestedTipBelowSavingsKeepsItsPercentage() {
     var draft = ReceiptDraft.fixture(savings: 5)
     draft.setTipPercentage(20)
 
     draft.setAdjustmentOrder([.tax, .savings, .tip])
 
-    XCTAssertEqual(draft.tip, 5)
+    #expect(draft.tip == 5)
   }
 
-  func testMovingCustomTipKeepsItsAmount() {
+  @Test func movingCustomTipKeepsItsAmount() {
     var draft = ReceiptDraft.fixture(tax: 3)
     draft.addAdjustment(.tip, amount: 5)
 
     draft.setAdjustmentOrder([.tax, .tip, .savings])
 
-    XCTAssertEqual(draft.tip, 5)
+    #expect(draft.tip == 5)
   }
 
-  func testMovingWithoutTipAddsNone() {
+  @Test func movingWithoutTipAddsNone() {
     var draft = ReceiptDraft.fixture(tax: 3)
 
     draft.setAdjustmentOrder([.tax, .tip, .savings])
 
-    XCTAssertFalse(draft.adjustments.contains(.tip))
+    #expect(!draft.adjustments.contains(.tip))
   }
 
-  func testOrderMissingAnAdjustmentIsIgnored() {
+  @Test func orderMissingAnAdjustmentIsIgnored() {
     var draft = ReceiptDraft.fixture()
 
     draft.setAdjustmentOrder([.tax, .tip])
 
-    XCTAssertEqual(draft.adjustmentOrder, [.tip, .tax, .savings])
+    #expect(draft.adjustmentOrder == [.tip, .tax, .savings])
   }
 
-  func testOrderBeforeTaxListsTipFirst() {
-    XCTAssertEqual(ReceiptTotalAdjustment.order(tipBase: .beforeTax), [.tip, .tax, .savings])
+  @Test func orderBeforeTaxListsTipFirst() {
+    #expect(ReceiptTotalAdjustment.order(tipBase: .beforeTax) == [.tip, .tax, .savings])
   }
 
-  func testOrderAfterTaxListsTaxFirst() {
-    XCTAssertEqual(ReceiptTotalAdjustment.order(tipBase: .afterTax), [.tax, .tip, .savings])
+  @Test func orderAfterTaxListsTaxFirst() {
+    #expect(ReceiptTotalAdjustment.order(tipBase: .afterTax) == [.tax, .tip, .savings])
   }
 
   private func makeSavingsDraft() -> ReceiptDraft {

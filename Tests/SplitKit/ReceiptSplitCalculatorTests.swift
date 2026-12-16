@@ -1,11 +1,10 @@
 import ReceiptKit
-import XCTest
+import Testing
 
 @testable import SplitKit
 
-@MainActor
-final class ReceiptSplitCalculatorTests: XCTestCase {
-  func testSharedItemIsDividedBetweenAssignedPeople() {
+struct ReceiptSplitCalculatorTests {
+  @Test func sharedItemIsDividedBetweenAssignedPeople() {
     var draft = makeDraft(
       items: [ReceiptItem(description: "Pizza", quantity: 1, lineTotal: 10)], total: 10)
     let secondPerson = draft.addManualParticipant(named: "Sam")
@@ -13,12 +12,12 @@ final class ReceiptSplitCalculatorTests: XCTestCase {
 
     let calculation = calculate(draft, .proportional)
 
-    XCTAssertEqual(calculation.participantShares[0].total, 5)
-    XCTAssertEqual(calculation.participantShares[1].total, 5)
-    XCTAssertEqual(calculation.participantShares[0].items[0].fraction, 0.5)
+    #expect(calculation.participantShares[0].total == 5)
+    #expect(calculation.participantShares[1].total == 5)
+    #expect(calculation.participantShares[0].items[0].fraction == 0.5)
   }
 
-  func testItemShareKeepsWholeLineTotal() {
+  @Test func itemShareKeepsWholeLineTotal() {
     var draft = makeDraft(
       items: [ReceiptItem(description: "Pizza", quantity: 1, lineTotal: 10)], total: 10)
     let secondPerson = draft.addManualParticipant(named: "Sam")
@@ -26,10 +25,10 @@ final class ReceiptSplitCalculatorTests: XCTestCase {
 
     let calculation = calculate(draft, .proportional)
 
-    XCTAssertEqual(calculation.participantShares[1].items[0].lineTotal, 10)
+    #expect(calculation.participantShares[1].items[0].lineTotal == 10)
   }
 
-  func testAdjustmentShareKeepsWholeAdjustmentAmount() {
+  @Test func adjustmentShareKeepsWholeAdjustmentAmount() {
     var draft = makeDraft(
       items: [ReceiptItem(description: "Pizza", quantity: 1, lineTotal: 10)], total: 11)
     draft.tax = 1
@@ -38,20 +37,20 @@ final class ReceiptSplitCalculatorTests: XCTestCase {
 
     let calculation = calculate(draft, .proportional)
 
-    XCTAssertEqual(calculation.participantShares[1].adjustments[0].totalAmount, 1)
+    #expect(calculation.participantShares[1].adjustments[0].totalAmount == 1)
   }
 
-  func testItemShareKeepsItemQuantity() {
+  @Test func itemShareKeepsItemQuantity() {
     var draft = makeDraft(
       items: [ReceiptItem(description: "Taco", quantity: 3, lineTotal: 9)], total: 9)
     draft.items[0].participantIDs = [draft.ownerID]
 
     let calculation = calculate(draft, .proportional)
 
-    XCTAssertEqual(calculation.participantShares[0].items[0].quantity, 3)
+    #expect(calculation.participantShares[0].items[0].quantity == 3)
   }
 
-  func testItemCountIncludesQuantities() {
+  @Test func itemCountIncludesQuantities() {
     var draft = makeDraft(
       items: [
         ReceiptItem(description: "Taco", quantity: 2, lineTotal: 6),
@@ -63,10 +62,10 @@ final class ReceiptSplitCalculatorTests: XCTestCase {
 
     let calculation = calculate(draft, .proportional)
 
-    XCTAssertEqual(calculation.participantShares[0].itemCount, 3)
+    #expect(calculation.participantShares[0].itemCount == 3)
   }
 
-  func testSharedItemCountsThePersonsPart() {
+  @Test func sharedItemCountsThePersonsPart() {
     var draft = makeDraft(
       items: [ReceiptItem(description: "Beer", quantity: 4, lineTotal: 24)], total: 24)
     let sam = draft.addManualParticipant(named: "Sam")
@@ -74,10 +73,10 @@ final class ReceiptSplitCalculatorTests: XCTestCase {
 
     let calculation = calculate(draft, .proportional)
 
-    XCTAssertEqual(calculation.participantShares[0].itemCount, 2)
+    #expect(calculation.participantShares[0].itemCount == 2)
   }
 
-  func testPartOfASharedItemCountsAsOneItem() {
+  @Test func partOfASharedItemCountsAsOneItem() {
     var draft = makeDraft(
       items: [ReceiptItem(description: "Burger", quantity: 2, lineTotal: 30)], total: 30)
     let sam = draft.addManualParticipant(named: "Sam")
@@ -86,20 +85,20 @@ final class ReceiptSplitCalculatorTests: XCTestCase {
 
     let calculation = calculate(draft, .proportional)
 
-    XCTAssertEqual(calculation.participantShares[0].itemCount, 1)
+    #expect(calculation.participantShares[0].itemCount == 1)
   }
 
-  func testWeighedItemCountsAsOneItem() {
+  @Test func weighedItemCountsAsOneItem() {
     var draft = makeDraft(
       items: [ReceiptItem(description: "Bananas", quantity: 1.42, lineTotal: 0.85)], total: 0.85)
     draft.items[0].participantIDs = [draft.ownerID]
 
     let calculation = calculate(draft, .proportional)
 
-    XCTAssertEqual(calculation.participantShares[0].itemCount, 1)
+    #expect(calculation.participantShares[0].itemCount == 1)
   }
 
-  func testSharedItemDetailNamesThePersonsPart() {
+  @Test func sharedItemDetailNamesThePersonsPart() {
     var draft = makeDraft(
       items: [ReceiptItem(description: "Wings", quantity: 2, lineTotal: 24)], total: 24)
     let sam = draft.addManualParticipant(named: "Sam")
@@ -107,10 +106,10 @@ final class ReceiptSplitCalculatorTests: XCTestCase {
 
     let item = calculate(draft, .proportional).participantShares[0].items[0]
 
-    XCTAssertEqual(item.detailText(currency: "USD"), "1 of 2 · $24.00 total")
+    #expect(item.detailText(currency: "USD") == "1 of 2 · $24.00 total")
   }
 
-  func testUnevenPartOfASharedItemDetailSaysHowManyWays() {
+  @Test func unevenPartOfASharedItemDetailSaysHowManyWays() {
     var draft = makeDraft(
       items: [ReceiptItem(description: "Burger", quantity: 2, lineTotal: 30)], total: 30)
     let sam = draft.addManualParticipant(named: "Sam")
@@ -119,10 +118,10 @@ final class ReceiptSplitCalculatorTests: XCTestCase {
 
     let item = calculate(draft, .proportional).participantShares[0].items[0]
 
-    XCTAssertEqual(item.detailText(currency: "USD"), "Split 3 ways · $30.00 total")
+    #expect(item.detailText(currency: "USD") == "Split 3 ways · $30.00 total")
   }
 
-  func testSharedSingleItemDetailSaysHowManyWays() {
+  @Test func sharedSingleItemDetailSaysHowManyWays() {
     var draft = makeDraft(
       items: [ReceiptItem(description: "Pizza", quantity: 1, lineTotal: 10)], total: 10)
     let sam = draft.addManualParticipant(named: "Sam")
@@ -130,49 +129,49 @@ final class ReceiptSplitCalculatorTests: XCTestCase {
 
     let item = calculate(draft, .proportional).participantShares[0].items[0]
 
-    XCTAssertEqual(item.detailText(currency: "USD"), "Split 2 ways · $10.00 total")
+    #expect(item.detailText(currency: "USD") == "Split 2 ways · $10.00 total")
   }
 
-  func testOwnItemDetailShowsItsQuantity() {
+  @Test func ownItemDetailShowsItsQuantity() {
     var draft = makeDraft(
       items: [ReceiptItem(description: "Taco", quantity: 3, lineTotal: 9)], total: 9)
     draft.items[0].participantIDs = [draft.ownerID]
 
     let item = calculate(draft, .proportional).participantShares[0].items[0]
 
-    XCTAssertEqual(item.detailText(currency: "USD"), "Quantity 3")
+    #expect(item.detailText(currency: "USD") == "Quantity 3")
   }
 
-  func testOwnSingleItemHasNoDetail() {
+  @Test func ownSingleItemHasNoDetail() {
     var draft = makeDraft(
       items: [ReceiptItem(description: "Soda", quantity: 1, lineTotal: 2)], total: 2)
     draft.items[0].participantIDs = [draft.ownerID]
 
     let item = calculate(draft, .proportional).participantShares[0].items[0]
 
-    XCTAssertNil(item.detailText(currency: "USD"))
+    #expect(item.detailText(currency: "USD") == nil)
   }
 
-  func testProportionalAdjustmentsFollowItemSubtotals() {
+  @Test func proportionalAdjustmentsFollowItemSubtotals() {
     let draft = makeTwoPersonDraft()
 
     let calculation = calculate(draft, .proportional)
 
-    XCTAssertEqual(calculation.participantShares[0].total, 12)
-    XCTAssertEqual(calculation.participantShares[1].total, 36)
+    #expect(calculation.participantShares[0].total == 12)
+    #expect(calculation.participantShares[1].total == 36)
   }
 
-  func testUnassignedItemKeepsItsPartOfProportionalAdjustments() {
+  @Test func unassignedItemKeepsItsPartOfProportionalAdjustments() {
     var draft = makeTwoPersonDraft()
     draft.items[1].participantIDs = []
 
     let calculation = calculate(draft, .proportional)
 
-    XCTAssertEqual(calculation.participantShares[0].total, 12)
-    XCTAssertEqual(calculation.participantShares[1].total, 0)
+    #expect(calculation.participantShares[0].total == 12)
+    #expect(calculation.participantShares[1].total == 0)
   }
 
-  func testNothingAssignedOwesNoProportionalAdjustments() {
+  @Test func nothingAssignedOwesNoProportionalAdjustments() {
     var draft = makeDraft(
       items: [ReceiptItem(description: "Pasta", quantity: 1, lineTotal: 40)], total: 38)
     draft.tax = 2
@@ -180,20 +179,20 @@ final class ReceiptSplitCalculatorTests: XCTestCase {
 
     let calculation = calculate(draft, .proportional)
 
-    XCTAssertEqual(calculation.participantShares[0].total, 0)
-    XCTAssertEqual(calculation.unassignedItemCount, 1)
+    #expect(calculation.participantShares[0].total == 0)
+    #expect(calculation.unassignedItemCount == 1)
   }
 
-  func testEvenAdjustmentsKeepItemsAssigned() {
+  @Test func evenAdjustmentsKeepItemsAssigned() {
     let draft = makeTwoPersonDraft()
 
     let calculation = calculate(draft, .even)
 
-    XCTAssertEqual(calculation.participantShares[0].total, 14)
-    XCTAssertEqual(calculation.participantShares[1].total, 34)
+    #expect(calculation.participantShares[0].total == 14)
+    #expect(calculation.participantShares[1].total == 34)
   }
 
-  func testRoundingKeepsCalculatedTotalExact() {
+  @Test func roundingKeepsCalculatedTotalExact() {
     var draft = makeDraft(
       items: [ReceiptItem(description: "Pizza", quantity: 1, lineTotal: 10)], total: 11)
     draft.tax = 1
@@ -204,10 +203,10 @@ final class ReceiptSplitCalculatorTests: XCTestCase {
     let calculation = calculate(draft, .even)
 
     let assignedTotal = calculation.participantShares.reduce(0) { $0 + $1.total }
-    XCTAssertEqual(assignedTotal, 11)
+    #expect(assignedTotal == 11)
   }
 
-  func testEvenlySharedReceiptKeepsTotalsWithinOneCent() {
+  @Test func evenlySharedReceiptKeepsTotalsWithinOneCent() {
     var draft = makeDraft(
       items: [
         ReceiptItem(description: "Pizza", quantity: 1, lineTotal: 10),
@@ -221,11 +220,11 @@ final class ReceiptSplitCalculatorTests: XCTestCase {
     let calculation = calculate(draft, .proportional)
 
     let totals = calculation.participantShares.map(\.total)
-    XCTAssertEqual(everyone.count, 3)
-    XCTAssertEqual(totals.max()! - totals.min()!, 0.01)
+    #expect(everyone.count == 3)
+    #expect(totals.max()! - totals.min()! == 0.01)
   }
 
-  func testLeftoverCentsGoToDifferentPeopleAcrossItems() {
+  @Test func leftoverCentsGoToDifferentPeopleAcrossItems() {
     var draft = makeDraft(
       items: [
         ReceiptItem(description: "Pizza", quantity: 1, lineTotal: 10),
@@ -236,29 +235,29 @@ final class ReceiptSplitCalculatorTests: XCTestCase {
 
     let calculation = calculate(draft, .proportional)
 
-    XCTAssertEqual(calculation.participantShares.map { $0.items[0].amount }, [3.33, 3.34, 3.33])
-    XCTAssertEqual(calculation.participantShares.map { $0.items[1].amount }, [3.33, 3.33, 3.34])
+    #expect(calculation.participantShares.map { $0.items[0].amount } == [3.33, 3.34, 3.33])
+    #expect(calculation.participantShares.map { $0.items[1].amount } == [3.33, 3.33, 3.34])
   }
 
-  func testOwnerPaysLessOfTiedLeftoverCharge() {
+  @Test func ownerPaysLessOfTiedLeftoverCharge() {
     var draft = makeThreePersonDraftWithOwnItems(total: 31)
     draft.tax = 1
 
     let calculation = calculate(draft, .proportional)
 
-    XCTAssertEqual(calculation.participantShares.map(\.total), [10.33, 10.34, 10.33])
+    #expect(calculation.participantShares.map(\.total) == [10.33, 10.34, 10.33])
   }
 
-  func testOwnerTakesTiedLeftoverSaving() {
+  @Test func ownerTakesTiedLeftoverSaving() {
     var draft = makeThreePersonDraftWithOwnItems(total: 29)
     draft.savings = 1
 
     let calculation = calculate(draft, .proportional)
 
-    XCTAssertEqual(calculation.participantShares.map(\.total), [9.66, 9.67, 9.67])
+    #expect(calculation.participantShares.map(\.total) == [9.66, 9.67, 9.67])
   }
 
-  func testOwnerPaysLessOfTiedLeftoverWhenListedLast() {
+  @Test func ownerPaysLessOfTiedLeftoverWhenListedLast() {
     var draft = makeThreePersonDraftWithOwnItems(total: 31)
     draft.tax = 1
     var input = draft.splitInput
@@ -266,10 +265,10 @@ final class ReceiptSplitCalculatorTests: XCTestCase {
 
     let calculation = ReceiptSplitCalculator.calculate(input)
 
-    XCTAssertEqual(calculation.participantShares.map(\.total), [10.34, 10.33, 10.33])
+    #expect(calculation.participantShares.map(\.total) == [10.34, 10.33, 10.33])
   }
 
-  func testTiedLeftoverGoesToFirstPersonWithoutOwner() {
+  @Test func tiedLeftoverGoesToFirstPersonWithoutOwner() {
     var draft = makeDraft(
       items: [ReceiptItem(description: "Pizza", quantity: 1, lineTotal: 10)], total: 11)
     draft.tax = 1
@@ -280,10 +279,10 @@ final class ReceiptSplitCalculatorTests: XCTestCase {
 
     let calculation = ReceiptSplitCalculator.calculate(input)
 
-    XCTAssertEqual(calculation.participantShares.map(\.total), [3.67, 3.67, 3.66])
+    #expect(calculation.participantShares.map(\.total) == [3.67, 3.67, 3.66])
   }
 
-  func testOwnerIsRoundedUpLastEvenWithLargerLeftover() {
+  @Test func ownerIsRoundedUpLastEvenWithLargerLeftover() {
     var draft = makeDraft(
       items: [
         ReceiptItem(description: "Fries", quantity: 1, lineTotal: 0.01),
@@ -299,100 +298,93 @@ final class ReceiptSplitCalculatorTests: XCTestCase {
 
     let calculation = calculate(draft, .even)
 
-    XCTAssertEqual(calculation.participantShares.map(\.total), [0, 0.02, 0.01])
+    #expect(calculation.participantShares.map(\.total) == [0, 0.02, 0.01])
   }
 
-  func testRandomEvenTotalsStayWithinOneCentOfExactShare() {
-    for seed in 0..<200 {
-      var generator = SeededGenerator(seed: UInt64(seed))
-      let draft = makeRandomDraft(using: &generator)
+  @Test(arguments: 0..<200)
+  func randomEvenTotalsStayWithinOneCentOfExactShare(seed: UInt64) {
+    var generator = SeededGenerator(seed: seed)
+    let draft = makeRandomDraft(using: &generator)
 
-      let calculation = calculate(draft, .even)
+    let calculation = calculate(draft, .even)
 
-      let adjustmentShareCents = adjustmentCents(of: draft) / Double(draft.participants.count)
-      for share in calculation.participantShares {
-        let exact = exactItemCents(of: share, in: draft) + adjustmentShareCents
-        XCTAssertEqual(Double(units(share.total)), exact, accuracy: 1.000_1, "seed \(seed)")
-      }
+    let adjustmentShareCents = adjustmentCents(of: draft) / Double(draft.participants.count)
+    for share in calculation.participantShares {
+      let exact = exactItemCents(of: share, in: draft) + adjustmentShareCents
+      #expect(abs(Double(units(share.total)) - exact) <= 1.000_1)
     }
   }
 
-  func testRandomProportionalTotalsStayWithinOneCentOfExactShare() {
-    for seed in 0..<200 {
-      var generator = SeededGenerator(seed: UInt64(seed))
-      let draft = makeRandomDraft(using: &generator)
+  @Test(arguments: 0..<200)
+  func randomProportionalTotalsStayWithinOneCentOfExactShare(seed: UInt64) {
+    var generator = SeededGenerator(seed: seed)
+    let draft = makeRandomDraft(using: &generator)
 
-      let calculation = calculate(draft, .proportional)
+    let calculation = calculate(draft, .proportional)
 
-      let itemCents = calculation.participantShares.map { exactItemCents(of: $0, in: draft) }
-      let itemTotalCents = itemCents.reduce(0, +)
-      for (share, items) in zip(calculation.participantShares, itemCents) {
-        let exact = items + adjustmentCents(of: draft) * items / itemTotalCents
-        XCTAssertEqual(Double(units(share.total)), exact, accuracy: 1.000_1, "seed \(seed)")
-      }
+    let itemCents = calculation.participantShares.map { exactItemCents(of: $0, in: draft) }
+    let itemTotalCents = itemCents.reduce(0, +)
+    for (share, items) in zip(calculation.participantShares, itemCents) {
+      let exact = items + adjustmentCents(of: draft) * items / itemTotalCents
+      #expect(abs(Double(units(share.total)) - exact) <= 1.000_1)
     }
   }
 
-  func testRandomSharesAddUpToTotal() {
-    for seed in 0..<200 {
-      var generator = SeededGenerator(seed: UInt64(seed))
-      let draft = makeRandomDraft(using: &generator)
+  @Test(arguments: 0..<200)
+  func randomSharesAddUpToTotal(seed: UInt64) {
+    var generator = SeededGenerator(seed: seed)
+    let draft = makeRandomDraft(using: &generator)
 
-      let calculation = calculate(draft, .proportional)
+    let calculation = calculate(draft, .proportional)
 
-      let assignedTotal = calculation.participantShares.reduce(0) { $0 + $1.total }
-      XCTAssertEqual(assignedTotal, draft.total, "seed \(seed)")
+    let assignedTotal = calculation.participantShares.reduce(0) { $0 + $1.total }
+    #expect(assignedTotal == draft.total)
+  }
+
+  @Test(arguments: 0..<200)
+  func randomItemSharesAddUpToEachItem(seed: UInt64) {
+    var generator = SeededGenerator(seed: seed)
+    let draft = makeRandomDraft(using: &generator)
+
+    let calculation = calculate(draft, .even)
+
+    for item in draft.items {
+      let shared = calculation.participantShares.flatMap(\.items)
+        .filter { $0.itemID == item.id }
+        .reduce(0) { $0 + $1.amount }
+      #expect(shared == item.lineTotal)
     }
   }
 
-  func testRandomItemSharesAddUpToEachItem() {
-    for seed in 0..<200 {
-      var generator = SeededGenerator(seed: UInt64(seed))
-      let draft = makeRandomDraft(using: &generator)
+  @Test(arguments: 0..<200)
+  func randomAdjustmentSharesAddUpToEachAdjustment(seed: UInt64) {
+    var generator = SeededGenerator(seed: seed)
+    let draft = makeRandomDraft(using: &generator)
 
-      let calculation = calculate(draft, .even)
+    let calculation = calculate(draft, .proportional)
 
-      for item in draft.items {
-        let shared = calculation.participantShares.flatMap(\.items)
-          .filter { $0.itemID == item.id }
-          .reduce(0) { $0 + $1.amount }
-        XCTAssertEqual(shared, item.lineTotal, "seed \(seed)")
-      }
+    for kind in ReceiptTotalAdjustment.allCases {
+      let shared = calculation.participantShares.flatMap(\.adjustments)
+        .filter { $0.id == kind.rawValue }
+        .reduce(0) { $0 + $1.amount }
+      #expect(shared == draft.adjustments.signedAmount(of: kind))
     }
   }
 
-  func testRandomAdjustmentSharesAddUpToEachAdjustment() {
-    for seed in 0..<200 {
-      var generator = SeededGenerator(seed: UInt64(seed))
-      let draft = makeRandomDraft(using: &generator)
+  @Test(arguments: 0..<200)
+  func randomItemSharesStayWithinOneCentOfExactShare(seed: UInt64) {
+    var generator = SeededGenerator(seed: seed)
+    let draft = makeRandomDraft(using: &generator)
 
-      let calculation = calculate(draft, .proportional)
+    let calculation = calculate(draft, .even)
 
-      for kind in ReceiptTotalAdjustment.allCases {
-        let shared = calculation.participantShares.flatMap(\.adjustments)
-          .filter { $0.id == kind.rawValue }
-          .reduce(0) { $0 + $1.amount }
-        XCTAssertEqual(
-          shared, draft.adjustments.signedAmount(of: kind), "seed \(seed)")
-      }
+    for share in calculation.participantShares.flatMap(\.items) {
+      let exact = lineCents(of: share.itemID, in: draft) * share.fraction
+      #expect(abs(Double(units(share.amount)) - exact) <= 0.999_9)
     }
   }
 
-  func testRandomItemSharesStayWithinOneCentOfExactShare() {
-    for seed in 0..<200 {
-      var generator = SeededGenerator(seed: UInt64(seed))
-      let draft = makeRandomDraft(using: &generator)
-
-      let calculation = calculate(draft, .even)
-
-      for share in calculation.participantShares.flatMap(\.items) {
-        let exact = lineCents(of: share.itemID, in: draft) * share.fraction
-        XCTAssertEqual(Double(units(share.amount)), exact, accuracy: 0.999_9, "seed \(seed)")
-      }
-    }
-  }
-
-  func testLargeGroupSplitsQuickly() {
+  @Test func largeGroupSplitsQuickly() {
     var generator = SeededGenerator(seed: 7)
     let itemCents = (0..<100).map { _ in Int.random(in: 1...5_000, using: &generator) }
     var draft = makeDraft(
@@ -414,10 +406,12 @@ final class ReceiptSplitCalculatorTests: XCTestCase {
       clock.measure { _ = ReceiptSplitCalculator.calculate(input) }
     }.min()!
 
-    XCTAssertLessThan(elapsed, .milliseconds(20))
+    // It takes about 10ms unoptimized, alone. Tests run alongside one another, so the budget is
+    // well above that, and still far below the seconds a split that blows up would take.
+    #expect(elapsed < .milliseconds(100))
   }
 
-  func testEvenSplitOfEvenTotalIsExactlyEqual() {
+  @Test func evenSplitOfEvenTotalIsExactlyEqual() {
     var draft = makeDraft(
       items: [
         ReceiptItem(description: "Pizza", quantity: 1, lineTotal: 10),
@@ -429,10 +423,10 @@ final class ReceiptSplitCalculatorTests: XCTestCase {
 
     let calculation = calculate(draft, .even)
 
-    XCTAssertEqual(calculation.participantShares.map(\.total), [7.50, 7.50, 7.50])
+    #expect(calculation.participantShares.map(\.total) == [7.50, 7.50, 7.50])
   }
 
-  func testSharesAddUpToTotalWithFractionalCentTip() {
+  @Test func sharesAddUpToTotalWithFractionalCentTip() {
     var draft = makeDraft(
       items: [ReceiptItem(description: "Pizza", quantity: 1, lineTotal: 47.37)], total: 56)
     draft.tip = 8.5266
@@ -441,10 +435,10 @@ final class ReceiptSplitCalculatorTests: XCTestCase {
     let calculation = calculate(draft, .proportional)
 
     let assignedTotal = calculation.participantShares.reduce(0) { $0 + $1.total }
-    XCTAssertEqual(assignedTotal, 56)
+    #expect(assignedTotal == 56)
   }
 
-  func testEveryShareIsWholeCents() {
+  @Test func everyShareIsWholeCents() {
     var draft = makeDraft(
       items: [ReceiptItem(description: "Pizza", quantity: 1, lineTotal: 47.37)], total: 56)
     draft.tip = 8.5266
@@ -454,12 +448,12 @@ final class ReceiptSplitCalculatorTests: XCTestCase {
 
     for share in calculation.participantShares {
       for amount in share.items.map(\.amount) + share.adjustments.map(\.amount) {
-        XCTAssertEqual(amount.rounded(places: 2), amount)
+        #expect(amount.rounded(places: 2) == amount)
       }
     }
   }
 
-  func testProportionalSplitWithoutItemValueSharesAdjustmentsEvenly() {
+  @Test func proportionalSplitWithoutItemValueSharesAdjustmentsEvenly() {
     var draft = makeDraft(
       items: [ReceiptItem(description: "Cover", quantity: 1, lineTotal: 0)], total: 6)
     draft.tax = 6
@@ -468,10 +462,10 @@ final class ReceiptSplitCalculatorTests: XCTestCase {
 
     let calculation = calculate(draft, .proportional)
 
-    XCTAssertEqual(calculation.participantShares.map(\.total), [3, 3])
+    #expect(calculation.participantShares.map(\.total) == [3, 3])
   }
 
-  func testSplitUsesWholeYen() {
+  @Test func splitUsesWholeYen() {
     var draft = makeDraft(
       items: [ReceiptItem(description: "Ramen", quantity: 1, lineTotal: 1000)],
       total: 1000,
@@ -480,10 +474,10 @@ final class ReceiptSplitCalculatorTests: XCTestCase {
 
     let calculation = calculate(draft, .proportional)
 
-    XCTAssertEqual(calculation.participantShares.map(\.total), [333, 334, 333])
+    #expect(calculation.participantShares.map(\.total) == [333, 334, 333])
   }
 
-  func testWholeYenSplitAddsUpToRoundedTotalWhenItemsRoundApart() {
+  @Test func wholeYenSplitAddsUpToRoundedTotalWhenItemsRoundApart() {
     var draft = makeDraft(
       items: ["Tea", "Rice", "Miso"].map {
         ReceiptItem(description: $0, quantity: 1, lineTotal: 0.5)
@@ -494,10 +488,10 @@ final class ReceiptSplitCalculatorTests: XCTestCase {
 
     let calculation = calculate(draft, .even)
 
-    XCTAssertEqual(calculation.participantShares.reduce(0) { $0 + $1.total }, 2)
+    #expect(calculation.participantShares.reduce(0) { $0 + $1.total } == 2)
   }
 
-  func testSplitUsesThreeDecimalDinars() {
+  @Test func splitUsesThreeDecimalDinars() {
     var draft = makeDraft(
       items: [ReceiptItem(description: "Tea", quantity: 1, lineTotal: 1)],
       total: 1,
@@ -506,10 +500,10 @@ final class ReceiptSplitCalculatorTests: XCTestCase {
 
     let calculation = calculate(draft, .proportional)
 
-    XCTAssertEqual(calculation.participantShares.map(\.total), [0.333, 0.334, 0.333])
+    #expect(calculation.participantShares.map(\.total) == [0.333, 0.334, 0.333])
   }
 
-  func testSavingsReduceParticipantTotals() {
+  @Test func savingsReduceParticipantTotals() {
     var draft = makeDraft(
       items: [ReceiptItem(description: "Pizza", quantity: 1, lineTotal: 10)], total: 8)
     draft.savings = 2
@@ -517,11 +511,11 @@ final class ReceiptSplitCalculatorTests: XCTestCase {
 
     let calculation = calculate(draft, .proportional)
 
-    XCTAssertEqual(calculation.participantShares[0].total, 8)
-    XCTAssertEqual(calculation.participantShares[0].adjustments[0].amount, -2)
+    #expect(calculation.participantShares[0].total == 8)
+    #expect(calculation.participantShares[0].adjustments[0].amount == -2)
   }
 
-  func testSavingsAlreadyInItemPricesAreNotTakenOffAgain() {
+  @Test func savingsAlreadyInItemPricesAreNotTakenOffAgain() {
     var draft = ReceiptDraft(
       receipt: ParsedReceipt(
         subtotal: 10, savings: 2, total: 10,
@@ -530,11 +524,11 @@ final class ReceiptSplitCalculatorTests: XCTestCase {
 
     let calculation = calculate(draft, .proportional)
 
-    XCTAssertEqual(calculation.participantShares[0].total, 10)
-    XCTAssertTrue(calculation.participantShares[0].adjustments.isEmpty)
+    #expect(calculation.participantShares[0].total == 10)
+    #expect(calculation.participantShares[0].adjustments.isEmpty)
   }
 
-  func testReceiptWithoutSubtotalSharesNoSubtotalAdjustment() {
+  @Test func receiptWithoutSubtotalSharesNoSubtotalAdjustment() {
     var draft = ReceiptDraft(
       receipt: ParsedReceipt(
         tax: 1, total: 11,
@@ -543,10 +537,10 @@ final class ReceiptSplitCalculatorTests: XCTestCase {
 
     let calculation = calculate(draft, .proportional)
 
-    XCTAssertEqual(calculation.participantShares[0].adjustments.map(\.id), ["tax"])
+    #expect(calculation.participantShares[0].adjustments.map(\.id) == ["tax"])
   }
 
-  func testItemsShortOfSubtotalAreSharedAsSubtotalAdjustment() {
+  @Test func itemsShortOfSubtotalAreSharedAsSubtotalAdjustment() {
     var draft = ReceiptDraft(
       receipt: ParsedReceipt(
         subtotal: 12, total: 12,
@@ -555,50 +549,50 @@ final class ReceiptSplitCalculatorTests: XCTestCase {
 
     let calculation = calculate(draft, .proportional)
 
-    XCTAssertEqual(calculation.participantShares[0].adjustments.map(\.id), ["subtotal-adjustment"])
-    XCTAssertEqual(calculation.participantShares[0].total, 12)
+    #expect(calculation.participantShares[0].adjustments.map(\.id) == ["subtotal-adjustment"])
+    #expect(calculation.participantShares[0].total == 12)
   }
 
-  func testUnassignedItemsAreReported() {
+  @Test func unassignedItemsAreReported() {
     let draft = makeDraft(
       items: [ReceiptItem(description: "Pizza", quantity: 1, lineTotal: 10)], total: 10)
 
     let calculation = calculate(draft, .proportional)
 
-    XCTAssertEqual(calculation.unassignedItemCount, 1)
+    #expect(calculation.unassignedItemCount == 1)
   }
 
-  func testDraftSplitCalculationUpdatesAfterItemAssignmentChanges() {
+  @Test func draftSplitCalculationUpdatesAfterItemAssignmentChanges() {
     var draft = makeDraft(
       items: [ReceiptItem(description: "Pizza", quantity: 1, lineTotal: 10)], total: 10)
 
-    XCTAssertEqual(draft.splitCalculation.unassignedItemCount, 1)
+    #expect(draft.splitCalculation.unassignedItemCount == 1)
 
     draft.items[0].participantIDs = [draft.ownerID]
 
-    XCTAssertEqual(draft.splitCalculation.unassignedItemCount, 0)
-    XCTAssertEqual(draft.splitCalculation.participantShares[0].total, 10)
+    #expect(draft.splitCalculation.unassignedItemCount == 0)
+    #expect(draft.splitCalculation.participantShares[0].total == 10)
   }
 
-  func testDraftSplitCalculationUpdatesAfterSplitMethodChanges() {
+  @Test func draftSplitCalculationUpdatesAfterSplitMethodChanges() {
     var draft = makeTwoPersonDraft()
 
-    XCTAssertEqual(draft.splitCalculation.participantShares[0].total, 12)
+    #expect(draft.splitCalculation.participantShares[0].total == 12)
 
     draft.adjustmentSplitMethod = .even
 
-    XCTAssertEqual(draft.splitCalculation.participantShares[0].total, 14)
+    #expect(draft.splitCalculation.participantShares[0].total == 14)
   }
 
-  func testDraftSplitCalculationUpdatesAfterCurrencyChanges() {
+  @Test func draftSplitCalculationUpdatesAfterCurrencyChanges() {
     var draft = makeDraft(
       items: [ReceiptItem(description: "Pizza", quantity: 1, lineTotal: 10.5)], total: 10.5)
     draft.items[0].participantIDs = [draft.ownerID]
-    XCTAssertEqual(draft.splitCalculation.participantShares[0].total, 10.5)
+    #expect(draft.splitCalculation.participantShares[0].total == 10.5)
 
     draft.currency = "JPY"
 
-    XCTAssertEqual(draft.splitCalculation.participantShares[0].total, 11)
+    #expect(draft.splitCalculation.participantShares[0].total == 11)
   }
 
   private func makeThreePersonDraftWithOwnItems(total: Money) -> ReceiptDraft {

@@ -1,9 +1,11 @@
-import XCTest
+import Foundation
+import Testing
 
 /// As the person who paid, I want to save the split's breakdown to my photos, so that I can send
 /// it however I like, or keep it.
-final class SavingBreakdownsStory: StoryTestCase {
-  func testEachPageSavedIsAddedToPhotos() {
+@Suite(.serialized)
+final class SavingBreakdownsStory: Story {
+  @Test func eachPageSavedIsAddedToPhotos() {
     startAsNewUser(reading: "comedy-cellar")
     importReceipt()
     splitWithJillian()

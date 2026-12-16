@@ -1,71 +1,70 @@
-import XCTest
+import Foundation
+import Testing
 
 @testable import SplitKit
 
-final class PaymentMethodTests: XCTestCase {
-  func testContactDefaultOverridesGlobalDefault() {
+struct PaymentMethodTests {
+  @Test func contactDefaultOverridesGlobalDefault() {
     let methods = Person.PaymentMethods(
       defaultMethod: .cashApp,
       venmo: .init(username: "sam"),
       cashApp: .init(cashtag: "sam"))
 
-    XCTAssertEqual(methods.destination(globalDefault: .venmo), .cashApp(.init(cashtag: "sam")))
+    #expect(methods.destination(globalDefault: .venmo) == .cashApp(.init(cashtag: "sam")))
   }
 
-  func testMissingContactDefaultUsesGlobalDefault() {
+  @Test func missingContactDefaultUsesGlobalDefault() {
     let methods = Person.PaymentMethods(
       venmo: .init(username: "sam"),
       cashApp: .init(cashtag: "sam"))
 
-    XCTAssertEqual(
-      methods.destination(globalDefault: .cashApp),
-      .cashApp(.init(cashtag: "sam")))
+    #expect(methods.destination(globalDefault: .cashApp) == .cashApp(.init(cashtag: "sam")))
   }
 
-  func testNoneDisablesPaymentDestination() {
+  @Test func noneDisablesPaymentDestination() {
     let methods = Person.PaymentMethods(
       defaultMethod: PaymentMethod.none,
       venmo: .init(username: "sam"),
       cashApp: .init(cashtag: "sam"))
 
-    XCTAssertNil(methods.destination(globalDefault: .venmo))
+    #expect(methods.destination(globalDefault: .venmo) == nil)
   }
 
-  func testSelectedMethodWithoutDestinationIsUnavailable() {
+  @Test func selectedMethodWithoutDestinationIsUnavailable() {
     let methods = Person.PaymentMethods(defaultMethod: .iMessage)
 
-    XCTAssertNil(methods.destination(globalDefault: .venmo))
+    #expect(methods.destination(globalDefault: .venmo) == nil)
   }
 
-  func testLegacyPaymentMethodsDecodeWithoutNewFields() throws {
-    let data = try XCTUnwrap(
+  @Test func legacyPaymentMethodsDecodeWithoutNewFields() throws {
+    let data = try #require(
       #"{"venmo":{"recipient":{"kind":"username","value":"sam"}}}"#.data(using: .utf8))
 
     let methods = try JSONDecoder().decode(Person.PaymentMethods.self, from: data)
 
-    XCTAssertNil(methods.defaultMethod)
-    XCTAssertEqual(methods.venmo?.recipient.value, "sam")
-    XCTAssertNil(methods.cashApp)
-    XCTAssertNil(methods.iMessage)
+    #expect(methods.defaultMethod == nil)
+    #expect(methods.venmo?.recipient.value == "sam")
+    #expect(methods.cashApp == nil)
+    #expect(methods.iMessage == nil)
   }
 
-  func testChosenMethodWithoutDetailsIsBlank() {
+  @Test func chosenMethodWithoutDetailsIsBlank() {
     let methods = Person.PaymentMethods(defaultMethod: .cashApp, venmo: .init(username: "sam"))
 
-    XCTAssertEqual(methods.blankMethod, .cashApp)
+    #expect(methods.blankMethod == .cashApp)
   }
 
-  func testChosenMethodWithDetailsIsNotBlank() {
+  @Test func chosenMethodWithDetailsIsNotBlank() {
     let methods = Person.PaymentMethods(defaultMethod: .cashApp, cashApp: .init(cashtag: "sam"))
 
-    XCTAssertNil(methods.blankMethod)
+    #expect(methods.blankMethod == nil)
   }
 
-  func testGlobalDefaultIsNeverBlank() {
-    XCTAssertNil(Person.PaymentMethods().blankMethod)
+  @Test func globalDefaultIsNeverBlank() {
+    #expect(Person.PaymentMethods().blankMethod == nil)
   }
 
-  func testNoMethodIsNeverBlank() {
-    XCTAssertNil(Person.PaymentMethods(defaultMethod: PaymentMethod.none).blankMethod)
+  @Test func noMethodIsNeverBlank() {
+    #expect(Person.PaymentMethods(defaultMethod: PaymentMethod.none).blankMethod == nil)
   }
 }

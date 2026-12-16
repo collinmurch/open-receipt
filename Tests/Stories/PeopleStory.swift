@@ -1,9 +1,10 @@
-import XCTest
+import Testing
 
 /// As someone who splits bills with the same friends, I want the people I add kept, with how
 /// they like to be paid, so that I don't enter them again for every receipt.
-final class PeopleStory: StoryTestCase {
-  func testSomeoneAddedOnceIsOfferedOnTheNextReceipt() {
+@Suite(.serialized)
+final class PeopleStory: Story {
+  @Test func someoneAddedOnceIsOfferedOnTheNextReceipt() {
     startAsNewUser(reading: "comedy-cellar")
     importReceipt()
     addJillian()
@@ -17,7 +18,7 @@ final class PeopleStory: StoryTestCase {
     see("Jillian", showing: "$0.00")
   }
 
-  func testTheirPaymentMethodLetsMeRequestTheirShare() {
+  @Test func theirPaymentMethodLetsMeRequestTheirShare() {
     startAsNewUser(reading: "comedy-cellar")
     importReceipt()
     splitWithJillian()
@@ -32,7 +33,7 @@ final class PeopleStory: StoryTestCase {
     see("Request $50.09")
   }
 
-  func testSomeoneTakenOffAReceiptLeavesTheirItemsToAssign() {
+  @Test func someoneTakenOffAReceiptLeavesTheirItemsToAssign() {
     startAsNewUser(reading: "comedy-cellar")
     importReceipt()
     splitWithJillian()

@@ -1,21 +1,23 @@
-import XCTest
+import Foundation
+import Testing
 
 @testable import SplitKit
 @testable import open_receipt
 
 @MainActor
-final class ReceiptFlowCreateTests: XCTestCase, ReceiptFlowTesting {
-  func testCreateInputStartsInCreatingPhase() {
+struct ReceiptFlowCreateTests: ReceiptFlowTesting {
+  @Test func createInputStartsInCreatingPhase() {
     let id = UUID()
     let model = ReceiptFlowModel(input: .create(id: id), recognitions: .testing())
 
     guard case .creating(let creatingID) = model.phase else {
-      return XCTFail("Expected creating phase")
+      Issue.record("Expected creating phase")
+      return
     }
-    XCTAssertEqual(creatingID, id)
+    #expect(creatingID == id)
   }
 
-  func testCreateInputCreatesBlankReviewDraft() async throws {
+  @Test func createInputCreatesBlankReviewDraft() async throws {
     let id = UUID()
     let document = blankDocument(id: id)
     let storage = storage(document: document)
@@ -23,14 +25,14 @@ final class ReceiptFlowCreateTests: XCTestCase, ReceiptFlowTesting {
 
     await model.performWork()
 
-    let draft = try XCTUnwrap(model.editor?.draft)
-    XCTAssertEqual(model.document?.id, id)
-    XCTAssertEqual(model.document?.scan.source, .manual)
-    XCTAssertEqual(draft.merchantName, "")
-    XCTAssertTrue(draft.items.isEmpty)
+    let draft = try #require(model.editor?.draft)
+    #expect(model.document?.id == id)
+    #expect(model.document?.scan.source == .manual)
+    #expect(draft.merchantName == "")
+    #expect(draft.items.isEmpty)
   }
 
-  func testCreateInputAppliesOwner() async throws {
+  @Test func createInputAppliesOwner() async throws {
     let id = UUID()
     let storage = storage(document: blankDocument(id: id))
     let people = try await PeopleFileStorage.owned(
@@ -40,34 +42,33 @@ final class ReceiptFlowCreateTests: XCTestCase, ReceiptFlowTesting {
 
     await model.performWork()
 
-    XCTAssertEqual(
-      model.editor?.draft.currentUser?.source, .currentUser(contactIdentifier: "me"))
-    XCTAssertEqual(model.editor?.draft.currentUser?.displayName, "Alex")
+    #expect(model.editor?.draft.currentUser?.source == .currentUser(contactIdentifier: "me"))
+    #expect(model.editor?.draft.currentUser?.displayName == "Alex")
   }
 
-  func testCreateInputWithoutOwnerKeepsDefaultName() async {
+  @Test func createInputWithoutOwnerKeepsDefaultName() async {
     let id = UUID()
     let storage = storage(document: blankDocument(id: id))
     let model = ReceiptFlowModel(input: .create(id: id), recognitions: .testing(storage: storage))
 
     await model.performWork()
 
-    XCTAssertEqual(model.editor?.draft.currentUser?.displayName, "Me")
+    #expect(model.editor?.draft.currentUser?.displayName == "Me")
   }
 
-  func testCreateInputUsesSuppliedBackgroundStyle() {
+  @Test func createInputUsesSuppliedBackgroundStyle() {
     let model = ReceiptFlowModel(input: .create(backgroundStyle: .peach), recognitions: .testing())
 
-    XCTAssertEqual(model.backgroundStyle, .peach)
+    #expect(model.backgroundStyle == .peach)
   }
 
-  func testCreatedReceiptStartsInEditing() async {
+  @Test func createdReceiptStartsInEditing() async {
     let id = UUID()
     let storage = storage(document: blankDocument(id: id))
     let model = ReceiptFlowModel(input: .create(id: id), recognitions: .testing(storage: storage))
 
     await model.performWork()
 
-    XCTAssertTrue(model.startsInEditing)
+    #expect(model.startsInEditing)
   }
 }

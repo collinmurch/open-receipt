@@ -1,27 +1,28 @@
-import XCTest
+import Foundation
+import Testing
 
 @testable import open_receipt
 
-final class SampleReceiptsTests: XCTestCase {
-  func testSampleReceiptsStartOnInDevelopment() {
-    XCTAssertTrue(SampleReceipts.isEnabled(in: .development, defaults: isolatedDefaults()))
+struct SampleReceiptsTests {
+  @Test func sampleReceiptsStartOnInDevelopment() {
+    #expect(SampleReceipts.isEnabled(in: .development, defaults: .isolated()))
   }
 
-  func testSampleReceiptsStartOffInTestFlight() {
-    XCTAssertFalse(SampleReceipts.isEnabled(in: .testFlight, defaults: isolatedDefaults()))
+  @Test func sampleReceiptsStartOffInTestFlight() {
+    #expect(!SampleReceipts.isEnabled(in: .testFlight, defaults: .isolated()))
   }
 
-  func testSampleReceiptsFollowSettingInTestFlight() {
-    let defaults = isolatedDefaults()
+  @Test func sampleReceiptsFollowSettingInTestFlight() {
+    let defaults = UserDefaults.isolated()
     defaults.set(true, forKey: SampleReceipts.key)
 
-    XCTAssertTrue(SampleReceipts.isEnabled(in: .testFlight, defaults: defaults))
+    #expect(SampleReceipts.isEnabled(in: .testFlight, defaults: defaults))
   }
 
-  func testSampleReceiptsNeverApplyInAppStore() {
-    let defaults = isolatedDefaults()
+  @Test func sampleReceiptsNeverApplyInAppStore() {
+    let defaults = UserDefaults.isolated()
     defaults.set(true, forKey: SampleReceipts.key)
 
-    XCTAssertFalse(SampleReceipts.isEnabled(in: .appStore, defaults: defaults))
+    #expect(!SampleReceipts.isEnabled(in: .appStore, defaults: defaults))
   }
 }

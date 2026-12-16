@@ -1,86 +1,91 @@
 import ReceiptKit
+import Testing
 import UIKit
-import XCTest
 
 @testable import SplitKit
 @testable import open_receipt
 
-final class ReceiptFileStorageTests: XCTestCase {
-  private var rootURL: URL!
-  private var storage: ReceiptFileStorage!
+final class ReceiptFileStorageTests {
+  /// A folder only this test uses, removed when it ends.
+  private let rootURL = URL.temporaryDirectory.appending(
+    path: UUID().uuidString, directoryHint: .isDirectory)
+  private let storage: ReceiptFileStorage
 
-  override func setUp() {
-    super.setUp()
-    rootURL = isolatedDirectory()
+  init() {
     storage = ReceiptFileStorage(rootURL: rootURL)
   }
 
-  func testCreateStoresPendingDocument() async throws {
+  deinit {
+    try? FileManager.default.removeItem(at: rootURL)
+  }
+
+  @Test func createStoresPendingDocument() async throws {
     let scan = try makeScan()
 
     let document = try await storage.create(scan: scan)
 
-    XCTAssertEqual(document.id, scan.id)
-    XCTAssertEqual(document.recognition.status, .pending)
-    XCTAssertEqual(document.scan.pages.count, 1)
+    #expect(document.id == scan.id)
+    #expect(document.recognition.status == .pending)
+    #expect(document.scan.pages.count == 1)
   }
 
-  func testCreateRejectsEmptyScan() async {
+  @Test func createRejectsEmptyScan() async {
     do {
       _ = try await storage.create(scan: ReceiptScan(pages: []))
-      XCTFail("Expected an empty scan error")
+      Issue.record("Expected an empty scan error")
     } catch let error as ReceiptStorageError {
       guard case .emptyScan = error else {
-        return XCTFail("Expected an empty scan error")
+        Issue.record("Expected an empty scan error")
+        return
       }
     } catch {
-      XCTFail("Expected a receipt storage error")
+      Issue.record("Expected a receipt storage error")
     }
   }
 
-  func testCreateBlankStoresEditableDocument() async throws {
+  @Test func createBlankStoresEditableDocument() async throws {
     let id = UUID()
 
     let document = try await storage.createBlank(id: id)
 
-    XCTAssertEqual(document.id, id)
-    XCTAssertEqual(document.scan.source, .manual)
-    XCTAssertTrue(document.scan.pages.isEmpty)
-    XCTAssertEqual(document.recognition.status, .succeeded)
-    XCTAssertEqual(document.receipt?.merchant.name, "")
-    XCTAssertEqual(document.receipt?.currency, "USD")
-    XCTAssertEqual(document.split?.participants.map(\.displayName), ["Me"])
+    #expect(document.id == id)
+    #expect(document.scan.source == .manual)
+    #expect(document.scan.pages.isEmpty)
+    #expect(document.recognition.status == .succeeded)
+    #expect(document.receipt?.merchant.name == "")
+    #expect(document.receipt?.currency == "USD")
+    #expect(document.split?.participants.map(\.displayName) == ["Me"])
   }
 
-  func testCreateBlankUsesRequestedCurrency() async throws {
+  @Test func createBlankUsesRequestedCurrency() async throws {
     let document = try await storage.createBlank(id: UUID(), currency: "EUR")
 
-    XCTAssertEqual(document.receipt?.currency, "EUR")
+    #expect(document.receipt?.currency == "EUR")
   }
 
-  func testCreateBlankSplitsAdjustmentsProportionallyByDefault() async throws {
+  @Test func createBlankSplitsAdjustmentsProportionallyByDefault() async throws {
     let document = try await storage.createBlank(id: UUID())
 
-    XCTAssertEqual(document.split?.adjustmentMethod, .proportional)
+    #expect(document.split?.adjustmentMethod == .proportional)
   }
 
-  func testCreateBlankUsesRequestedAdjustmentMethod() async throws {
+  @Test func createBlankUsesRequestedAdjustmentMethod() async throws {
     let document = try await storage.createBlank(id: UUID(), adjustmentMethod: .even)
 
-    XCTAssertEqual(document.split?.adjustmentMethod, .even)
+    #expect(document.split?.adjustmentMethod == .even)
   }
 
-  func testCreatedBlankCanBeLoaded() async throws {
+  @Test func createdBlankCanBeLoaded() async throws {
     let id = UUID()
     _ = try await storage.createBlank(id: id)
 
     let document = try await storage.load(id: id)
 
-    XCTAssertEqual(document.id, id)
-    XCTAssertEqual(document.scan.source, .manual)
+    #expect(document.id == id)
+    #expect(document.scan.source == .manual)
   }
 
-  func testOlderSchemaVersionIsRejected() async throws {
+  @Test func olderSchemaVersionIsRejected() async throws {
     let created = try await storage.createBlank(id: UUID())
     var legacy = created
     legacy.schemaVersion = ReceiptDocument.currentSchemaVersion - 1
@@ -88,15 +93,13 @@ final class ReceiptFileStorageTests: XCTestCase {
 
     do {
       _ = try await storage.load(id: created.id)
-      XCTFail("Expected an unsupported version error")
+      Issue.record("Expected an unsupported version error")
     } catch let error as ReceiptDocumentError {
-      XCTAssertEqual(
-        error,
-        .unsupportedSchemaVersion(ReceiptDocument.currentSchemaVersion - 1))
+      #expect(error == .unsupportedSchemaVersion(ReceiptDocument.currentSchemaVersion - 1))
     }
   }
 
-  func testOlderSchemaVersionIsListedAsUnavailable() async throws {
+  @Test func olderSchemaVersionIsListedAsUnavailable() async throws {
     let created = try await storage.createBlank(id: UUID())
     var legacy = created
     legacy.schemaVersion = ReceiptDocument.currentSchemaVersion - 1
@@ -104,60 +107,63 @@ final class ReceiptFileStorageTests: XCTestCase {
 
     let summaries = try await storage.list()
 
-    XCTAssertEqual(summaries.map(\.isUnavailable), [true])
+    #expect(summaries.map(\.isUnavailable) == [true])
   }
 
-  func testCreateNamesPageFileByPageIdentifier() async throws {
+  @Test func createNamesPageFileByPageIdentifier() async throws {
     let document = try await storage.create(scan: makeScan())
 
-    let page = try XCTUnwrap(document.scan.pages.first)
+    let page = try #require(document.scan.pages.first)
 
-    XCTAssertEqual(page.file, "pages/\(page.id.uuidString.lowercased()).heic")
+    #expect(page.file == "pages/\(page.id.uuidString.lowercased()).heic")
   }
 
-  func testAddPagesAppendsPages() async throws {
+  @Test func addPagesAppendsPages() async throws {
     let created = try await storage.create(scan: makeScan())
 
     let updated = try await storage.addPages(makeScan().pages, to: created.id)
 
-    XCTAssertEqual(updated.scan.pages.count, 2)
-    XCTAssertEqual(updated.scan.pages.first, created.scan.pages.first)
+    #expect(updated.scan.pages.count == 2)
+    #expect(updated.scan.pages.first == created.scan.pages.first)
   }
 
-  func testAddedPagesLoadForParsing() async throws {
+  @Test func addedPagesLoadForParsing() async throws {
     let created = try await storage.create(scan: makeScan())
     _ = try await storage.addPages(makeScan().pages, to: created.id)
 
     let pages = try await storage.loadPages(id: created.id)
 
-    XCTAssertEqual(pages.count, 2)
+    #expect(pages.count == 2)
   }
 
-  func testAddPagesRejectsEmptyPages() async throws {
+  @Test func addPagesRejectsEmptyPages() async throws {
     let created = try await storage.create(scan: makeScan())
 
     do {
       _ = try await storage.addPages([], to: created.id)
-      XCTFail("Expected an empty scan error")
+      Issue.record("Expected an empty scan error")
     } catch let error as ReceiptStorageError {
-      guard case .emptyScan = error else { return XCTFail("Expected an empty scan error") }
+      guard case .emptyScan = error else {
+        Issue.record("Expected an empty scan error")
+        return
+      }
     }
   }
 
-  func testDeletePageRemovesPage() async throws {
+  @Test func deletePageRemovesPage() async throws {
     let created = try await storage.create(scan: makeScan())
     let added = try await storage.addPages(makeScan().pages, to: created.id)
-    let removedPage = try XCTUnwrap(created.scan.pages.first)
+    let removedPage = try #require(created.scan.pages.first)
 
     let updated = try await storage.deletePage(removedPage.id, from: created.id)
 
-    XCTAssertEqual(updated.scan.pages, Array(added.scan.pages.dropFirst()))
+    #expect(updated.scan.pages == Array(added.scan.pages.dropFirst()))
   }
 
-  func testDeletePageRemovesPageFile() async throws {
+  @Test func deletePageRemovesPageFile() async throws {
     let created = try await storage.create(scan: makeScan())
     _ = try await storage.addPages(makeScan().pages, to: created.id)
-    let removedPage = try XCTUnwrap(created.scan.pages.first)
+    let removedPage = try #require(created.scan.pages.first)
     let removedURL =
       rootURL
       .appending(path: created.id.uuidString, directoryHint: .isDirectory)
@@ -165,22 +171,25 @@ final class ReceiptFileStorageTests: XCTestCase {
 
     _ = try await storage.deletePage(removedPage.id, from: created.id)
 
-    XCTAssertFalse(FileManager.default.fileExists(atPath: removedURL.path))
+    #expect(!FileManager.default.fileExists(atPath: removedURL.path))
   }
 
-  func testDeleteLastPageIsRejected() async throws {
+  @Test func deleteLastPageIsRejected() async throws {
     let created = try await storage.create(scan: makeScan())
-    let page = try XCTUnwrap(created.scan.pages.first)
+    let page = try #require(created.scan.pages.first)
 
     do {
       _ = try await storage.deletePage(page.id, from: created.id)
-      XCTFail("Expected a last page error")
+      Issue.record("Expected a last page error")
     } catch let error as ReceiptStorageError {
-      guard case .lastPage = error else { return XCTFail("Expected a last page error") }
+      guard case .lastPage = error else {
+        Issue.record("Expected a last page error")
+        return
+      }
     }
   }
 
-  func testReorderPagesStoresNewOrder() async throws {
+  @Test func reorderPagesStoresNewOrder() async throws {
     let created = try await storage.create(scan: makeScan())
     let added = try await storage.addPages(makeScan().pages, to: created.id)
     let reversed = Array(added.scan.pages.map(\.id).reversed())
@@ -188,10 +197,10 @@ final class ReceiptFileStorageTests: XCTestCase {
     _ = try await storage.reorderPages(reversed, in: created.id)
 
     let loaded = try await storage.load(id: created.id)
-    XCTAssertEqual(loaded.scan.pages.map(\.id), reversed)
+    #expect(loaded.scan.pages.map(\.id) == reversed)
   }
 
-  func testReorderedPagesLoadInNewOrder() async throws {
+  @Test func reorderedPagesLoadInNewOrder() async throws {
     let created = try await storage.create(scan: makeScan())
     let added = try await storage.addPages(makeScan().pages, to: created.id)
     let reversed = Array(added.scan.pages.reversed())
@@ -199,37 +208,43 @@ final class ReceiptFileStorageTests: XCTestCase {
     _ = try await storage.reorderPages(reversed.map(\.id), in: created.id)
 
     let urls = try await storage.pageURLs(id: created.id)
-    XCTAssertEqual(
-      urls.map(\.lastPathComponent), reversed.map { URL(filePath: $0.file).lastPathComponent })
+    #expect(
+      urls.map(\.lastPathComponent) == reversed.map { URL(filePath: $0.file).lastPathComponent })
   }
 
-  func testReorderPagesRejectsMissingPage() async throws {
+  @Test func reorderPagesRejectsMissingPage() async throws {
     let created = try await storage.create(scan: makeScan())
     let added = try await storage.addPages(makeScan().pages, to: created.id)
 
     do {
       _ = try await storage.reorderPages(
-        [try XCTUnwrap(added.scan.pages.first).id], in: created.id)
-      XCTFail("Expected a pages changed error")
+        [try #require(added.scan.pages.first).id], in: created.id)
+      Issue.record("Expected a pages changed error")
     } catch let error as ReceiptStorageError {
-      guard case .pagesChanged = error else { return XCTFail("Expected a pages changed error") }
+      guard case .pagesChanged = error else {
+        Issue.record("Expected a pages changed error")
+        return
+      }
     }
   }
 
-  func testReorderPagesRejectsDuplicatePage() async throws {
+  @Test func reorderPagesRejectsDuplicatePage() async throws {
     let created = try await storage.create(scan: makeScan())
     let added = try await storage.addPages(makeScan().pages, to: created.id)
-    let first = try XCTUnwrap(added.scan.pages.first).id
+    let first = try #require(added.scan.pages.first).id
 
     do {
       _ = try await storage.reorderPages([first, first], in: created.id)
-      XCTFail("Expected a pages changed error")
+      Issue.record("Expected a pages changed error")
     } catch let error as ReceiptStorageError {
-      guard case .pagesChanged = error else { return XCTFail("Expected a pages changed error") }
+      guard case .pagesChanged = error else {
+        Issue.record("Expected a pages changed error")
+        return
+      }
     }
   }
 
-  func testSaveKeepsStoredPages() async throws {
+  @Test func saveKeepsStoredPages() async throws {
     let created = try await storage.create(scan: makeScan())
     let added = try await storage.addPages(makeScan().pages, to: created.id)
     var stale = created
@@ -238,69 +253,69 @@ final class ReceiptFileStorageTests: XCTestCase {
     try await storage.save(stale)
 
     let loaded = try await storage.load(id: created.id)
-    XCTAssertEqual(loaded.scan.pages, added.scan.pages)
+    #expect(loaded.scan.pages == added.scan.pages)
   }
 
-  func testCreateStoresHEICPage() async throws {
+  @Test func createStoresHEICPage() async throws {
     let scan = try makeScan()
     let document = try await storage.create(scan: scan)
 
     let urls = try await storage.pageURLs(id: document.id)
 
-    XCTAssertEqual(urls.map(\.pathExtension), ["heic"])
-    XCTAssertTrue(FileManager.default.fileExists(atPath: try XCTUnwrap(urls.first).path))
+    #expect(urls.map(\.pathExtension) == ["heic"])
+    #expect(FileManager.default.fileExists(atPath: try #require(urls.first).path))
   }
 
-  func testStoredPageLoadsForParsing() async throws {
+  @Test func storedPageLoadsForParsing() async throws {
     let scan = try makeScan()
     let document = try await storage.create(scan: scan)
 
     let pages = try await storage.loadPages(id: document.id)
 
-    XCTAssertEqual(pages.count, 1)
-    XCTAssertEqual(pages[0].orientation, .up)
-    XCTAssertEqual(pages[0].image.width, 40)
-    XCTAssertEqual(pages[0].image.height, 80)
+    #expect(pages.count == 1)
+    #expect(pages[0].orientation == .up)
+    #expect(pages[0].image.width == 40)
+    #expect(pages[0].image.height == 80)
   }
 
-  func testStoredPageKeepsItsPixelsAndOrientation() async throws {
+  @Test func storedPageKeepsItsPixelsAndOrientation() async throws {
     let document = try await storage.create(scan: makeScan(orientation: .right))
 
     let pages = try await storage.loadPages(id: document.id)
 
-    XCTAssertEqual(pages[0].orientation, .right)
-    XCTAssertEqual(pages[0].image.width, 40)
-    XCTAssertEqual(pages[0].image.height, 80)
+    #expect(pages[0].orientation == .right)
+    #expect(pages[0].image.width == 40)
+    #expect(pages[0].image.height == 80)
   }
 
-  func testStoredPageThumbnailIsUpright() async throws {
+  @Test func storedPageThumbnailIsUpright() async throws {
     let document = try await storage.create(scan: makeScan(orientation: .right))
     let urls = try await storage.pageURLs(id: document.id)
-    let url = try XCTUnwrap(urls.first)
-    let source = try XCTUnwrap(CGImageSourceCreateWithURL(url as CFURL, nil))
+    let url = try #require(urls.first)
+    let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
     let options =
       [
         kCGImageSourceCreateThumbnailFromImageAlways: true,
         kCGImageSourceCreateThumbnailWithTransform: true,
       ] as CFDictionary
 
-    let thumbnail = try XCTUnwrap(CGImageSourceCreateThumbnailAtIndex(source, 0, options))
+    let thumbnail = try #require(CGImageSourceCreateThumbnailAtIndex(source, 0, options))
 
-    XCTAssertEqual(thumbnail.width, 80)
-    XCTAssertEqual(thumbnail.height, 40)
+    #expect(thumbnail.width == 80)
+    #expect(thumbnail.height == 40)
   }
 
-  func testStoredPagePhotoIsUpright() async throws {
+  @Test func storedPagePhotoIsUpright() async throws {
     let document = try await storage.create(scan: makeScan(orientation: .right))
     let urls = try await storage.pageURLs(id: document.id)
-    let url = try XCTUnwrap(urls.first)
+    let url = try #require(urls.first)
 
-    let photo = try XCTUnwrap(UIImage(contentsOfFile: url.path(percentEncoded: false)))
+    let photo = try #require(UIImage(contentsOfFile: url.path(percentEncoded: false)))
 
-    XCTAssertEqual(photo.size, CGSize(width: 80, height: 40))
+    #expect(photo.size == CGSize(width: 80, height: 40))
   }
 
-  func testListReturnsNewestReceiptFirst() async throws {
+  @Test func listReturnsNewestReceiptFirst() async throws {
     let first = try await storage.create(
       scan: makeScan(capturedAt: Date(timeIntervalSince1970: 1)))
     try await Task.sleep(for: .milliseconds(20))
@@ -309,21 +324,21 @@ final class ReceiptFileStorageTests: XCTestCase {
 
     let summaries = try await storage.list()
 
-    XCTAssertEqual(summaries.map(\.id), [second.id, first.id])
+    #expect(summaries.map(\.id) == [second.id, first.id])
   }
 
-  func testDeleteMovesReceiptToRecentlyDeleted() async throws {
+  @Test func deleteMovesReceiptToRecentlyDeleted() async throws {
     let document = try await storage.create(scan: makeScan())
 
     try await storage.delete(id: document.id)
 
     let summaries = try await storage.list()
-    XCTAssertTrue(summaries.isEmpty)
+    #expect(summaries.isEmpty)
     let deletedReceipts = try await storage.listDeleted()
-    XCTAssertEqual(deletedReceipts.map(\.id), [document.id])
+    #expect(deletedReceipts.map(\.id) == [document.id])
   }
 
-  func testRestoreReturnsReceiptToLibrary() async throws {
+  @Test func restoreReturnsReceiptToLibrary() async throws {
     let document = try await storage.create(scan: makeScan())
     try await storage.delete(id: document.id)
 
@@ -332,12 +347,12 @@ final class ReceiptFileStorageTests: XCTestCase {
     let receipts = try await storage.list()
     let deletedReceipts = try await storage.listDeleted()
     let pages = try await storage.loadPages(id: document.id)
-    XCTAssertEqual(receipts.map(\.id), [document.id])
-    XCTAssertTrue(deletedReceipts.isEmpty)
-    XCTAssertEqual(pages.count, 1)
+    #expect(receipts.map(\.id) == [document.id])
+    #expect(deletedReceipts.isEmpty)
+    #expect(pages.count == 1)
   }
 
-  func testDeletingAgainListsChangesMadeAfterRestoring() async throws {
+  @Test func deletingAgainListsChangesMadeAfterRestoring() async throws {
     var document = try await storage.createBlank(id: UUID())
     try await storage.delete(id: document.id)
     _ = try await storage.listDeleted()
@@ -349,20 +364,20 @@ final class ReceiptFileStorageTests: XCTestCase {
     try await storage.delete(id: document.id)
 
     let deletedReceipts = try await storage.listDeleted()
-    XCTAssertEqual(deletedReceipts.map(\.receipt.merchantName), ["Juniper Market"])
+    #expect(deletedReceipts.map(\.receipt.merchantName) == ["Juniper Market"])
   }
 
-  func testPermanentDeleteRemovesDeletedReceipt() async throws {
+  @Test func permanentDeleteRemovesDeletedReceipt() async throws {
     let document = try await storage.create(scan: makeScan())
     try await storage.delete(id: document.id)
 
     try await storage.permanentlyDelete(id: document.id)
 
     let deletedReceipts = try await storage.listDeleted()
-    XCTAssertTrue(deletedReceipts.isEmpty)
+    #expect(deletedReceipts.isEmpty)
   }
 
-  func testEmptyTrashRemovesAllDeletedReceipts() async throws {
+  @Test func emptyTrashRemovesAllDeletedReceipts() async throws {
     let first = try await storage.create(scan: makeScan())
     let second = try await storage.create(scan: makeScan())
     try await storage.delete(id: first.id)
@@ -371,10 +386,10 @@ final class ReceiptFileStorageTests: XCTestCase {
     try await storage.emptyTrash()
 
     let deletedReceipts = try await storage.listDeleted()
-    XCTAssertTrue(deletedReceipts.isEmpty)
+    #expect(deletedReceipts.isEmpty)
   }
 
-  func testPurgeKeepsReceiptsYoungerThanThirtyDays() async throws {
+  @Test func purgeKeepsReceiptsYoungerThanThirtyDays() async throws {
     let document = try await storage.create(scan: makeScan())
     try await storage.delete(id: document.id)
 
@@ -382,10 +397,10 @@ final class ReceiptFileStorageTests: XCTestCase {
       now: Date().addingTimeInterval(29 * 24 * 60 * 60))
 
     let deletedReceipts = try await storage.listDeleted()
-    XCTAssertEqual(deletedReceipts.map(\.id), [document.id])
+    #expect(deletedReceipts.map(\.id) == [document.id])
   }
 
-  func testPurgeRemovesReceiptsOlderThanThirtyDays() async throws {
+  @Test func purgeRemovesReceiptsOlderThanThirtyDays() async throws {
     let document = try await storage.create(scan: makeScan())
     try await storage.delete(id: document.id)
 
@@ -393,10 +408,10 @@ final class ReceiptFileStorageTests: XCTestCase {
       now: Date().addingTimeInterval(31 * 24 * 60 * 60))
 
     let deletedReceipts = try await storage.listDeleted()
-    XCTAssertTrue(deletedReceipts.isEmpty)
+    #expect(deletedReceipts.isEmpty)
   }
 
-  func testCorruptDocumentRemainsVisibleForDeletion() async throws {
+  @Test func corruptDocumentRemainsVisibleForDeletion() async throws {
     let document = try await storage.create(scan: makeScan())
     let documentURL =
       rootURL
@@ -407,11 +422,11 @@ final class ReceiptFileStorageTests: XCTestCase {
 
     let summaries = try await storage.list()
 
-    XCTAssertEqual(summaries.count, 1)
-    XCTAssertTrue(summaries[0].isUnavailable)
+    #expect(summaries.count == 1)
+    #expect(summaries[0].isUnavailable)
   }
 
-  func testUnsupportedSchemaVersionIsNotSaved() async throws {
+  @Test func unsupportedSchemaVersionIsNotSaved() async throws {
     let created = try await storage.create(scan: makeScan())
     let document = ReceiptDocument(
       schemaVersion: ReceiptDocument.currentSchemaVersion + 1,
@@ -426,15 +441,13 @@ final class ReceiptFileStorageTests: XCTestCase {
 
     do {
       try await storage.save(document)
-      XCTFail("Expected an unsupported version error")
+      Issue.record("Expected an unsupported version error")
     } catch let error as ReceiptDocumentError {
-      XCTAssertEqual(
-        error,
-        .unsupportedSchemaVersion(ReceiptDocument.currentSchemaVersion + 1))
+      #expect(error == .unsupportedSchemaVersion(ReceiptDocument.currentSchemaVersion + 1))
     }
   }
 
-  func testOlderSnapshotDoesNotOverwriteNewerSnapshot() async throws {
+  @Test func olderSnapshotDoesNotOverwriteNewerSnapshot() async throws {
     let created = try await storage.create(scan: makeScan())
     var newer = created
     newer.updatedAt = created.updatedAt.addingTimeInterval(2)
@@ -449,10 +462,10 @@ final class ReceiptFileStorageTests: XCTestCase {
     try await storage.save(older)
 
     let loaded = try await storage.load(id: created.id)
-    XCTAssertEqual(loaded.recognition.failureMessage, "Newer")
+    #expect(loaded.recognition.failureMessage == "Newer")
   }
 
-  func testUnsafePagePathIsRejected() async throws {
+  @Test func unsafePagePathIsRejected() async throws {
     let created = try await storage.create(scan: makeScan())
     let unsafe = ReceiptDocument(
       schemaVersion: created.schemaVersion,
@@ -471,25 +484,25 @@ final class ReceiptFileStorageTests: XCTestCase {
 
     do {
       _ = try await storage.pageURLs(id: unsafe.id)
-      XCTFail("Expected an unsafe path error")
+      Issue.record("Expected an unsafe path error")
     } catch let error as ReceiptDocumentError {
-      XCTAssertEqual(error, .invalidPagePath("../outside.heic"))
+      #expect(error == .invalidPagePath("../outside.heic"))
     }
   }
 
-  func testCreateUsesRequestedBackgroundStyle() async throws {
+  @Test func createUsesRequestedBackgroundStyle() async throws {
     let document = try await storage.create(scan: makeScan(), backgroundStyle: .peach)
 
-    XCTAssertEqual(document.presentation.backgroundStyle, .peach)
+    #expect(document.presentation.backgroundStyle == .peach)
   }
 
-  func testCreateBlankUsesRequestedBackgroundStyle() async throws {
+  @Test func createBlankUsesRequestedBackgroundStyle() async throws {
     let document = try await storage.createBlank(id: UUID(), backgroundStyle: .mint)
 
-    XCTAssertEqual(document.presentation.backgroundStyle, .mint)
+    #expect(document.presentation.backgroundStyle == .mint)
   }
 
-  func testListReflectsSavedChanges() async throws {
+  @Test func listReflectsSavedChanges() async throws {
     let created = try await storage.createBlank(id: UUID())
     _ = try await storage.list()
     var updated = created
@@ -499,10 +512,10 @@ final class ReceiptFileStorageTests: XCTestCase {
     try await storage.save(updated)
     let summaries = try await storage.list()
 
-    XCTAssertEqual(summaries.map(\.merchantName), ["Juniper Market"])
+    #expect(summaries.map(\.merchantName) == ["Juniper Market"])
   }
 
-  func testListIncludesDeferredReadDate() async throws {
+  @Test func listIncludesDeferredReadDate() async throws {
     let created = try await storage.create(scan: try makeScan())
     let deferredUntil = Date(timeIntervalSince1970: 2_000_000_000)
     var failed = created
@@ -513,10 +526,10 @@ final class ReceiptFileStorageTests: XCTestCase {
     try await storage.save(failed)
     let summaries = try await storage.list()
 
-    XCTAssertEqual(summaries.first?.deferredUntil, deferredUntil)
+    #expect(summaries.first?.deferredUntil == deferredUntil)
   }
 
-  func testListOmitsDeferredReadDateOnceRead() async throws {
+  @Test func listOmitsDeferredReadDateOnceRead() async throws {
     let created = try await storage.createBlank(id: UUID())
     var succeeded = created
     succeeded.updatedAt = created.updatedAt.addingTimeInterval(1)
@@ -525,10 +538,10 @@ final class ReceiptFileStorageTests: XCTestCase {
     try await storage.save(succeeded)
     let summaries = try await storage.list()
 
-    XCTAssertNil(summaries.first?.deferredUntil)
+    #expect(summaries.first?.deferredUntil == nil)
   }
 
-  func testListReloadsReceiptEditedOutsideStorage() async throws {
+  @Test func listReloadsReceiptEditedOutsideStorage() async throws {
     let created = try await storage.createBlank(id: UUID())
     _ = try await storage.list()
     var edited = created
@@ -538,10 +551,10 @@ final class ReceiptFileStorageTests: XCTestCase {
     try writeDirectly(edited)
     let summaries = try await storage.list()
 
-    XCTAssertEqual(summaries.map(\.merchantName), ["Edited Elsewhere"])
+    #expect(summaries.map(\.merchantName) == ["Edited Elsewhere"])
   }
 
-  func testLoadReturnsReceiptEditedOutsideStorage() async throws {
+  @Test func loadReturnsReceiptEditedOutsideStorage() async throws {
     let created = try await storage.createBlank(id: UUID())
     _ = try await storage.load(id: created.id)
     var edited = created
@@ -551,40 +564,40 @@ final class ReceiptFileStorageTests: XCTestCase {
     try writeDirectly(edited)
     let loaded = try await storage.load(id: created.id)
 
-    XCTAssertEqual(loaded.receipt?.merchant.name, "Edited Elsewhere")
+    #expect(loaded.receipt?.merchant.name == "Edited Elsewhere")
   }
 
-  func testListOmitsDeletedReceiptAfterIndexing() async throws {
+  @Test func listOmitsDeletedReceiptAfterIndexing() async throws {
     let created = try await storage.createBlank(id: UUID())
     _ = try await storage.list()
 
     try await storage.delete(id: created.id)
     let summaries = try await storage.list()
 
-    XCTAssertTrue(summaries.isEmpty)
+    #expect(summaries.isEmpty)
   }
 
-  func testIndexIsReadByNewStorageInstance() async throws {
+  @Test func indexIsReadByNewStorageInstance() async throws {
     let created = try await storage.createBlank(id: UUID())
     _ = try await storage.list()
 
     let reopened = ReceiptFileStorage(rootURL: rootURL)
     let summaries = try await reopened.list()
 
-    XCTAssertEqual(summaries.map(\.id), [created.id])
+    #expect(summaries.map(\.id) == [created.id])
   }
 
-  func testCorruptIndexIsRebuilt() async throws {
+  @Test func corruptIndexIsRebuilt() async throws {
     let created = try await storage.createBlank(id: UUID())
     try Data("not json".utf8).write(to: rootURL.appending(path: ".index.json"))
 
     let reopened = ReceiptFileStorage(rootURL: rootURL)
     let summaries = try await reopened.list()
 
-    XCTAssertEqual(summaries.map(\.id), [created.id])
+    #expect(summaries.map(\.id) == [created.id])
   }
 
-  func testTimestampsKeepFractionalSeconds() async throws {
+  @Test func timestampsKeepFractionalSeconds() async throws {
     let created = try await storage.createBlank(id: UUID())
     let json = try String(
       contentsOf:
@@ -593,10 +606,10 @@ final class ReceiptFileStorageTests: XCTestCase {
         .appending(path: "receipt.json"),
       encoding: .utf8)
 
-    XCTAssertNotNil(
+    #expect(
       json.range(
         of: #"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z"#,
-        options: .regularExpression))
+        options: .regularExpression) != nil)
   }
 
   private func writeDirectly(_ document: ReceiptDocument) throws {
@@ -624,7 +637,7 @@ final class ReceiptFileStorageTests: XCTestCase {
       UIColor.black.setFill()
       context.fill(CGRect(x: 5, y: 5, width: 30, height: 8))
     }
-    let cgImage = try XCTUnwrap(image.cgImage)
+    let cgImage = try #require(image.cgImage)
     let page = ReceiptPage(image: cgImage, orientation: orientation)
     return ReceiptScan(
       pages: [page],

@@ -1,21 +1,22 @@
-import XCTest
+import Foundation
+import Testing
 
 @testable import open_receipt
 
 @MainActor
-final class ReceiptLibraryModelTests: XCTestCase {
-  func testSuccessfulDeleteRemovesReceipt() async {
+struct ReceiptLibraryModelTests {
+  @Test func successfulDeleteRemovesReceipt() async {
     let receipt = ReceiptSummary.fixture()
     let model = makeModel(storage: makeStorage(receipts: [receipt]))
     await model.load()
 
     await model.delete(receipt)
 
-    XCTAssertTrue(model.receipts.isEmpty)
-    XCTAssertNil(model.errorDescription)
+    #expect(model.receipts.isEmpty)
+    #expect(model.errorDescription == nil)
   }
 
-  func testFailedDeleteRestoresReceipt() async {
+  @Test func failedDeleteRestoresReceipt() async {
     let receipt = ReceiptSummary.fixture()
     let model = makeModel(
       storage: makeStorage(receipts: [receipt], deleteError: .deleteFailed))
@@ -23,51 +24,51 @@ final class ReceiptLibraryModelTests: XCTestCase {
 
     await model.delete(receipt)
 
-    XCTAssertEqual(model.receipts, [receipt])
-    XCTAssertNotNil(model.errorDescription)
+    #expect(model.receipts == [receipt])
+    #expect(model.errorDescription != nil)
   }
 
-  func testDeletingUnlistedReceiptDeletesStoredReceipt() async {
+  @Test func deletingUnlistedReceiptDeletesStoredReceipt() async {
     let model = makeModel(storage: makeStorage(receipts: []))
     await model.load()
 
     await model.delete(ReceiptSummary.fixture())
 
-    XCTAssertTrue(model.receipts.isEmpty)
-    XCTAssertNil(model.errorDescription)
+    #expect(model.receipts.isEmpty)
+    #expect(model.errorDescription == nil)
   }
 
-  func testFailedDeleteOfUnlistedReceiptShowsError() async {
+  @Test func failedDeleteOfUnlistedReceiptShowsError() async {
     let model = makeModel(
       storage: makeStorage(receipts: [], deleteError: .deleteFailed))
     await model.load()
 
     await model.delete(ReceiptSummary.fixture())
 
-    XCTAssertNotNil(model.errorDescription)
+    #expect(model.errorDescription != nil)
   }
 
-  func testLoadGroupsReceiptsIntoSections() async {
+  @Test func loadGroupsReceiptsIntoSections() async {
     let receipt = ReceiptSummary.fixture()
     let model = makeModel(storage: makeStorage(receipts: [receipt]))
 
     await model.load()
 
-    XCTAssertEqual(model.sections.map(\.id), ["2026-08-01"])
-    XCTAssertEqual(model.sections.first?.receipts, [receipt])
+    #expect(model.sections.map(\.id) == ["2026-08-01"])
+    #expect(model.sections.first?.receipts == [receipt])
   }
 
-  func testDeleteRemovesReceiptFromSections() async {
+  @Test func deleteRemovesReceiptFromSections() async {
     let receipt = ReceiptSummary.fixture()
     let model = makeModel(storage: makeStorage(receipts: [receipt]))
     await model.load()
 
     await model.delete(receipt)
 
-    XCTAssertTrue(model.sections.isEmpty)
+    #expect(model.sections.isEmpty)
   }
 
-  func testFailedDeleteRestoresReceiptToSections() async {
+  @Test func failedDeleteRestoresReceiptToSections() async {
     let receipt = ReceiptSummary.fixture()
     let model = makeModel(
       storage: makeStorage(receipts: [receipt], deleteError: .deleteFailed))
@@ -75,20 +76,20 @@ final class ReceiptLibraryModelTests: XCTestCase {
 
     await model.delete(receipt)
 
-    XCTAssertEqual(model.sections.first?.receipts, [receipt])
+    #expect(model.sections.first?.receipts == [receipt])
   }
 
-  func testLoadIncludesRecentlyDeletedReceipts() async {
+  @Test func loadIncludesRecentlyDeletedReceipts() async {
     let deletedReceipt = makeDeletedSummary()
     let model = makeModel(
       storage: makeStorage(receipts: [], deletedReceipts: [deletedReceipt]))
 
     await model.load()
 
-    XCTAssertEqual(model.deletedReceipts, [deletedReceipt])
+    #expect(model.deletedReceipts == [deletedReceipt])
   }
 
-  func testFailedRestoreKeepsRecentlyDeletedReceipt() async {
+  @Test func failedRestoreKeepsRecentlyDeletedReceipt() async {
     let deletedReceipt = makeDeletedSummary()
     let model = makeModel(
       storage: makeStorage(
@@ -99,11 +100,11 @@ final class ReceiptLibraryModelTests: XCTestCase {
 
     await model.restore(deletedReceipt)
 
-    XCTAssertEqual(model.deletedReceipts, [deletedReceipt])
-    XCTAssertNotNil(model.errorDescription)
+    #expect(model.deletedReceipts == [deletedReceipt])
+    #expect(model.errorDescription != nil)
   }
 
-  func testSuccessfulEmptyTrashClearsRecentlyDeletedReceipts() async {
+  @Test func successfulEmptyTrashClearsRecentlyDeletedReceipts() async {
     let deletedReceipt = makeDeletedSummary()
     let model = makeModel(
       storage: makeStorage(receipts: [], deletedReceipts: [deletedReceipt]))
@@ -111,11 +112,11 @@ final class ReceiptLibraryModelTests: XCTestCase {
 
     await model.emptyTrash()
 
-    XCTAssertTrue(model.deletedReceipts.isEmpty)
-    XCTAssertNil(model.errorDescription)
+    #expect(model.deletedReceipts.isEmpty)
+    #expect(model.errorDescription == nil)
   }
 
-  func testTrashPurgeCheckIsLimitedToOncePerDay() async {
+  @Test func trashPurgeCheckIsLimitedToOncePerDay() async {
     let counter = CallCounter()
     let start = Date(timeIntervalSince1970: 1_000_000)
     let model = makeModel(
@@ -128,10 +129,10 @@ final class ReceiptLibraryModelTests: XCTestCase {
     await model.refreshTrashIfNeeded(now: start.addingTimeInterval(25 * 60 * 60))
 
     let purgeCount = counter.value
-    XCTAssertEqual(purgeCount, 2)
+    #expect(purgeCount == 2)
   }
 
-  func testLoadChecksForExpiredTrash() async {
+  @Test func loadChecksForExpiredTrash() async {
     let counter = CallCounter()
     let model = makeModel(
       storage: makeStorage(
@@ -141,20 +142,20 @@ final class ReceiptLibraryModelTests: XCTestCase {
     await model.load()
 
     let purgeCount = counter.value
-    XCTAssertEqual(purgeCount, 1)
+    #expect(purgeCount == 1)
   }
 
-  func testOpenedReceiptIsRecentlyOpened() async {
+  @Test func openedReceiptIsRecentlyOpened() async {
     let receipts = makeReceipts(4)
     let model = makeModel(storage: makeStorage(receipts: receipts))
     await model.load()
 
     model.markOpened(receipts[2].id)
 
-    XCTAssertEqual(model.recentlyOpened, [receipts[2]])
+    #expect(model.recentlyOpened == [receipts[2]])
   }
 
-  func testRecentlyOpenedListsNewestFirst() async {
+  @Test func recentlyOpenedListsNewestFirst() async {
     let receipts = makeReceipts(4)
     let model = makeModel(storage: makeStorage(receipts: receipts))
     await model.load()
@@ -162,10 +163,10 @@ final class ReceiptLibraryModelTests: XCTestCase {
     model.markOpened(receipts[0].id)
     model.markOpened(receipts[1].id)
 
-    XCTAssertEqual(model.recentlyOpened, [receipts[1], receipts[0]])
+    #expect(model.recentlyOpened == [receipts[1], receipts[0]])
   }
 
-  func testReopeningAReceiptMovesItToTheFront() async {
+  @Test func reopeningAReceiptMovesItToTheFront() async {
     let receipts = makeReceipts(4)
     let model = makeModel(storage: makeStorage(receipts: receipts))
     await model.load()
@@ -174,20 +175,20 @@ final class ReceiptLibraryModelTests: XCTestCase {
     model.markOpened(receipts[1].id)
     model.markOpened(receipts[0].id)
 
-    XCTAssertEqual(model.recentlyOpened, [receipts[0], receipts[1]])
+    #expect(model.recentlyOpened == [receipts[0], receipts[1]])
   }
 
-  func testRecentlyOpenedKeepsThree() async {
+  @Test func recentlyOpenedKeepsThree() async {
     let receipts = makeReceipts(5)
     let model = makeModel(storage: makeStorage(receipts: receipts))
     await model.load()
 
     for receipt in receipts { model.markOpened(receipt.id) }
 
-    XCTAssertEqual(model.recentlyOpened, [receipts[4], receipts[3], receipts[2]])
+    #expect(model.recentlyOpened == [receipts[4], receipts[3], receipts[2]])
   }
 
-  func testUnsavedReceiptDoesNotPushASavedOneOutOfRecentlyOpened() async {
+  @Test func unsavedReceiptDoesNotPushASavedOneOutOfRecentlyOpened() async {
     let receipts = makeReceipts(5)
     let model = makeModel(storage: makeStorage(receipts: receipts))
     await model.load()
@@ -195,10 +196,10 @@ final class ReceiptLibraryModelTests: XCTestCase {
     for receipt in receipts.prefix(3) { model.markOpened(receipt.id) }
     model.markOpened(UUID())
 
-    XCTAssertEqual(model.recentlyOpened, [receipts[2], receipts[1], receipts[0]])
+    #expect(model.recentlyOpened == [receipts[2], receipts[1], receipts[0]])
   }
 
-  func testReceiptOpenedBeforeItIsListedIsRecentlyOpenedOnceListed() async {
+  @Test func receiptOpenedBeforeItIsListedIsRecentlyOpenedOnceListed() async {
     let receipts = makeReceipts(4)
     let listed = Locked(Array(receipts.dropLast()))
     var storage = makeStorage(receipts: [])
@@ -210,20 +211,20 @@ final class ReceiptLibraryModelTests: XCTestCase {
     listed.value = receipts
     await model.load()
 
-    XCTAssertEqual(model.recentlyOpened, [receipts[3]])
+    #expect(model.recentlyOpened == [receipts[3]])
   }
 
-  func testRecentlyOpenedIsEmptyWhenItWouldBeTheWholeLibrary() async {
+  @Test func recentlyOpenedIsEmptyWhenItWouldBeTheWholeLibrary() async {
     let receipts = makeReceipts(2)
     let model = makeModel(storage: makeStorage(receipts: receipts))
     await model.load()
 
     for receipt in receipts { model.markOpened(receipt.id) }
 
-    XCTAssertTrue(model.recentlyOpened.isEmpty)
+    #expect(model.recentlyOpened.isEmpty)
   }
 
-  func testRecentlyOpenedSkipsUnavailableReceipts() async {
+  @Test func recentlyOpenedSkipsUnavailableReceipts() async {
     let receipts = makeReceipts(3) + [ReceiptSummary.fixture(isUnavailable: true)]
     let model = makeModel(storage: makeStorage(receipts: receipts))
     await model.load()
@@ -231,10 +232,10 @@ final class ReceiptLibraryModelTests: XCTestCase {
     model.markOpened(receipts[3].id)
     model.markOpened(receipts[0].id)
 
-    XCTAssertEqual(model.recentlyOpened, [receipts[0]])
+    #expect(model.recentlyOpened == [receipts[0]])
   }
 
-  func testRecentlyOpenedIsEmptyWhenItWouldBeEveryAvailableReceipt() async {
+  @Test func recentlyOpenedIsEmptyWhenItWouldBeEveryAvailableReceipt() async {
     let receipts = makeReceipts(2) + [ReceiptSummary.fixture(isUnavailable: true)]
     let model = makeModel(storage: makeStorage(receipts: receipts))
     await model.load()
@@ -242,10 +243,10 @@ final class ReceiptLibraryModelTests: XCTestCase {
     model.markOpened(receipts[0].id)
     model.markOpened(receipts[1].id)
 
-    XCTAssertTrue(model.recentlyOpened.isEmpty)
+    #expect(model.recentlyOpened.isEmpty)
   }
 
-  func testDeletedReceiptLeavesRecentlyOpened() async {
+  @Test func deletedReceiptLeavesRecentlyOpened() async {
     let receipts = makeReceipts(4)
     let recents = RecentReceiptStore.memory()
     let model = makeModel(storage: makeStorage(receipts: receipts), recents: recents)
@@ -254,11 +255,11 @@ final class ReceiptLibraryModelTests: XCTestCase {
 
     await model.delete(receipts[0])
 
-    XCTAssertTrue(model.recentlyOpened.isEmpty)
-    XCTAssertTrue(recents.load().isEmpty)
+    #expect(model.recentlyOpened.isEmpty)
+    #expect(recents.load().isEmpty)
   }
 
-  func testFailedDeleteKeepsReceiptRecentlyOpened() async {
+  @Test func failedDeleteKeepsReceiptRecentlyOpened() async {
     let receipts = makeReceipts(4)
     let model = makeModel(
       storage: makeStorage(receipts: receipts, deleteError: .deleteFailed))
@@ -267,10 +268,10 @@ final class ReceiptLibraryModelTests: XCTestCase {
 
     await model.delete(receipts[0])
 
-    XCTAssertEqual(model.recentlyOpened, [receipts[0]])
+    #expect(model.recentlyOpened == [receipts[0]])
   }
 
-  func testRecentlyOpenedIsSavedAndLoaded() async {
+  @Test func recentlyOpenedIsSavedAndLoaded() async {
     let receipts = makeReceipts(4)
     let recents = RecentReceiptStore.memory()
     makeModel(storage: makeStorage(receipts: receipts), recents: recents)
@@ -279,7 +280,7 @@ final class ReceiptLibraryModelTests: XCTestCase {
     let model = makeModel(storage: makeStorage(receipts: receipts), recents: recents)
     await model.load()
 
-    XCTAssertEqual(model.recentlyOpened, [receipts[1]])
+    #expect(model.recentlyOpened == [receipts[1]])
   }
 
   private func makeModel(

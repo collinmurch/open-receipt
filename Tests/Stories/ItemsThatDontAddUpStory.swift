@@ -1,9 +1,10 @@
-import XCTest
+import Testing
 
 /// As someone checking a read receipt, I want to know when its items don't come to its subtotal,
 /// so that I can add what was missed before splitting it.
-final class ItemsThatDontAddUpStory: StoryTestCase {
-  func testAMissedItemCanBeAdded() {
+@Suite(.serialized)
+final class ItemsThatDontAddUpStory: Story {
+  @Test func aMissedItemCanBeAdded() {
     startAsNewUser(reading: "comedy-cellar-missing-an-item")
     importReceipt()
 

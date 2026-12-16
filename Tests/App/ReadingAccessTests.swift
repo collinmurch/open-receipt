@@ -1,153 +1,154 @@
-import XCTest
+import Foundation
+import Testing
 
 @testable import open_receipt
 
 @MainActor
-final class ReadingAccessTests: XCTestCase {
-  func testAdmitsReadsUpToFreeLimit() {
+struct ReadingAccessTests {
+  @Test func admitsReadsUpToFreeLimit() {
     let access = makeAccess()
 
     for key in usedReads() {
-      XCTAssertTrue(access.admit(key))
+      #expect(access.admit(key))
     }
-    XCTAssertFalse(access.admit("new"))
+    #expect(!access.admit("new"))
   }
 
-  func testAdmittingUsesFreeRead() {
+  @Test func admittingUsesFreeRead() {
     let access = makeAccess()
 
     _ = access.admit("a")
 
-    XCTAssertEqual(access.freeReadsLeft, ReadingAccess.freeReadLimit - 1)
+    #expect(access.freeReadsLeft == ReadingAccess.freeReadLimit - 1)
   }
 
-  func testAdmittingSameKeyAgainUsesNoRead() {
+  @Test func admittingSameKeyAgainUsesNoRead() {
     let access = makeAccess()
 
     _ = access.admit("a")
     _ = access.admit("a")
 
-    XCTAssertEqual(access.freeReadsLeft, ReadingAccess.freeReadLimit - 1)
+    #expect(access.freeReadsLeft == ReadingAccess.freeReadLimit - 1)
   }
 
-  func testRecordedKeyIsAdmittedAtLimit() {
+  @Test func recordedKeyIsAdmittedAtLimit() {
     let access = makeAccess(store: .memory(usedReads()))
 
-    XCTAssertTrue(access.admit("used-1"))
+    #expect(access.admit("used-1"))
   }
 
-  func testAdmittedReadIsSaved() {
+  @Test func admittedReadIsSaved() {
     let store = FreeReadStore.memory()
     let access = makeAccess(store: store)
 
     _ = access.admit("a")
 
-    XCTAssertEqual(store.load(), ["a"])
+    #expect(store.load() == ["a"])
   }
 
-  func testReleaseReturnsFreeRead() {
+  @Test func releaseReturnsFreeRead() {
     let store = FreeReadStore.memory()
     let access = makeAccess(store: store)
     _ = access.admit("a")
 
     access.release("a")
 
-    XCTAssertEqual(access.freeReadsLeft, ReadingAccess.freeReadLimit)
-    XCTAssertEqual(store.load(), [])
+    #expect(access.freeReadsLeft == ReadingAccess.freeReadLimit)
+    #expect(store.load() == [])
   }
 
-  func testReadsRecordedElsewhereCountBeforeAdmitting() {
+  @Test func readsRecordedElsewhereCountBeforeAdmitting() {
     let store = FreeReadStore.memory()
     let access = makeAccess(store: store)
 
     store.save(usedReads())
 
-    XCTAssertFalse(access.admit("new"))
+    #expect(!access.admit("new"))
   }
 
-  func testUnlockedAccessAdmitsWithoutUsingReads() async {
+  @Test func unlockedAccessAdmitsWithoutUsingReads() async {
     let access = makeAccess(client: .fixed(isEntitled: true))
     await access.refresh()
 
     for key in Array(usedReads()) + ["new"] {
-      XCTAssertTrue(access.admit(key))
+      #expect(access.admit(key))
     }
-    XCTAssertEqual(access.freeReadsLeft, ReadingAccess.freeReadLimit)
+    #expect(access.freeReadsLeft == ReadingAccess.freeReadLimit)
   }
 
-  func testAdmitAfterRefreshingFindsPurchase() async {
+  @Test func admitAfterRefreshingFindsPurchase() async {
     let access = makeAccess(client: .fixed(isEntitled: true), store: .memory(usedReads()))
 
     let isAdmitted = await access.admitAfterRefreshing("new")
 
-    XCTAssertTrue(isAdmitted)
+    #expect(isAdmitted)
   }
 
-  func testPurchaseUnlocks() async throws {
+  @Test func purchaseUnlocks() async throws {
     let access = makeAccess()
 
     let outcome = try await access.purchase()
 
-    XCTAssertEqual(outcome, .purchased)
-    XCTAssertTrue(access.isUnlocked)
+    #expect(outcome == .purchased)
+    #expect(access.isUnlocked)
   }
 
-  func testPendingPurchaseStaysLocked() async throws {
+  @Test func pendingPurchaseStaysLocked() async throws {
     let access = makeAccess(client: .fixed(isEntitled: false, outcome: .pending))
 
     let outcome = try await access.purchase()
 
-    XCTAssertEqual(outcome, .pending)
-    XCTAssertFalse(access.isUnlocked)
+    #expect(outcome == .pending)
+    #expect(!access.isUnlocked)
   }
 
-  func testCancelledPurchaseStaysLocked() async throws {
+  @Test func cancelledPurchaseStaysLocked() async throws {
     let access = makeAccess(client: .fixed(isEntitled: false, outcome: .cancelled))
 
     _ = try await access.purchase()
 
-    XCTAssertFalse(access.isUnlocked)
+    #expect(!access.isUnlocked)
   }
 
-  func testRestoreWithoutPurchaseThrows() async {
+  @Test func restoreWithoutPurchaseThrows() async {
     let access = makeAccess()
 
     do {
       try await access.restore()
-      XCTFail("Expected restoring without a purchase to throw")
+      Issue.record("Expected restoring without a purchase to throw")
     } catch {
-      XCTAssertEqual(error as? PurchaseError, .nothingToRestore)
+      #expect(error as? PurchaseError == .nothingToRestore)
     }
   }
 
-  func testRestoreFindsPurchase() async throws {
+  @Test func restoreFindsPurchase() async throws {
     let access = makeAccess(client: .fixed(isEntitled: true))
 
     try await access.restore()
 
-    XCTAssertTrue(access.isUnlocked)
+    #expect(access.isUnlocked)
   }
 
-  func testStartRestoresClearedStores() async {
+  @Test func startRestoresClearedStores() async {
     let device = FreeReadStore.memory(["a"])
     let iCloud = FreeReadStore.memory()
     let access = makeAccess(store: .merged([device, iCloud]))
 
     await access.start()
 
-    XCTAssertEqual(iCloud.load(), ["a"])
+    #expect(iCloud.load() == ["a"])
   }
 
-  func testStartFindsTestingChannel() async {
+  @Test func startFindsTestingChannel() async {
     let access = makeAccess(client: .fixed(isEntitled: false), channel: .testFlight)
 
     await access.start()
 
-    XCTAssertEqual(access.channel, .testFlight)
-    XCTAssertTrue(access.channel.isTesting)
+    #expect(access.channel == .testFlight)
+    #expect(access.channel.isTesting)
   }
 
-  func testSettingFreeReadsLeftWhileTesting() async {
+  @Test func settingFreeReadsLeftWhileTesting() async {
     let store = FreeReadStore.memory(usedReads())
     let access = makeAccess(
       client: .fixed(isEntitled: false), channel: .testFlight, store: store)
@@ -155,61 +156,61 @@ final class ReadingAccessTests: XCTestCase {
 
     access.setFreeReadsLeftForTesting(2)
 
-    XCTAssertEqual(access.freeReadsLeft, 2)
-    XCTAssertEqual(store.load().count, ReadingAccess.freeReadLimit - 2)
+    #expect(access.freeReadsLeft == 2)
+    #expect(store.load().count == ReadingAccess.freeReadLimit - 2)
   }
 
-  func testSettingFreeReadsLeftCanUseReads() async {
+  @Test func settingFreeReadsLeftCanUseReads() async {
     let access = makeAccess(client: .fixed(isEntitled: false), channel: .testFlight)
     await access.start()
 
     access.setFreeReadsLeftForTesting(0)
 
-    XCTAssertEqual(access.freeReadsLeft, 0)
+    #expect(access.freeReadsLeft == 0)
   }
 
-  func testSettingFreeReadsLeftKeepsRecordedReads() async {
+  @Test func settingFreeReadsLeftKeepsRecordedReads() async {
     let access = makeAccess(
       client: .fixed(isEntitled: false), channel: .testFlight, store: .memory(["recorded"]))
     await access.start()
 
     access.setFreeReadsLeftForTesting(ReadingAccess.freeReadLimit - 2)
 
-    XCTAssertTrue(access.admit("recorded"))
-    XCTAssertEqual(access.freeReadsLeft, ReadingAccess.freeReadLimit - 2)
+    #expect(access.admit("recorded"))
+    #expect(access.freeReadsLeft == ReadingAccess.freeReadLimit - 2)
   }
 
-  func testSettingFreeReadsLeftDoesNothingInAppStore() async {
+  @Test func settingFreeReadsLeftDoesNothingInAppStore() async {
     let store = FreeReadStore.memory(usedReads())
     let access = makeAccess(client: .fixed(isEntitled: false), channel: .appStore, store: store)
     await access.start()
 
     access.setFreeReadsLeftForTesting(ReadingAccess.freeReadLimit)
 
-    XCTAssertEqual(access.freeReadsLeft, 0)
-    XCTAssertEqual(store.load(), usedReads())
+    #expect(access.freeReadsLeft == 0)
+    #expect(store.load() == usedReads())
   }
 
-  func testRemovedPurchaseLocksWhileTesting() async {
+  @Test func removedPurchaseLocksWhileTesting() async {
     let access = makeAccess(client: .fixed(isEntitled: true), channel: .testFlight)
     await access.start()
 
     await access.removePurchaseForTesting()
 
-    XCTAssertFalse(access.isUnlocked)
+    #expect(!access.isUnlocked)
   }
 
-  func testRemovingPurchaseDoesNothingInProduction() async {
+  @Test func removingPurchaseDoesNothingInProduction() async {
     let access = makeAccess(client: .fixed(isEntitled: true), channel: .appStore)
     await access.start()
 
     await access.removePurchaseForTesting()
 
-    XCTAssertTrue(access.isUnlocked)
+    #expect(access.isUnlocked)
   }
 
-  func testRemovedPurchaseCountsInProduction() async {
-    let defaults = isolatedDefaults()
+  @Test func removedPurchaseCountsInProduction() async {
+    let defaults = UserDefaults.isolated()
     let testing = makeAccess(
       client: .fixed(isEntitled: true), channel: .testFlight, defaults: defaults)
     await testing.start()
@@ -219,76 +220,76 @@ final class ReadingAccessTests: XCTestCase {
 
     await production.start()
 
-    XCTAssertTrue(production.isUnlocked)
+    #expect(production.isUnlocked)
   }
 
-  func testBuyingAgainReturnsRemovedPurchase() async throws {
+  @Test func buyingAgainReturnsRemovedPurchase() async throws {
     let access = makeAccess(client: .fixed(isEntitled: true), channel: .testFlight)
     await access.start()
     await access.removePurchaseForTesting()
 
     _ = try await access.purchase()
 
-    XCTAssertTrue(access.isUnlocked)
+    #expect(access.isUnlocked)
   }
 
-  func testRestoringReturnsRemovedPurchase() async throws {
+  @Test func restoringReturnsRemovedPurchase() async throws {
     let access = makeAccess(client: .fixed(isEntitled: true), channel: .testFlight)
     await access.start()
     await access.removePurchaseForTesting()
 
     try await access.restore()
 
-    XCTAssertTrue(access.isUnlocked)
+    #expect(access.isUnlocked)
   }
 
-  func testStartsLockedBeforeAnyPurchaseIsFound() {
+  @Test func startsLockedBeforeAnyPurchaseIsFound() {
     let access = makeAccess(client: .fixed(isEntitled: true))
 
-    XCTAssertFalse(access.isUnlocked)
+    #expect(!access.isUnlocked)
   }
 
-  func testStartsUnlockedWhenPurchaseWasFoundBefore() async {
-    let defaults = isolatedDefaults()
+  @Test func startsUnlockedWhenPurchaseWasFoundBefore() async {
+    let defaults = UserDefaults.isolated()
     let earlier = makeAccess(client: .fixed(isEntitled: true), defaults: defaults)
     await earlier.start()
 
     let access = makeAccess(client: .fixed(isEntitled: false), defaults: defaults)
 
-    XCTAssertTrue(access.isUnlocked)
+    #expect(access.isUnlocked)
   }
 
-  func testUnlockedFromBeforeAdmitsWithoutUsingRead() async {
-    let defaults = isolatedDefaults()
+  @Test func unlockedFromBeforeAdmitsWithoutUsingRead() async {
+    let defaults = UserDefaults.isolated()
     await makeAccess(client: .fixed(isEntitled: true), defaults: defaults).refresh()
     let access = makeAccess(client: .fixed(isEntitled: true), defaults: defaults)
 
-    XCTAssertTrue(access.admit("new"))
-    XCTAssertEqual(access.freeReadsLeft, ReadingAccess.freeReadLimit)
+    #expect(access.admit("new"))
+    #expect(access.freeReadsLeft == ReadingAccess.freeReadLimit)
   }
 
-  func testStartLocksWhenPurchaseIsGone() async {
-    let defaults = isolatedDefaults()
+  @Test func startLocksWhenPurchaseIsGone() async {
+    let defaults = UserDefaults.isolated()
     await makeAccess(client: .fixed(isEntitled: true), defaults: defaults).start()
     let access = makeAccess(client: .fixed(isEntitled: false), defaults: defaults)
 
     await access.start()
 
-    XCTAssertFalse(access.isUnlocked)
+    #expect(!access.isUnlocked)
   }
 
-  func testGonePurchaseIsRemembered() async {
-    let defaults = isolatedDefaults()
+  @Test func gonePurchaseIsRemembered() async {
+    let defaults = UserDefaults.isolated()
     await makeAccess(client: .fixed(isEntitled: true), defaults: defaults).start()
     await makeAccess(client: .fixed(isEntitled: false), defaults: defaults).start()
 
     let access = makeAccess(client: .fixed(isEntitled: true), defaults: defaults)
 
-    XCTAssertFalse(access.isUnlocked)
+    #expect(!access.isUnlocked)
   }
 
-  func testRemovedPurchaseIsRememberedWhileTesting() async {
-    let defaults = isolatedDefaults()
+  @Test func removedPurchaseIsRememberedWhileTesting() async {
+    let defaults = UserDefaults.isolated()
     let testing = makeAccess(
       client: .fixed(isEntitled: true), channel: .testFlight, defaults: defaults)
     await testing.start()
@@ -296,7 +297,7 @@ final class ReadingAccessTests: XCTestCase {
 
     let access = makeAccess(client: .fixed(isEntitled: true), defaults: defaults)
 
-    XCTAssertFalse(access.isUnlocked)
+    #expect(!access.isUnlocked)
   }
 
   /// A read key for every free read.
@@ -313,7 +314,7 @@ final class ReadingAccessTests: XCTestCase {
     ReadingAccess(
       client: client,
       store: store,
-      defaults: defaults ?? isolatedDefaults(),
+      defaults: defaults ?? .isolated(),
       resolveChannel: { channel })
   }
 }

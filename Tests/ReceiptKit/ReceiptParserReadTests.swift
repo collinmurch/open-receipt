@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 import Synchronization
-import XCTest
+import Testing
 
 @testable import ReceiptKit
 
@@ -9,19 +9,19 @@ import XCTest
 #if os(macOS)
   import FoundationModels
 
-  final class ReceiptParserReadTests: XCTestCase {
-    func testReadsTheFinalResponse() async throws {
+  struct ReceiptParserReadTests {
+    @Test func readsTheFinalResponse() async throws {
       let receipt = try await ReceiptParser.read(
         [try Self.page()],
         model: .replaying([try Self.content(Self.partial), try Self.content(Self.complete)]))
 
-      XCTAssertEqual(receipt.merchantName, "Cafe")
-      XCTAssertEqual(receipt.items.map(\.description), ["Tea", "Scone"])
-      XCTAssertEqual(receipt.tax, 0.8)
-      XCTAssertEqual(receipt.total, 10.8)
+      #expect(receipt.merchantName == "Cafe")
+      #expect(receipt.items.map(\.description) == ["Tea", "Scone"])
+      #expect(receipt.tax == 0.8)
+      #expect(receipt.total == 10.8)
     }
 
-    func testReportsItemsAsTheyAreWritten() async throws {
+    @Test func reportsItemsAsTheyAreWritten() async throws {
       let previews = Captured<[ReceiptParsePreview]>([])
 
       _ = try await ReceiptParser.read(
@@ -31,10 +31,10 @@ import XCTest
         previews.update { $0.append(preview) }
       }
 
-      XCTAssertEqual(previews.value.map(\.items.count), [1, 2])
+      #expect(previews.value.map(\.items.count) == [1, 2])
     }
 
-    func testLastPreviewIsTheWholeReceiptWhenItCameTooSoon() async throws {
+    @Test func lastPreviewIsTheWholeReceiptWhenItCameTooSoon() async throws {
       let previews = Captured<[ReceiptParsePreview]>([])
       let unpriced = Self.complete.replacingOccurrences(of: "\"lineTotal\": 6", with: "\"x\": 0")
 
@@ -45,21 +45,23 @@ import XCTest
         previews.update { $0.append(preview) }
       }
 
-      XCTAssertEqual(previews.value.last?.items.last?.lineTotal, 6)
+      #expect(previews.value.last?.items.last?.lineTotal == 6)
     }
 
-    func testNoPagesFailWithoutAskingTheModel() async throws {
+    @Test func noPagesFailWithoutAskingTheModel() async throws {
       let asked = Captured(false)
       let model = ReceiptModel { _, _ in
         asked.update { $0 = true }
         return AsyncThrowingStream { $0.finish() }
       }
 
-      await assertThrows(.emptyInput) { try await ReceiptParser.read([], model: model) }
-      XCTAssertFalse(asked.value)
+      await #expect(throws: ReceiptParserError.emptyInput) {
+        try await ReceiptParser.read([], model: model)
+      }
+      #expect(!asked.value)
     }
 
-    func testLargePagesAreScaledDownBeforeTheyAreSent() async throws {
+    @Test func largePagesAreScaledDownBeforeTheyAreSent() async throws {
       let sizes = Captured<[[Int]]>([])
       let model = ReceiptModel { pages, _ in
         sizes.update { $0 = pages.map { [$0.image.width, $0.image.height] } }
@@ -71,56 +73,58 @@ import XCTest
         model: model,
         configuration: ReceiptParserConfiguration(maxPixelDimension: 100))
 
-      XCTAssertEqual(sizes.value, [[100, 10], [80, 40]])
+      #expect(sizes.value == [[100, 10], [80, 40]])
     }
 
-    func testStandardPagesAreScaledToTheModelsSize() {
-      XCTAssertEqual(
-        ReceiptParserConfiguration.standard.maxPixelDimension, ReceiptPage.maximumPixelDimension)
+    @Test func standardPagesAreScaledToTheModelsSize() {
+      #expect(
+        ReceiptParserConfiguration.standard.maxPixelDimension == ReceiptPage.maximumPixelDimension)
     }
 
-    func testModelErrorsPassThrough() async throws {
+    @Test func modelErrorsPassThrough() async throws {
       let model = ReceiptModel { _, _ in
         AsyncThrowingStream { $0.finish(throwing: ReceiptParserError.connectionUnavailable) }
       }
 
-      await assertThrows(.connectionUnavailable) {
+      await #expect(throws: ReceiptParserError.connectionUnavailable) {
         try await ReceiptParser.read([try Self.page()], model: model)
       }
     }
 
-    func testAModelThatWritesNothingIsInvalid() async throws {
-      await assertThrows(.invalidResponse("The model returned no content.")) {
+    @Test func aModelThatWritesNothingIsInvalid() async throws {
+      await #expect(throws: ReceiptParserError.invalidResponse("The model returned no content.")) {
         try await ReceiptParser.read([try Self.page()], model: .replaying([]))
       }
     }
 
-    func testAnUnfinishedFinalResponseIsInvalid() async throws {
-      do {
-        _ = try await ReceiptParser.read(
+    @Test func anUnfinishedFinalResponseIsInvalid() async throws {
+      let error = await #expect(throws: ReceiptParserError.self) {
+        try await ReceiptParser.read(
           [try Self.page()], model: .replaying([try Self.content(Self.partial)]))
-        XCTFail("Expected an invalid response")
-      } catch ReceiptParserError.invalidResponse {
+      }
+      guard case .invalidResponse = error else {
+        Issue.record("\(String(describing: error)) isn't an invalid response")
+        return
       }
     }
 
-    func testAModelThatNeverStartsTimesOut() async throws {
-      await assertThrows(.timedOut) {
+    @Test func aModelThatNeverStartsTimesOut() async throws {
+      await #expect(throws: ReceiptParserError.timedOut) {
         try await ReceiptParser.read(
           [try Self.page()], model: Self.scripted([], thenHangs: true),
           limits: .init(firstResponse: .milliseconds(50), stall: .seconds(10), total: .seconds(10)))
       }
     }
 
-    func testAModelThatStallsTimesOut() async throws {
-      await assertThrows(.timedOut) {
+    @Test func aModelThatStallsTimesOut() async throws {
+      await #expect(throws: ReceiptParserError.timedOut) {
         try await ReceiptParser.read(
           [try Self.page()], model: Self.scripted([Self.partial], thenHangs: true),
           limits: .init(firstResponse: .seconds(10), stall: .milliseconds(50), total: .seconds(10)))
       }
     }
 
-    func testAModelThatNeverFinishesTimesOut() async throws {
+    @Test func aModelThatNeverFinishesTimesOut() async throws {
       let model = ReceiptModel { _, _ in
         AsyncThrowingStream { continuation in
           let task = Task {
@@ -133,7 +137,7 @@ import XCTest
         }
       }
 
-      await assertThrows(.timedOut) {
+      await #expect(throws: ReceiptParserError.timedOut) {
         try await ReceiptParser.read(
           [try Self.page()], model: model,
           limits: .init(
@@ -141,16 +145,16 @@ import XCTest
       }
     }
 
-    func testASteadyModelIsNotStoppedByTheStallLimit() async throws {
+    @Test func aSteadyModelIsNotStoppedByTheStallLimit() async throws {
       let receipt = try await ReceiptParser.read(
         [try Self.page()],
         model: Self.scripted(Array(repeating: Self.partial, count: 6) + [Self.complete], every: 20),
         limits: .init(firstResponse: .seconds(10), stall: .milliseconds(80), total: .seconds(10)))
 
-      XCTAssertEqual(receipt.total, 10.8)
+      #expect(receipt.total == 10.8)
     }
 
-    func testATimeOutStopsTheModel() async throws {
+    @Test func aTimeOutStopsTheModel() async throws {
       let stopped = Captured(false)
       let model = ReceiptModel { _, _ in
         AsyncThrowingStream { continuation in
@@ -158,15 +162,15 @@ import XCTest
         }
       }
 
-      await assertThrows(.timedOut) {
+      await #expect(throws: ReceiptParserError.timedOut) {
         try await ReceiptParser.read(
           [try Self.page()], model: model,
           limits: .init(firstResponse: .milliseconds(20), stall: .seconds(1), total: .seconds(1)))
       }
-      XCTAssertTrue(stopped.value)
+      #expect(stopped.value)
     }
 
-    func testCancellingAReadStopsTheModel() async throws {
+    @Test func cancellingAReadStopsTheModel() async throws {
       let stopped = Captured(false)
       let model = ReceiptModel { _, _ in
         AsyncThrowingStream { continuation in
@@ -179,21 +183,17 @@ import XCTest
       try await Task.sleep(for: .milliseconds(20))
       read.cancel()
 
-      do {
-        _ = try await read.value
-        XCTFail("Expected the read to stop")
-      } catch is CancellationError {
-      }
-      XCTAssertTrue(stopped.value)
+      await #expect(throws: CancellationError.self) { try await read.value }
+      #expect(stopped.value)
     }
 
-    func testReplayedRecordingDecodesLikeTheLiveResponse() async throws {
+    @Test func replayedRecordingDecodesLikeTheLiveResponse() async throws {
       let live = try Self.content(Self.complete)
 
       let receipt = try await ReceiptParser.read(
         [try Self.page()], model: .replaying([try GeneratedContent(json: live.jsonString)]))
 
-      XCTAssertEqual(receipt.items.map(\.lineTotal), [4, 6])
+      #expect(receipt.items.map(\.lineTotal) == [4, 6])
     }
 
     private static let partial = """
@@ -224,7 +224,7 @@ import XCTest
           let task = Task {
             for response in responses {
               try? await Task.sleep(for: .milliseconds(milliseconds))
-              continuation.yield(try! GeneratedContent(json: response))
+              continuation.yield(with: Result { try GeneratedContent(json: response) })
             }
             if thenHangs { try? await Task.sleep(for: .seconds(60)) }
             continuation.finish()
@@ -234,27 +234,13 @@ import XCTest
       }
     }
 
-    private func assertThrows(
-      _ expected: ReceiptParserError,
-      file: StaticString = #filePath,
-      line: UInt = #line,
-      _ body: () async throws -> ParsedReceipt
-    ) async {
-      do {
-        _ = try await body()
-        XCTFail("Expected \(expected)", file: file, line: line)
-      } catch {
-        XCTAssertEqual(error as? ReceiptParserError, expected, file: file, line: line)
-      }
-    }
-
     private static func page(width: Int = 4, height: Int = 4) throws -> ReceiptPage {
-      let context = try XCTUnwrap(
+      let context = try #require(
         CGContext(
           data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
           space: CGColorSpaceCreateDeviceRGB(),
           bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-      return ReceiptPage(image: try XCTUnwrap(context.makeImage()))
+      return ReceiptPage(image: try #require(context.makeImage()))
     }
   }
 

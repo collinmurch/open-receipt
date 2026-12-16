@@ -1,48 +1,48 @@
+import Testing
 import UIKit
-import XCTest
 
 @testable import open_receipt
 
 @MainActor
-final class NewReceiptQuickActionsTests: XCTestCase {
-  func testEachSourceRoundTripsThroughItsType() {
+struct NewReceiptQuickActionsTests {
+  @Test func eachSourceRoundTripsThroughItsType() {
     for source in NewReceiptSource.allCases {
-      XCTAssertEqual(NewReceiptSource(quickActionType: source.quickActionType), source)
+      #expect(NewReceiptSource(quickActionType: source.quickActionType) == source)
     }
   }
 
-  func testTypesAreDistinct() {
+  @Test func typesAreDistinct() {
     let types = Set(NewReceiptSource.allCases.map(\.quickActionType))
 
-    XCTAssertEqual(types.count, NewReceiptSource.allCases.count)
+    #expect(types.count == NewReceiptSource.allCases.count)
   }
 
-  func testUnknownTypeIsNotASource() {
-    XCTAssertNil(NewReceiptSource(quickActionType: "com.example.unknown"))
+  @Test func unknownTypeIsNotASource() {
+    #expect(NewReceiptSource(quickActionType: "com.example.unknown") == nil)
   }
 
-  func testPerformQueuesMatchingSource() {
+  @Test func performQueuesMatchingSource() {
     let quickActions = NewReceiptQuickActions()
     let item = UIApplicationShortcutItem(
       type: NewReceiptSource.importPhotos.quickActionType, localizedTitle: "Import")
 
-    XCTAssertTrue(quickActions.perform(item))
-    XCTAssertEqual(quickActions.pending, .importPhotos)
+    #expect(quickActions.perform(item))
+    #expect(quickActions.pending == .importPhotos)
   }
 
-  func testPerformIgnoresUnknownItem() {
+  @Test func performIgnoresUnknownItem() {
     let quickActions = NewReceiptQuickActions()
     let item = UIApplicationShortcutItem(type: "com.example.unknown", localizedTitle: "Unknown")
 
-    XCTAssertFalse(quickActions.perform(item))
-    XCTAssertNil(quickActions.pending)
+    #expect(!quickActions.perform(item))
+    #expect(quickActions.pending == nil)
   }
 
-  func testInfoPlistDeclaresEverySource() throws {
-    let items = try XCTUnwrap(
+  @Test func infoPlistDeclaresEverySource() throws {
+    let items = try #require(
       Bundle.main.object(forInfoDictionaryKey: "UIApplicationShortcutItems") as? [[String: Any]])
     let types = items.compactMap { $0["UIApplicationShortcutItemType"] as? String }
 
-    XCTAssertEqual(types, [NewReceiptSource.scan, .importPhotos, .create].map(\.quickActionType))
+    #expect(types == [NewReceiptSource.scan, .importPhotos, .create].map(\.quickActionType))
   }
 }

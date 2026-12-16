@@ -1,22 +1,22 @@
 import ReceiptKit
-import XCTest
+import Testing
 
 @testable import open_receipt
 
-final class ReceiptParsingClientTests: XCTestCase {
-  func testSampleClientIsMarkedAsSampleData() {
-    XCTAssertTrue(ReceiptParsingClient.sample.usesSampleData)
+struct ReceiptParsingClientTests {
+  @Test func sampleClientIsMarkedAsSampleData() {
+    #expect(ReceiptParsingClient.sample.usesSampleData)
   }
 
-  func testSampleClientParsesWithoutReceiptPages() async throws {
+  @Test func sampleClientParsesWithoutReceiptPages() async throws {
     let receipt = try await ReceiptParsingClient.sample(pacing: .zero).stream([]) { _ in }
 
-    XCTAssertEqual(receipt.merchantName, "Juniper Market")
-    XCTAssertEqual(receipt.items.count, 3)
-    XCTAssertEqual(receipt.total, 29.50)
+    #expect(receipt.merchantName == "Juniper Market")
+    #expect(receipt.items.count == 3)
+    #expect(receipt.total == 29.50)
   }
 
-  func testSampleClientStreamsItemsOneAtATime() async throws {
+  @Test func sampleClientStreamsItemsOneAtATime() async throws {
     let previews = Recorder<ReceiptParsePreview>()
 
     _ = try await ReceiptParsingClient.sample(pacing: .zero).stream([]) { preview in
@@ -24,12 +24,12 @@ final class ReceiptParsingClientTests: XCTestCase {
     }
 
     let itemCounts = await previews.values.map(\.items.count)
-    XCTAssertEqual(itemCounts.first, 0)
-    XCTAssertTrue(itemCounts.contains(1))
-    XCTAssertEqual(itemCounts.last, 3)
+    #expect(itemCounts.first == 0)
+    #expect(itemCounts.contains(1))
+    #expect(itemCounts.last == 3)
   }
 
-  func testSampleClientStreamsItemNamesBeforeTotals() async throws {
+  @Test func sampleClientStreamsItemNamesBeforeTotals() async throws {
     let previews = Recorder<ReceiptParsePreview>()
 
     _ = try await ReceiptParsingClient.sample(pacing: .zero).stream([]) { preview in
@@ -37,20 +37,20 @@ final class ReceiptParsingClientTests: XCTestCase {
     }
 
     let values = await previews.values
-    XCTAssertTrue(
+    #expect(
       values.contains { preview in
         preview.items.first?.description == "Breakfast"
           && preview.items.first?.lineTotal == nil
       })
   }
 
-  func testClientWithoutProgressIgnoresPreviews() async throws {
+  @Test func clientWithoutProgressIgnoresPreviews() async throws {
     let client = ReceiptParsingClient { _ in
       ParsedReceipt(merchantName: "Cafe")
     }
 
     let receipt = try await client.stream([]) { _ in }
 
-    XCTAssertEqual(receipt.merchantName, "Cafe")
+    #expect(receipt.merchantName == "Cafe")
   }
 }

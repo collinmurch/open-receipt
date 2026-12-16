@@ -1,118 +1,123 @@
 import ReceiptKit
 import SwiftUI
-import XCTest
+import Testing
 
 @testable import SplitKit
 @testable import open_receipt
 
 @MainActor
-final class ReceiptBreakdownTests: XCTestCase {
-  func testPersonTitleNamesMerchantAndPerson() throws {
+struct ReceiptBreakdownTests {
+  @Test func personTitleNamesMerchantAndPerson() throws {
     let draft = makeSplitDraft()
     let share = draft.splitCalculation.participantShares[1]
 
-    let breakdown = try XCTUnwrap(draft.breakdown(for: share, accentScheme: .light))
+    let breakdown = try #require(draft.breakdown(for: share, accentScheme: .light))
 
-    XCTAssertEqual(breakdown.title, "Cafe – Sam")
+    #expect(breakdown.title == "Cafe – Sam")
   }
 
-  func testGroupTitleIsMerchant() throws {
-    let breakdown = try XCTUnwrap(makeSplitDraft().allBreakdowns(accentScheme: .light)?.first)
+  @Test func groupTitleIsMerchant() throws {
+    let breakdown = try #require(makeSplitDraft().allBreakdowns(accentScheme: .light)?.first)
 
-    XCTAssertEqual(breakdown.title, "Cafe")
+    #expect(breakdown.title == "Cafe")
   }
 
-  func testTitleFallsBackWithoutMerchant() throws {
+  @Test func titleFallsBackWithoutMerchant() throws {
     var draft = makeSplitDraft()
     draft.merchantName = "  "
 
-    let breakdown = try XCTUnwrap(draft.allBreakdowns(accentScheme: .light)?.first)
+    let breakdown = try #require(draft.allBreakdowns(accentScheme: .light)?.first)
 
-    XCTAssertEqual(breakdown.title, "Receipt")
+    #expect(breakdown.title == "Receipt")
   }
 
-  func testFileNameReplacesPathSeparators() throws {
+  @Test func fileNameReplacesPathSeparators() throws {
     var draft = makeSplitDraft()
     draft.merchantName = "Bar/Grill: Downtown"
 
-    let breakdown = try XCTUnwrap(draft.allBreakdowns(accentScheme: .light)?.first)
+    let breakdown = try #require(draft.allBreakdowns(accentScheme: .light)?.first)
 
-    XCTAssertEqual(breakdown.fileName, "Bar-Grill- Downtown")
+    #expect(breakdown.fileName == "Bar-Grill- Downtown")
   }
 
-  func testGroupIncludesEveryone() throws {
-    let breakdown = try XCTUnwrap(makeSplitDraft().allBreakdowns(accentScheme: .light)?.first)
+  @Test func groupIncludesEveryone() throws {
+    let breakdown = try #require(makeSplitDraft().allBreakdowns(accentScheme: .light)?.first)
 
-    guard case .group(let shares) = breakdown.content else { return XCTFail("Expected a group") }
-    XCTAssertEqual(shares.count, 2)
+    guard case .group(let shares) = breakdown.content else {
+      Issue.record("Expected a group")
+      return
+    }
+    #expect(shares.count == 2)
   }
 
-  func testGroupTotalSumsShares() throws {
-    let breakdown = try XCTUnwrap(makeSplitDraft().allBreakdowns(accentScheme: .light)?.first)
+  @Test func groupTotalSumsShares() throws {
+    let breakdown = try #require(makeSplitDraft().allBreakdowns(accentScheme: .light)?.first)
 
-    XCTAssertEqual(breakdown.total, 40)
+    #expect(breakdown.total == 40)
   }
 
-  func testPersonMessageNamesMerchantAndShare() throws {
+  @Test func personMessageNamesMerchantAndShare() throws {
     let draft = makeSplitDraft()
     let share = draft.splitCalculation.participantShares[1]
 
-    let breakdown = try XCTUnwrap(draft.breakdown(for: share, accentScheme: .light))
+    let breakdown = try #require(draft.breakdown(for: share, accentScheme: .light))
 
-    XCTAssertEqual(breakdown.messageBody, "Here’s your share of Cafe: $30.00.")
+    #expect(breakdown.messageBody == "Here’s your share of Cafe: $30.00.")
   }
 
-  func testGroupMessageNamesMerchantAndTotal() throws {
-    let breakdown = try XCTUnwrap(makeSplitDraft().allBreakdowns(accentScheme: .light)?.first)
+  @Test func groupMessageNamesMerchantAndTotal() throws {
+    let breakdown = try #require(makeSplitDraft().allBreakdowns(accentScheme: .light)?.first)
 
-    XCTAssertEqual(breakdown.messageBody, "Here’s how we split Cafe: $40.00 total.")
+    #expect(breakdown.messageBody == "Here’s how we split Cafe: $40.00 total.")
   }
 
-  func testAllBreakdownsLeadWithOverview() throws {
-    let breakdowns = try XCTUnwrap(makeSplitDraft().allBreakdowns(accentScheme: .light))
+  @Test func allBreakdownsLeadWithOverview() throws {
+    let breakdowns = try #require(makeSplitDraft().allBreakdowns(accentScheme: .light))
 
-    guard case .group = breakdowns.first?.content else { return XCTFail("Expected the overview") }
+    guard case .group = breakdowns.first?.content else {
+      Issue.record("Expected the overview")
+      return
+    }
   }
 
-  func testAllBreakdownsIncludeEachPerson() throws {
-    let breakdowns = try XCTUnwrap(makeSplitDraft().allBreakdowns(accentScheme: .light))
+  @Test func allBreakdownsIncludeEachPerson() throws {
+    let breakdowns = try #require(makeSplitDraft().allBreakdowns(accentScheme: .light))
 
-    XCTAssertEqual(breakdowns.count, 3)
-    XCTAssertEqual(breakdowns.last?.title, "Cafe – Sam")
+    #expect(breakdowns.count == 3)
+    #expect(breakdowns.last?.title == "Cafe – Sam")
   }
 
-  func testUnassignedItemsWithholdAllBreakdowns() {
+  @Test func unassignedItemsWithholdAllBreakdowns() {
     var draft = makeSplitDraft()
     draft.items[0].participantIDs = []
 
-    XCTAssertNil(draft.allBreakdowns(accentScheme: .light))
+    #expect(draft.allBreakdowns(accentScheme: .light) == nil)
   }
 
-  func testUnassignedItemsWithholdBreakdown() {
+  @Test func unassignedItemsWithholdBreakdown() {
     var draft = makeSplitDraft()
     draft.items[0].participantIDs = []
 
-    XCTAssertNil(draft.allBreakdowns(accentScheme: .light)?.first)
+    #expect(draft.allBreakdowns(accentScheme: .light)?.first == nil)
   }
 
-  func testRendersPNGAtCardWidth() async throws {
-    let breakdown = try XCTUnwrap(makeSplitDraft().allBreakdowns(accentScheme: .light)?.first)
+  @Test func rendersPNGAtCardWidth() async throws {
+    let breakdown = try #require(makeSplitDraft().allBreakdowns(accentScheme: .light)?.first)
 
     let png = await ReceiptBreakdownRenderer.pngData(for: breakdown)
-    let data = try XCTUnwrap(png)
-    let image = try XCTUnwrap(UIImage(data: data)?.cgImage)
+    let data = try #require(png)
+    let image = try #require(UIImage(data: data)?.cgImage)
 
-    XCTAssertEqual(
-      CGFloat(image.width), ReceiptBreakdownRenderer.width * ReceiptBreakdownRenderer.scale)
+    #expect(CGFloat(image.width) == ReceiptBreakdownRenderer.width * ReceiptBreakdownRenderer.scale)
   }
 
-  func testRendersSinglePagePDF() throws {
-    let breakdown = try XCTUnwrap(makeSplitDraft().allBreakdowns(accentScheme: .light)?.first)
+  @Test func rendersSinglePagePDF() throws {
+    let breakdown = try #require(makeSplitDraft().allBreakdowns(accentScheme: .light)?.first)
 
-    let data = try XCTUnwrap(ReceiptBreakdownRenderer.pdfData(for: breakdown))
-    let document = try XCTUnwrap(CGDataProvider(data: data as CFData).flatMap(CGPDFDocument.init))
+    let data = try #require(ReceiptBreakdownRenderer.pdfData(for: breakdown))
+    let document = try #require(CGDataProvider(data: data as CFData).flatMap(CGPDFDocument.init))
 
-    XCTAssertEqual(document.numberOfPages, 1)
+    #expect(document.numberOfPages == 1)
   }
 
   private func makeSplitDraft() -> ReceiptDraft {
