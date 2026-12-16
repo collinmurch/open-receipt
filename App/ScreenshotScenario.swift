@@ -1,4 +1,5 @@
 import ReceiptKit
+import SplitKit
 
 #if DEBUG
   import SwiftUI
@@ -96,14 +97,19 @@ import ReceiptKit
     func stage() async throws -> ScreenshotStage {
       let root = URL.temporaryDirectory.appending(
         path: "Screenshots-\(UUID().uuidString)", directoryHint: .isDirectory)
-      let storage = ReceiptStorageClient.files(
-        ReceiptFileStorage(rootURL: root.appending(path: "Receipts", directoryHint: .isDirectory)))
-      let people = PeopleFileStorage(
-        rootURL: root.appending(path: "People", directoryHint: .isDirectory))
+      let services = AppServices(
+        receipts: .files(
+          ReceiptFileStorage(
+            rootURL: root.appending(path: "Receipts", directoryHint: .isDirectory))),
+        people: PeopleFileStorage(
+          rootURL: root.appending(path: "People", directoryHint: .isDirectory)),
+        contacts: isSharing ? .cards(for: scene.people) : .unavailable,
+        parsing: .reading(scene.receipt))
+      let storage = services.receipts
       guard let page = ReceiptPhotoImporter.page(from: try Data(contentsOf: scene.imageURL))
       else { throw ScreenshotSceneError.unreadableImage(scene.imageURL) }
       let scan = ReceiptScan(id: scene.id, pages: [page], source: .photoLibrary)
-      let recognitions = Self.center(reading: scene.receipt, storage: storage)
+      let recognitions = ReceiptRecognitionCenter(services: services, access: .unlimited())
 
       func stage(
         _ path: [HomeRoute],
@@ -114,11 +120,9 @@ import ReceiptKit
         ScreenshotStage(
           path: path,
           library: ReceiptLibraryModel(storage: storage, recents: .memory(recents)),
-          storage: storage,
-          people: people,
+          services: services,
           recognitions: recognitions,
           access: access,
-          contacts: isSharing ? .cards(for: scene.people) : .unavailable,
           showsUnlimitedReading: kind == .paywall,
           receiptListStart: receiptListStart)
       }
@@ -126,30 +130,30 @@ import ReceiptKit
       switch kind {
       case .reading:
         let readingCenter = ReceiptRecognitionCenter(
-          parsingClient: readingClient, storage: storage, access: .unlimited())
+          services: services.reading(with: readingClient), access: .unlimited())
         let recognition = readingCenter.recognize(
           scan, backgroundStyle: scene.backgroundStyle, isUserInitiated: false)
         return stage([.receipt(.recognition(recognition))], recognitions: readingCenter)
 
       case .split, .splitSelecting, .requests, .share, .groupShare, .breakdowns:
         let document = try await storeSplit(
-          scan, storage: storage, people: people,
+          scan, services: services,
           completes: ![.split, .splitSelecting].contains(kind))
         if kind == .breakdowns { try writeBreakdowns(of: document) }
         return stage(opening(document))
 
       case .review, .reviewEditing, .reviewKeyboard, .itemEditing, .tip, .unbalanced,
         .unbalancedEditing, .manualEditing:
-        return stage(opening(try await storeReview(scan, storage: storage)))
+        return stage(opening(try await storeReview(scan, services: services)))
 
       case .library:
-        try await storeLibrary(scan, page: page, storage: storage)
+        try await storeLibrary(scan, page: page, services: services)
         // The oldest receipts were opened last, so Recently Opened brings them back to the top.
         let oldest = try await storage.list().sorted { $0.capturedAt < $1.capturedAt }
         return stage([], recents: oldest.prefix(3).map(\.id))
 
       case .paywall:
-        try await storeLibrary(scan, page: page, storage: storage)
+        try await storeLibrary(scan, page: page, services: services)
         let usedReads = (1...ReadingAccess.freeReadLimit).map { "screenshot-\($0)" }
         return stage(
           [],
@@ -157,14 +161,14 @@ import ReceiptKit
             client: .fixed(isEntitled: false), store: .memory(Set(usedReads)), isUnlocked: false))
 
       case .people:
-        _ = try await storeSplit(scan, storage: storage, people: people, completes: true)
+        _ = try await storeSplit(scan, services: services, completes: true)
         return stage([.people])
 
       case .settings:
         return stage([.settings])
 
       case .recentlyDeleted:
-        try await storeLibrary(scan, page: page, storage: storage)
+        try await storeLibrary(scan, page: page, services: services)
         for receipt in try await storage.list().prefix(3) {
           try await storage.delete(receipt.id)
         }
@@ -188,7 +192,7 @@ import ReceiptKit
     /// Reads the review scenarios' receipt and answers its questions about tax and tip, except in
     /// the tip scenario, which shows them.
     private func storeReview(
-      _ scan: ReceiptScan, storage: ReceiptStorageClient
+      _ scan: ReceiptScan, services: AppServices
     ) async throws -> ReceiptDocument {
       let receipt =
         switch kind {
@@ -197,12 +201,12 @@ import ReceiptKit
         default: scene.receipt
         }
       let read = try await Self.storeRead(
-        receipt, scan: scan, backgroundStyle: scene.backgroundStyle, storage: storage)
+        receipt, scan: scan, backgroundStyle: scene.backgroundStyle, services: services)
       guard kind != .tip else { return read }
-      let draft = try ReceiptDraft(document: read)
-      draft.unconfirmedAdjustments.forEach(draft.stopAsking(about:))
+      var draft = try ReceiptDraft(document: read)
+      for adjustment in draft.unconfirmedAdjustments { draft.stopAsking(about: adjustment) }
       let document = read.updating(from: draft)
-      try await storage.save(document)
+      try await services.receipts.save(document)
       return document
     }
 
@@ -293,13 +297,13 @@ import ReceiptKit
     private func storeLibrary(
       _ scan: ReceiptScan,
       page: ReceiptPage,
-      storage: ReceiptStorageClient
+      services: AppServices
     ) async throws {
       let now = Date()
       var today = scene.receipt
       today.date = Self.localDate(daysBefore: 0, now: now)
       _ = try await Self.storeRead(
-        today, scan: scan, backgroundStyle: scene.backgroundStyle, storage: storage)
+        today, scan: scan, backgroundStyle: scene.backgroundStyle, services: services)
       for entry in scene.library ?? [] {
         let captured = ReceiptScan(
           pages: [page],
@@ -309,7 +313,7 @@ import ReceiptKit
           entry.receipt(date: Self.localDate(daysBefore: entry.daysAgo, now: now)),
           scan: captured,
           backgroundStyle: entry.backgroundStyle,
-          storage: storage)
+          services: services)
       }
     }
 
@@ -349,12 +353,11 @@ import ReceiptKit
     /// after reading it.
     private func storeSplit(
       _ scan: ReceiptScan,
-      storage: ReceiptStorageClient,
-      people: PeopleFileStorage,
+      services: AppServices,
       completes: Bool
     ) async throws -> ReceiptDocument {
       let document = try await Self.storeRead(
-        scene.receipt, scan: scan, backgroundStyle: scene.backgroundStyle, storage: storage)
+        scene.receipt, scan: scan, backgroundStyle: scene.backgroundStyle, services: services)
       // Sharing splits the same receipt as the requests screen, and the header's slips the same
       // as the split screen.
       let groupName =
@@ -366,7 +369,7 @@ import ReceiptKit
       guard let group = scene.groups[groupName] else {
         throw ScreenshotSceneError.missingGroup(groupName)
       }
-      let draft = try ReceiptDraft(document: document)
+      var draft = try ReceiptDraft(document: document)
       if let owner = group.owner {
         draft.setOwner(ReceiptOwner(contactIdentifier: "", displayName: owner))
       }
@@ -377,11 +380,11 @@ import ReceiptKit
       let names = Set(group.assignments.values.joined())
       for participant in scene.people where names.contains(participant.name) {
         let contactIdentifier = isSharing ? participant.contactIdentifier : nil
-        var person = try await people.include(
+        var person = try await services.people.include(
           id: nil, displayName: participant.name, contactIdentifier: contactIdentifier,
           at: scan.capturedAt)
         person.paymentMethods = participant.paymentMethods
-        let id = draft.addPerson(try await people.save(person)).id
+        let id = draft.addPerson(try await services.people.save(person)).id
         participants[participant.name] = id
         if let requestedAt = group.lastRequested(participant.name) {
           draft.recordRequest(for: id, at: requestedAt)
@@ -394,12 +397,12 @@ import ReceiptKit
       if let tip = scene.addedTip {
         draft.tip = tip
       }
-      draft.unconfirmedAdjustments.forEach(draft.stopAsking(about:))
+      for adjustment in draft.unconfirmedAdjustments { draft.stopAsking(about: adjustment) }
       if completes {
         draft.complete()
       }
       let split = document.updating(from: draft)
-      try await storage.save(split)
+      try await services.receipts.save(split)
       return split
     }
 
@@ -407,23 +410,16 @@ import ReceiptKit
       _ receipt: ParsedReceipt,
       scan: ReceiptScan,
       backgroundStyle: ReceiptBackgroundStyle,
-      storage: ReceiptStorageClient
+      services: AppServices
     ) async throws -> ReceiptDocument {
-      let recognition = center(reading: receipt, storage: storage).recognize(
+      let center = ReceiptRecognitionCenter(
+        services: services.reading(with: .reading(receipt)), access: .unlimited())
+      let recognition = center.recognize(
         scan, backgroundStyle: backgroundStyle, isUserInitiated: false)
       guard case .recognized(let document) = await recognition.outcome else {
         throw ScreenshotSceneError.unreadReceipt
       }
       return document
-    }
-
-    /// A center that reads every scan as `receipt`.
-    private static func center(
-      reading receipt: ParsedReceipt, storage: ReceiptStorageClient
-    ) -> ReceiptRecognitionCenter {
-      ReceiptRecognitionCenter(
-        parsingClient: ReceiptParsingClient { _ in receipt }, storage: storage, access: .unlimited()
-      )
     }
 
     private static func localDate(daysBefore days: Int, now: Date) -> String {
@@ -436,11 +432,9 @@ import ReceiptKit
   struct ScreenshotStage {
     let path: [HomeRoute]
     let library: ReceiptLibraryModel
-    let storage: ReceiptStorageClient
-    let people: PeopleFileStorage
+    let services: AppServices
     let recognitions: ReceiptRecognitionCenter
     let access: ReadingAccess
-    let contacts: ContactClient
     /// Whether the unlimited reading purchase opens over the screen.
     let showsUnlimitedReading: Bool
     /// Where the receipt's list starts.
@@ -462,9 +456,7 @@ import ReceiptKit
             .environment(stage.library)
             .environment(stage.recognitions)
             .environment(stage.access)
-            .environment(\.receiptStorageClient, stage.storage)
-            .environment(\.peopleStorage, stage.people)
-            .environment(\.contactClient, stage.contacts)
+            .environment(stage.services)
             .environment(\.receiptListStart, stage.receiptListStart)
         } else {
           Color.clear
@@ -503,6 +495,12 @@ import ReceiptKit
           identifiers.map { ids in contacts.filter { ids.contains($0.identifier) } } ?? contacts
         },
         fetchAvatar: { _ in nil })
+    }
+  }
+  extension AppServices {
+    /// The same services, reading every scan with `parsing`.
+    fileprivate func reading(with parsing: ReceiptParsingClient) -> AppServices {
+      AppServices(receipts: receipts, people: people, contacts: contacts, parsing: parsing)
     }
   }
 #endif

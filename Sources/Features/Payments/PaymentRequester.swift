@@ -1,4 +1,5 @@
 import MessageUI
+import SplitKit
 import SwiftUI
 
 /// Opens payment requests, composing iMessage requests with the person's breakdown attached, and

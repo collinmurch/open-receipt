@@ -1,5 +1,6 @@
 import XCTest
 
+@testable import SplitKit
 @testable import open_receipt
 
 @MainActor
@@ -7,21 +8,21 @@ final class ReceiptFlowRescanTests: XCTestCase, ReceiptFlowTesting {
   func testRescanWithoutPageChangesStaysInReview() async {
     let document = recognizedDocument(pageCount: 1, recognizedCount: 1)
     let storage = storage(document: document)
-    let model = ReceiptFlowModel(input: .storedReceipt(document.id))
-    await model.performWork(
-      using: ReceiptRecognitionCenter.testing(storage: storage), storage: storage)
+    let model = ReceiptFlowModel(
+      input: .storedReceipt(document.id), recognitions: .testing(storage: storage))
+    await model.performWork()
 
     model.rescan()
 
-    XCTAssertNotNil(model.reviewingDraft)
+    XCTAssertNotNil(model.editor)
   }
 
   func testRescanAfterPageChangesStartsRescanning() async {
     let document = recognizedDocument(pageCount: 2, recognizedCount: 1)
     let storage = storage(document: document)
-    let model = ReceiptFlowModel(input: .storedReceipt(document.id))
-    await model.performWork(
-      using: ReceiptRecognitionCenter.testing(storage: storage), storage: storage)
+    let model = ReceiptFlowModel(
+      input: .storedReceipt(document.id), recognitions: .testing(storage: storage))
+    await model.performWork()
 
     model.rescan()
 
@@ -35,14 +36,14 @@ final class ReceiptFlowRescanTests: XCTestCase, ReceiptFlowTesting {
     let storage = storage(document: document)
     let center = ReceiptRecognitionCenter.testing(
       parsingClient: rescanningClient(), storage: storage)
-    let model = ReceiptFlowModel(input: .storedReceipt(document.id))
-    await model.performWork(using: center, storage: storage)
+    let model = ReceiptFlowModel(input: .storedReceipt(document.id), recognitions: center)
+    await model.performWork()
 
     model.rescan()
-    await model.performWork(using: center, storage: storage)
-    await model.performWork(using: center, storage: storage)
+    await model.performWork()
+    await model.performWork()
 
-    XCTAssertEqual(try XCTUnwrap(model.reviewingDraft).merchantName, "Rescanned")
+    XCTAssertEqual(try XCTUnwrap(model.editor?.draft).merchantName, "Rescanned")
   }
 
   func testRescanRecordsRecognizedPages() async {
@@ -50,14 +51,14 @@ final class ReceiptFlowRescanTests: XCTestCase, ReceiptFlowTesting {
     let storage = storage(document: document)
     let center = ReceiptRecognitionCenter.testing(
       parsingClient: rescanningClient(), storage: storage)
-    let model = ReceiptFlowModel(input: .storedReceipt(document.id))
-    await model.performWork(using: center, storage: storage)
+    let model = ReceiptFlowModel(input: .storedReceipt(document.id), recognitions: center)
+    await model.performWork()
 
     model.rescan()
-    await model.performWork(using: center, storage: storage)
-    await model.performWork(using: center, storage: storage)
+    await model.performWork()
+    await model.performWork()
 
-    XCTAssertNotNil(model.reviewingDraft)
+    XCTAssertNotNil(model.editor)
     XCTAssertFalse(model.needsRescan)
   }
 
@@ -69,12 +70,12 @@ final class ReceiptFlowRescanTests: XCTestCase, ReceiptFlowTesting {
       throw TestError.failed
     }
     let center = ReceiptRecognitionCenter.testing(parsingClient: failingClient, storage: storage)
-    let model = ReceiptFlowModel(input: .storedReceipt(document.id))
-    await model.performWork(using: center, storage: storage)
+    let model = ReceiptFlowModel(input: .storedReceipt(document.id), recognitions: center)
+    await model.performWork()
 
     model.rescan()
-    await model.performWork(using: center, storage: storage)
-    await model.performWork(using: center, storage: storage)
+    await model.performWork()
+    await model.performWork()
 
     guard case .failed = model.phase else {
       return XCTFail("Expected failed phase")
@@ -87,12 +88,12 @@ final class ReceiptFlowRescanTests: XCTestCase, ReceiptFlowTesting {
     let document = recognizedDocument(pageCount: 2, recognizedCount: 1)
     let storage = storage(document: document)
     let center = ReceiptRecognitionCenter.testing(parsingClient: failingClient(), storage: storage)
-    let model = ReceiptFlowModel(input: .storedReceipt(document.id))
-    await model.performWork(using: center, storage: storage)
+    let model = ReceiptFlowModel(input: .storedReceipt(document.id), recognitions: center)
+    await model.performWork()
 
     model.rescan()
-    await model.performWork(using: center, storage: storage)
-    await model.performWork(using: center, storage: storage)
+    await model.performWork()
+    await model.performWork()
 
     guard case .failed(let failure) = model.phase else {
       return XCTFail("Expected failed phase")
@@ -108,11 +109,11 @@ final class ReceiptFlowRescanTests: XCTestCase, ReceiptFlowTesting {
       ReceiptDocument.Page(id: UUID(), file: "pages/added.heic", mediaType: "image/heic"))
     var storage = storage(document: document)
     storage.addPages = { [updated] _, _ in updated }
-    let model = ReceiptFlowModel(input: .storedReceipt(document.id))
-    await model.performWork(
-      using: ReceiptRecognitionCenter.testing(storage: storage), storage: storage)
+    let model = ReceiptFlowModel(
+      input: .storedReceipt(document.id), recognitions: .testing(storage: storage))
+    await model.performWork()
 
-    try await model.addPages([], storage: storage)
+    try await model.addPages([])
 
     XCTAssertEqual(model.pages, updated.scan.pages)
     XCTAssertTrue(model.needsRescan)

@@ -1,70 +1,119 @@
 import Foundation
 import ReceiptKit
+import SplitKit
+import SwiftUI
 
-nonisolated enum PaymentSettings {
-  static let defaultMethodKey = "defaultPaymentMethod"
-  static let initialDefaultMethod = PaymentMethod.venmo
-}
+/// A preference kept in `UserDefaults`: where it's kept, what it starts as, and which stored
+/// values count. Views keep one with `@AppStorage(setting)`, and everything else reads `value()`.
+nonisolated struct Setting<Value: Sendable>: Sendable {
+  let key: String
+  let initialValue: Value
+  private let stored: @Sendable (UserDefaults) -> Value?
 
-nonisolated enum CurrencySettings {
-  static let defaultCodeKey = "defaultCurrency"
-  static let initialDefaultCode = "USD"
+  private init(
+    _ key: String, initialValue: Value, stored: @escaping @Sendable (UserDefaults) -> Value?
+  ) {
+    self.key = key
+    self.initialValue = initialValue
+    self.stored = stored
+  }
 
-  /// The currency new receipts start with, or USD when none valid is stored.
-  static func defaultCode(in defaults: UserDefaults = .standard) -> String {
-    guard let code = defaults.string(forKey: defaultCodeKey), CurrencyCode.isWellFormed(code)
-    else { return initialDefaultCode }
-    return code
+  /// The stored value, or `initialValue` when none valid is stored.
+  func value(in defaults: UserDefaults = .standard) -> Value {
+    stored(defaults) ?? initialValue
   }
 }
 
-nonisolated enum AdjustmentSplitSettings {
-  static let defaultMethodKey = "defaultAdjustmentSplitMethod"
-  static let initialDefaultMethod = ReceiptAdjustmentSplitMethod.proportional
-
-  /// How new receipts split tax and tip, or proportionally when none valid is stored.
-  static func defaultMethod(in defaults: UserDefaults = .standard) -> ReceiptAdjustmentSplitMethod {
-    defaults.string(forKey: defaultMethodKey).flatMap(ReceiptAdjustmentSplitMethod.init(rawValue:))
-      ?? initialDefaultMethod
-  }
-}
-
-/// What suggested tips are a percentage of.
-nonisolated enum TipBase: String, CaseIterable, Codable, Identifiable, Sendable {
-  case beforeTax
-  case afterTax
-
-  var id: Self { self }
-
-  var title: String {
-    switch self {
-    case .beforeTax: "Before Tax"
-    case .afterTax: "After Tax"
+nonisolated extension Setting where Value: RawRepresentable, Value.RawValue == String {
+  init(_ key: String, initially initialValue: Value) {
+    self.init(key, initialValue: initialValue) { defaults in
+      defaults.string(forKey: key).flatMap(Value.init(rawValue:))
     }
   }
 }
 
-nonisolated enum TipSettings {
-  static let percentageKeys = ["tipPercentageLow", "tipPercentageMiddle", "tipPercentageHigh"]
-  static let initialPercentages = [18, 20, 22]
-  static let percentageRange = 1...100
-  static let baseKey = "tipBase"
-  static let initialBase = TipBase.beforeTax
+nonisolated extension Setting where Value == String {
+  init(
+    _ key: String, initially initialValue: String,
+    where isValid: @escaping @Sendable (String) -> Bool
+  ) {
+    self.init(key, initialValue: initialValue) { defaults in
+      defaults.string(forKey: key).flatMap { isValid($0) ? $0 : nil }
+    }
+  }
+}
 
-  /// What new receipts suggest tips as a percentage of, or the subtotal before tax when none valid
-  /// is stored.
-  static func base(in defaults: UserDefaults = .standard) -> TipBase {
-    defaults.string(forKey: baseKey).flatMap(TipBase.init(rawValue:)) ?? initialBase
+nonisolated extension Setting where Value == Int {
+  init(_ key: String, initially initialValue: Int, in range: ClosedRange<Int>) {
+    self.init(key, initialValue: initialValue) { defaults in
+      (defaults.object(forKey: key) as? Int).flatMap { range.contains($0) ? $0 : nil }
+    }
+  }
+}
+
+nonisolated extension Setting where Value == Bool {
+  init(_ key: String, initially initialValue: Bool) {
+    self.init(key, initialValue: initialValue) { defaults in defaults.object(forKey: key) as? Bool }
+  }
+}
+
+extension AppStorage {
+  init(_ setting: Setting<Value>) where Value: RawRepresentable, Value.RawValue == String {
+    self.init(wrappedValue: setting.initialValue, setting.key)
   }
 
-  /// The tip percentages offered, lowest first and without repeats, using the initial one in
-  /// place of any that isn't stored validly.
-  static func percentages(in defaults: UserDefaults = .standard) -> [Int] {
-    let percentages = zip(percentageKeys, initialPercentages).map { key, initial in
-      (defaults.object(forKey: key) as? Int).flatMap { percentageRange.contains($0) ? $0 : nil }
-        ?? initial
-    }
-    return Array(Set(percentages)).sorted()
+  init(_ setting: Setting<Value>) where Value == String {
+    self.init(wrappedValue: setting.initialValue, setting.key)
+  }
+
+  init(_ setting: Setting<Value>) where Value == Int {
+    self.init(wrappedValue: setting.initialValue, setting.key)
+  }
+
+  init(_ setting: Setting<Value>) where Value == Bool {
+    self.init(wrappedValue: setting.initialValue, setting.key)
+  }
+}
+
+/// The app's preferences. Those for receipts start as `ReceiptPreferences.standard`.
+nonisolated enum Settings {
+  /// How people are asked to pay, unless they have a way of their own.
+  static let defaultPaymentMethod = Setting("defaultPaymentMethod", initially: PaymentMethod.venmo)
+
+  /// The currency new receipts start with.
+  static let defaultCurrency = Setting(
+    "defaultCurrency", initially: ReceiptPreferences.standard.currency,
+    where: CurrencyCode.isWellFormed)
+
+  /// How new receipts split tax and tip.
+  static let adjustmentSplitMethod = Setting(
+    "defaultAdjustmentSplitMethod", initially: ReceiptPreferences.standard.adjustmentSplitMethod)
+
+  /// What new receipts suggest tips as a percentage of.
+  static let tipBase = Setting("tipBase", initially: ReceiptPreferences.standard.tipBase)
+
+  /// The tip percentages that can be suggested.
+  static let tipPercentageRange = 1...100
+
+  /// The three suggested tips, as percentages.
+  static let tipPercentages = zip(
+    ["tipPercentageLow", "tipPercentageMiddle", "tipPercentageHigh"],
+    ReceiptPreferences.standard.suggestedTipPercentages
+  ).map { key, initial in Setting(key, initially: initial, in: tipPercentageRange) }
+
+  /// Whether sharing with the group sends each person's breakdown along with the receipt's.
+  static let groupShareIncludesEveryBreakdown = Setting(
+    "groupShareIncludesEveryBreakdown", initially: false)
+}
+
+nonisolated extension ReceiptPreferences {
+  /// The preferences the person has chosen in Settings.
+  static func current(in defaults: UserDefaults = .standard) -> ReceiptPreferences {
+    ReceiptPreferences(
+      adjustmentSplitMethod: Settings.adjustmentSplitMethod.value(in: defaults),
+      tipBase: Settings.tipBase.value(in: defaults),
+      suggestedTipPercentages: Settings.tipPercentages.map { $0.value(in: defaults) },
+      currency: Settings.defaultCurrency.value(in: defaults))
   }
 }
 

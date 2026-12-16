@@ -1,4 +1,6 @@
-import SwiftUI
+import Foundation
+import ReceiptKit
+import SplitKit
 
 actor PeopleFileStorage {
   static let live = PeopleFileStorage()
@@ -110,15 +112,19 @@ actor PeopleFileStorage {
     return document
   }
 
+  /// Writes `document`, making its folder the first time.
   private func write(_ document: PeopleDocument) throws {
-    try Self.encoder.encode(document).writeProtected(to: try documentURL())
+    let url = try documentURL()
+    if cachedDocument == nil {
+      try fileManager.createProtectedDirectory(at: url.deletingLastPathComponent())
+    }
+    try Self.encoder.encode(document).writeProtected(to: url)
     cachedDocument = document
   }
 
   private func documentURL() throws -> URL {
     if let cachedDocumentURL { return cachedDocumentURL }
     let root = try rootOverride ?? fileManager.openReceiptDirectory("People")
-    try fileManager.createProtectedDirectory(at: root)
     let documentURL = root.appending(path: "people.json")
     cachedDocumentURL = documentURL
     return documentURL
@@ -161,8 +167,4 @@ private nonisolated struct PeopleDocument: Codable {
   var schemaVersion = currentSchemaVersion
   var people: [Person] = []
   var owner: ReceiptOwner?
-}
-
-extension EnvironmentValues {
-  @Entry var peopleStorage = PeopleFileStorage.live
 }

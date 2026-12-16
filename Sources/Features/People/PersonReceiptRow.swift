@@ -5,9 +5,11 @@ import SwiftUI
 /// here once the link is followed.
 struct PersonReceiptDestination: View {
   let input: ReceiptFlowInput
+  @Environment(AppServices.self) private var services
+  @Environment(ReceiptRecognitionCenter.self) private var recognitions
 
   var body: some View {
-    ReceiptFlowView(input: input)
+    ReceiptFlowView(input: input, services: services, recognitions: recognitions)
   }
 }
 

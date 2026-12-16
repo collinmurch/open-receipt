@@ -1,20 +1,21 @@
+import SplitKit
 import SwiftUI
 
 /// A receipt participant's saved person, opened from the receipt, where they can be taken off it.
 struct ReceiptPersonView: View {
-  let draft: ReceiptDraft
+  let editor: ReceiptEditor
   let participantID: ReceiptParticipant.ID
   let onRemove: (ReceiptParticipant.ID) -> Void
   @State private var people: SavedPeopleModel
   @Environment(\.dismiss) private var dismiss
 
   init(
-    draft: ReceiptDraft,
+    editor: ReceiptEditor,
     participantID: ReceiptParticipant.ID,
     peopleStorage: PeopleFileStorage,
     onRemove: @escaping (ReceiptParticipant.ID) -> Void
   ) {
-    self.draft = draft
+    self.editor = editor
     self.participantID = participantID
     self.onRemove = onRemove
     _people = State(initialValue: SavedPeopleModel(storage: peopleStorage))
@@ -61,7 +62,7 @@ struct ReceiptPersonView: View {
   }
 
   private var participant: ReceiptParticipant? {
-    draft.participants.first { $0.id == participantID }
+    editor.draft.participants.first { $0.id == participantID }
   }
 
   private func removal(of participant: ReceiptParticipant) -> PersonDetailView.ReceiptRemoval {
@@ -76,7 +77,7 @@ struct ReceiptPersonView: View {
   }
 
   private func consequences(of participant: ReceiptParticipant) -> String? {
-    let soleItemCount = draft.items.count(where: { $0.participantIDs == [participant.id] })
+    let soleItemCount = editor.draft.items.count(where: { $0.participantIDs == [participant.id] })
     var consequences: [String] = []
     if soleItemCount > 0 {
       consequences.append(

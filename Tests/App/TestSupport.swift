@@ -3,14 +3,8 @@ import ReceiptKit
 import Synchronization
 import XCTest
 
+@testable import SplitKit
 @testable import open_receipt
-
-enum TestError: Error {
-  case failed
-  case unused
-  case deleteFailed
-  case restoreFailed
-}
 
 extension XCTestCase {
   /// A defaults suite only this test reads and writes, removed when the test ends.
@@ -40,87 +34,6 @@ extension XCTestCase {
   }
 }
 
-extension ParsedReceipt {
-  /// A cafe receipt with `items`, by description and line total. The subtotal defaults to what the
-  /// items come to, and zero leaves it off the receipt. The total defaults to what the subtotal, or
-  /// the items without one, come to with the adjustments.
-  static func fixture(
-    items: KeyValuePairs<String, Money> = ["Coffee": 10, "Breakfast": 20],
-    subtotal: Money? = nil,
-    tax: Money = 0,
-    tip: Money = 0,
-    savings: Money = 0,
-    total: Money? = nil,
-    currency: String = "USD"
-  ) -> ParsedReceipt {
-    let itemsTotal = items.reduce(Money.zero) { $0 + $1.value }
-    let subtotal = subtotal ?? itemsTotal
-    return ParsedReceipt(
-      merchantName: "Cafe",
-      date: "2026-08-11",
-      subtotal: subtotal,
-      tax: tax,
-      tip: tip,
-      savings: savings,
-      total: total
-        ?? (subtotal > 0 ? subtotal : itemsTotal) + tax + tip - savings,
-      currency: currency,
-      items: items.map { ReceiptItem(description: $0.key, quantity: 1, lineTotal: $0.value) })
-  }
-}
-
-extension ReceiptDraft {
-  /// A draft of `ParsedReceipt.fixture` that lists the adjustments in `order`.
-  static func fixture(
-    items: KeyValuePairs<String, Money> = ["Coffee": 10, "Breakfast": 20],
-    subtotal: Money? = nil,
-    tax: Money = 0,
-    tip: Money = 0,
-    savings: Money = 0,
-    total: Money? = nil,
-    currency: String = "USD",
-    order: [ReceiptTotalAdjustment] = [.tip, .tax, .savings],
-    id: UUID = UUID()
-  ) -> ReceiptDraft {
-    ReceiptDraft(
-      receipt: .fixture(
-        items: items, subtotal: subtotal, tax: tax, tip: tip, savings: savings, total: total,
-        currency: currency),
-      id: id,
-      backgroundStyle: .mint,
-      adjustmentOrder: order)
-  }
-
-  /// The person using the app, who every draft starts with.
-  var ownerID: ReceiptParticipant.ID {
-    currentUser!.id
-  }
-
-  /// Adds a person who isn’t linked to a contact.
-  @discardableResult
-  func addManualParticipant(named name: String) -> ReceiptParticipant {
-    addPerson(.fixture(name: name))
-  }
-}
-
-extension Person {
-  static func fixture(
-    id: UUID = UUID(),
-    name: String,
-    contactIdentifier: String? = nil
-  ) -> Person {
-    let date = Date(timeIntervalSince1970: 1)
-    return Person(
-      id: id,
-      createdAt: date,
-      updatedAt: date,
-      lastIncludedAt: date,
-      displayName: name,
-      contactIdentifier: contactIdentifier,
-      paymentMethods: .init())
-  }
-}
-
 extension ContactClient {
   /// Contacts that start at `status`, change to `requestedStatus` when access is requested, and
   /// hold `contacts` without photos.
@@ -137,39 +50,6 @@ extension ContactClient {
         return contacts.filter { identifiers.contains($0.identifier) }
       },
       fetchAvatar: { _ in nil })
-  }
-}
-
-extension ReceiptBackgroundStyle {
-  static let mint = ReceiptBackgroundStyle(primary: .mint, secondary: .blue)
-  static let peach = ReceiptBackgroundStyle(primary: .peach, secondary: .rose)
-}
-
-extension ReceiptDocument {
-  /// A stored receipt that hasn't been read yet.
-  static func pending(
-    id: UUID = UUID(),
-    style: ReceiptBackgroundStyle = .mint,
-    capturedAt: Date = Date(timeIntervalSince1970: 1),
-    source: ReceiptScan.Source = .documentCamera
-  ) -> ReceiptDocument {
-    ReceiptDocument(
-      schemaVersion: ReceiptDocument.currentSchemaVersion,
-      id: id,
-      createdAt: Date(timeIntervalSince1970: 1),
-      updatedAt: Date(timeIntervalSince1970: 1),
-      presentation: .init(backgroundStyle: style),
-      scan: .init(capturedAt: capturedAt, source: source, pages: []),
-      recognition: .init(status: .pending, contractVersion: 1),
-      receipt: nil,
-      split: nil)
-  }
-
-  /// A stored, unread receipt for `scan`.
-  static func pending(for scan: ReceiptScan, style: ReceiptBackgroundStyle = .mint)
-    -> ReceiptDocument
-  {
-    .pending(id: scan.id, style: style, capturedAt: scan.capturedAt, source: scan.source)
   }
 }
 
@@ -231,10 +111,32 @@ extension ReceiptStorageClient {
   }
 }
 
-extension ReceiptParsingClient {
-  /// A client that reads every scan as `receipt`.
-  static func reading(_ receipt: ParsedReceipt) -> ReceiptParsingClient {
-    ReceiptParsingClient { _ in receipt }
+extension AppServices {
+  /// Services that keep receipts in `receipts` and people in a folder of their own, read every
+  /// scan with `parsing`, and were never shared Contacts.
+  static func testing(
+    receipts: ReceiptStorageClient = .unimplemented,
+    people: PeopleFileStorage = .isolated(),
+    contacts: ContactClient = .unavailable,
+    parsing: ReceiptParsingClient = .sample(pacing: .zero)
+  ) -> AppServices {
+    AppServices(receipts: receipts, people: people, contacts: contacts, parsing: parsing)
+  }
+}
+
+extension PeopleFileStorage {
+  /// Storage in a temporary folder of its own, which it only makes once someone is saved.
+  static func isolated() -> PeopleFileStorage {
+    PeopleFileStorage(
+      rootURL: FileManager.default.temporaryDirectory.appending(
+        path: "People-\(UUID().uuidString)", directoryHint: .isDirectory))
+  }
+
+  /// Storage whose person using the app is `owner`.
+  static func owned(by owner: ReceiptOwner) async throws -> PeopleFileStorage {
+    let people = PeopleFileStorage.isolated()
+    try await people.setOwner(owner)
+    return people
   }
 }
 
@@ -244,23 +146,31 @@ extension ReceiptRecognitionCenter {
   static func testing(
     parsingClient: ReceiptParsingClient = .sample(pacing: .zero),
     storage: ReceiptStorageClient = .recognizing(),
+    people: PeopleFileStorage = .isolated(),
     access: ReadingAccess = .unlimited(),
-    owner: ReceiptOwner? = nil,
     connectivity: ReceiptConnectivity = .immediate,
     activity: ReceiptReadActivityClient = .inactive
   ) -> ReceiptRecognitionCenter {
     ReceiptRecognitionCenter(
-      parsingClient: parsingClient,
-      storage: storage,
+      services: .testing(receipts: storage, people: people, parsing: parsingClient),
       access: access,
-      owner: { owner },
       connectivity: connectivity,
       activity: activity,
       connectionRetryDelay: .zero)
   }
 }
 
+extension ReceiptFlowModel {
+  /// A model for `input` that reads through `recognitions`, with its services.
+  convenience init(input: ReceiptFlowInput, recognitions: ReceiptRecognitionCenter) {
+    self.init(input: input, services: recognitions.services, recognitions: recognitions)
+  }
+}
+
 extension ReceiptConnectivity {
+  /// Always connected.
+  static let immediate = ReceiptConnectivity {}
+
   /// A connection that never returns until the waiting task is cancelled.
   static let offline = ReceiptConnectivity { try? await Task.sleep(for: .seconds(3600)) }
 }

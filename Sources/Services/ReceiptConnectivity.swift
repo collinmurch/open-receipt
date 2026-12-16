@@ -7,7 +7,6 @@ nonisolated struct ReceiptConnectivity: Sendable {
   var waitUntilConnected: @Sendable () async -> Void
 
   static let live = ReceiptConnectivity { await NetworkPathObserver.shared.waitUntilConnected() }
-  static let immediate = ReceiptConnectivity {}
 }
 
 private nonisolated final class NetworkPathObserver: Sendable {

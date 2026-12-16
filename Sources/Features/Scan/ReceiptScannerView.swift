@@ -1,4 +1,5 @@
 import ReceiptKit
+import SplitKit
 import SwiftUI
 @preconcurrency import VisionKit
 

@@ -1,11 +1,12 @@
 import ReceiptKit
+import SplitKit
 import SwiftUI
 
 struct ReceiptTotalsSection: View {
   /// The identity of the section's first row, the subtotal, for scrolling to it.
   nonisolated static let scrollID = ReceiptEditField.amount(.subtotal)
 
-  @Bindable var draft: ReceiptDraft
+  @Bindable var editor: ReceiptEditor
   let isEditing: Bool
   var focusedField: FocusState<ReceiptEditField?>.Binding
   @Binding var haptic: HapticEvent
@@ -22,8 +23,8 @@ struct ReceiptTotalsSection: View {
   }
 
   var body: some View {
-    let balance = draft.balance
-    let notice = ReceiptBalanceNotice.notice(for: draft)
+    let balance = editor.balance
+    let notice = ReceiptBalanceNotice.notice(for: editor.draft, balance: balance)
 
     Section {
       if isEditing {
@@ -39,9 +40,9 @@ struct ReceiptTotalsSection: View {
     }
     .onChange(of: focusedField.wrappedValue, initial: true) { _, focused in
       if case .amount(let field)? = focused {
-        draft.beginEditing(field)
+        editor.draft.beginEditing(field)
       } else {
-        draft.endEditing()
+        editor.draft.endEditing()
       }
     }
   }
@@ -54,11 +55,12 @@ struct ReceiptTotalsSection: View {
     amountField(
       "Subtotal", field: .subtotal,
       value: Binding(
-        get: { draft.enteredSubtotal ?? draft.subtotal }, set: { draft.setSubtotal($0) }),
-      caption: draft.isSubtotalCalculated ? "Calculated from the items" : nil
+        get: { editor.draft.enteredSubtotal ?? editor.draft.subtotal },
+        set: { editor.draft.setSubtotal($0) }),
+      caption: editor.draft.isSubtotalCalculated ? "Calculated from the items" : nil
     )
     .id(Self.scrollID)
-    ForEach(draft.adjustmentOrder) { adjustment in
+    ForEach(editor.draft.adjustmentOrder) { adjustment in
       adjustmentRow(adjustment, balance: balance)
         .id(ReceiptEditField.amount(.adjustment(adjustment)))
         .moveDisabled(!canReorder(adjustment))
@@ -68,9 +70,11 @@ struct ReceiptTotalsSection: View {
     splitPicker
     amountField(
       "Total", field: .total,
-      value: Binding(get: { draft.enteredTotal ?? draft.total }, set: { draft.setTotal($0) }),
+      value: Binding(
+        get: { editor.draft.enteredTotal ?? editor.draft.total }, set: { editor.draft.setTotal($0) }
+      ),
       isEmphasized: true,
-      caption: draft.isTotalCalculated ? "Calculated from the amounts above" : nil
+      caption: editor.draft.isTotalCalculated ? "Calculated from the amounts above" : nil
     )
     .id(ReceiptEditField.amount(.total))
   }
@@ -80,29 +84,30 @@ struct ReceiptTotalsSection: View {
     balance: ReceiptBalance,
     flaggedField: ReceiptAmountField?
   ) -> some View {
-    if !draft.adjustments.isEmpty || flaggedField == .subtotal {
+    if !editor.draft.adjustments.isEmpty || flaggedField == .subtotal {
       totalRow(
         "Subtotal", field: .subtotal, value: balance.subtotal,
         isFlagged: flaggedField == .subtotal
       )
       .id(Self.scrollID)
     }
-    ForEach(draft.adjustmentOrder.filter(draft.adjustments.contains)) { kind in
+    ForEach(editor.draft.adjustmentOrder.filter(editor.draft.adjustments.contains)) { kind in
       totalRow(
-        kind.title, field: .adjustment(kind), value: draft.adjustments.signedAmount(of: kind),
+        kind.title, field: .adjustment(kind),
+        value: editor.draft.adjustments.signedAmount(of: kind),
         caption: caption(for: kind, balance: balance))
     }
     splitPicker
     totalRow(
-      "Total", field: .total, value: draft.total, isEmphasized: true,
+      "Total", field: .total, value: editor.draft.total, isEmphasized: true,
       isFlagged: flaggedField == .total)
   }
 
   /// How the extras are shared, shown once the receipt has any.
   @ViewBuilder
   private var splitPicker: some View {
-    if !draft.adjustments.isEmpty {
-      Picker(selection: $draft.adjustmentSplitMethod) {
+    if !editor.draft.adjustments.isEmpty {
+      Picker(selection: $editor.draft.adjustmentSplitMethod) {
         ForEach(ReceiptAdjustmentSplitMethod.allCases) { method in
           Text(method.title)
             .tag(method)
@@ -118,28 +123,28 @@ struct ReceiptTotalsSection: View {
   /// Whether moving adjustments can change the tip: there's a tip, and tax or savings to move it
   /// past.
   private var canReorderAdjustments: Bool {
-    draft.adjustments.contains(.tip)
-      && (draft.adjustments.contains(.tax) || draft.adjustments.contains(.savings))
+    editor.draft.adjustments.contains(.tip)
+      && (editor.draft.adjustments.contains(.tax) || editor.draft.adjustments.contains(.savings))
   }
 
   private func canReorder(_ adjustment: ReceiptTotalAdjustment) -> Bool {
-    canReorderAdjustments && draft.adjustments.contains(adjustment)
+    canReorderAdjustments && editor.draft.adjustments.contains(adjustment)
   }
 
   private func moveAdjustments(from source: IndexSet, to destination: Int) {
-    var order = draft.adjustmentOrder
+    var order = editor.draft.adjustmentOrder
     order.move(fromOffsets: source, toOffset: destination)
-    withAnimation(.settle) { draft.setAdjustmentOrder(order) }
+    withAnimation(.settle) { editor.draft.setAdjustmentOrder(order) }
     haptic.play(.selection)
   }
 
   @ViewBuilder
   private func reorderActions(for adjustment: ReceiptTotalAdjustment) -> some View {
-    if canReorder(adjustment), let index = draft.adjustmentOrder.firstIndex(of: adjustment) {
-      if index > draft.adjustmentOrder.startIndex {
+    if canReorder(adjustment), let index = editor.draft.adjustmentOrder.firstIndex(of: adjustment) {
+      if index > editor.draft.adjustmentOrder.startIndex {
         Button("Move Up") { moveAdjustments(from: [index], to: index - 1) }
       }
-      if index < draft.adjustmentOrder.endIndex - 1 {
+      if index < editor.draft.adjustmentOrder.endIndex - 1 {
         Button("Move Down") { moveAdjustments(from: [index], to: index + 2) }
       }
     }
@@ -150,7 +155,7 @@ struct ReceiptTotalsSection: View {
     _ adjustment: ReceiptTotalAdjustment,
     balance: ReceiptBalance
   ) -> some View {
-    if draft.adjustments.contains(adjustment) {
+    if editor.draft.adjustments.contains(adjustment) {
       adjustmentEditor(adjustment, balance: balance)
     } else {
       addAdjustmentRow(adjustment)
@@ -164,7 +169,9 @@ struct ReceiptTotalsSection: View {
   ) -> some View {
     switch adjustment {
     case .tax:
-      amountField(ReceiptTotalAdjustment.tax.title, field: .adjustment(.tax), value: $draft.tax) {
+      amountField(
+        ReceiptTotalAdjustment.tax.title, field: .adjustment(.tax), value: $editor.draft.tax
+      ) {
         adjustmentLabel(.tax)
       }
     case .tip:
@@ -172,26 +179,26 @@ struct ReceiptTotalsSection: View {
     case .savings:
       percentageAdjustmentField(
         .savings,
-        amount: $draft.savings,
-        percentage: $draft.savingsPercentage,
+        amount: $editor.draft.savings,
+        percentage: $editor.draft.savingsPercentage,
         mode: Binding(
-          get: { draft.isSavingsPercentage ? .percentage : .amount },
-          set: { draft.isSavingsPercentage = $0 == .percentage }),
+          get: { editor.draft.isSavingsPercentage ? .percentage : .amount },
+          set: { editor.draft.isSavingsPercentage = $0 == .percentage }),
         caption: caption(for: .savings, balance: balance))
     }
   }
 
   /// The tip, chosen from the suggested percentages or entered like the other amounts.
   private var tipEditor: some View {
-    let presets = draft.tipPresets
+    let presets = editor.draft.tipPresets
     let field = ReceiptEditField.amount(.adjustment(.tip))
     let choice = Binding(
-      get: { AdjustmentChoice(percentage: draft.tipPercentage, presets: presets) },
-      set: { draft.setTipPercentage($0.percentage) }
+      get: { AdjustmentChoice(percentage: editor.draft.tipPercentage, presets: presets) },
+      set: { editor.draft.setTipPercentage($0.percentage) }
     ).focusingCustom(field, in: focusedField)
     return VStack(alignment: .leading, spacing: 12) {
       AdjustmentAmountRow(
-        title: ReceiptTotalAdjustment.tip.title, amount: $draft.tip,
+        title: ReceiptTotalAdjustment.tip.title, amount: $editor.draft.tip,
         isCustom: choice.wrappedValue == .custom, currencyCode: displayCurrency,
         focus: focusedField, field: field
       ) {
@@ -200,7 +207,9 @@ struct ReceiptTotalsSection: View {
       .choosesCustomAmount(choice)
       AdjustmentChoicePicker(
         title: "Tip Amount", presets: presets, choice: choice.animation(.settle))
-      if let caption = draft.tipCaption(for: draft.tip, percentage: draft.tipPercentage) {
+      if let caption = editor.draft.tipCaption(
+        for: editor.draft.tip, percentage: editor.draft.tipPercentage)
+      {
         Text(
           canReorderAdjustments
             ? "\(caption). Press and drag to reorder; the tip is based on what’s above it."
@@ -216,10 +225,10 @@ struct ReceiptTotalsSection: View {
   private func addAdjustmentRow(_ adjustment: ReceiptTotalAdjustment) -> some View {
     Button {
       withAnimation(.settle) {
-        if adjustment == .tip, let percentage = draft.tipPresets.middle?.percentage {
-          draft.setTipPercentage(percentage)
+        if adjustment == .tip, let percentage = editor.draft.tipPresets.middle?.percentage {
+          editor.draft.setTipPercentage(percentage)
         } else {
-          draft.addAdjustment(adjustment)
+          editor.draft.addAdjustment(adjustment)
         }
       }
       haptic.play(.selection)
@@ -269,12 +278,12 @@ struct ReceiptTotalsSection: View {
 
   private func perform(_ action: ReceiptBalanceNotice.Action) {
     focusedField.wrappedValue = nil
-    draft.endEditing()
+    editor.draft.endEditing()
     if case .addItem(let amount) = action {
       onAddItem(amount)
       return
     }
-    withAnimation(.settle) { draft.fix(with: action) }
+    withAnimation(.settle) { editor.draft.fix(with: action) }
     haptic.play(.success)
   }
 
@@ -369,7 +378,7 @@ struct ReceiptTotalsSection: View {
         systemImage: "minus.circle.fill",
         role: .destructive
       ) {
-        withAnimation(.settle) { draft.removeAdjustment(adjustment) }
+        withAnimation(.settle) { editor.draft.removeAdjustment(adjustment) }
         haptic.play(.removal)
       }
       .labelStyle(.iconOnly)
@@ -387,7 +396,7 @@ struct ReceiptTotalsSection: View {
   ) -> some View {
     VStack(alignment: .leading, spacing: 2) {
       title
-        .receiptIssues(draft.issues(at: .amount(field)))
+        .receiptIssues(editor.issues(at: .amount(field)))
       if let caption {
         Text(caption)
           .font(.caption)
@@ -397,6 +406,6 @@ struct ReceiptTotalsSection: View {
   }
 
   private var displayCurrency: String {
-    draft.displayCurrency
+    editor.draft.displayCurrency
   }
 }

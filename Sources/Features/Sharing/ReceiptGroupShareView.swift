@@ -1,3 +1,4 @@
+import SplitKit
 import SwiftUI
 
 /// Someone a group message reaches, with the address from their contact card.

@@ -1,4 +1,5 @@
 import ReceiptKit
+import SplitKit
 import SwiftUI
 
 /// A receipt while the model reads it. Rows appear as the model writes them, laid out like the
@@ -13,7 +14,8 @@ struct ReceiptRecognitionView: View {
 
   var body: some View {
     let preview = recognition.preview
-    let currency = ReceiptCurrency.displayCode(preview.currency)
+    let currency = ReceiptCurrency.displayCode(
+      preview.currency, fallback: Settings.defaultCurrency.value())
 
     List {
       Section("Items") {
@@ -137,7 +139,8 @@ private struct ReceiptRecognitionStatusBar: View {
       guard !preview.items.isEmpty else {
         return String(inflecting: "^[\(recognition.pageCount) photo](inflect: true)")
       }
-      let currency = ReceiptCurrency.displayCode(preview.currency)
+      let currency = ReceiptCurrency.displayCode(
+        preview.currency, fallback: Settings.defaultCurrency.value())
       let items = String(inflecting: "^[\(preview.items.count) item](inflect: true)")
       let sum = preview.itemTotal.formatted(.currency(code: currency))
       guard let total = preview.total, total != 0 else { return "\(items) · \(sum)" }
@@ -236,7 +239,7 @@ private struct ReceiptRecognitionPlaceholderRow: View {
     HStack {
       Text("Receipt item name")
       Spacer()
-      Text(0, format: .currency(code: CurrencySettings.defaultCode()))
+      Text(0, format: .currency(code: Settings.defaultCurrency.value()))
         .monospacedDigit()
     }
     .redacted(reason: .placeholder)

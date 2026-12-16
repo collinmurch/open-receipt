@@ -2,6 +2,7 @@ import CoreGraphics
 import ReceiptKit
 import XCTest
 
+@testable import SplitKit
 @testable import open_receipt
 
 @MainActor
@@ -68,9 +69,9 @@ final class ReceiptRecognitionCenterTests: XCTestCase {
     XCTAssertEqual(document.presentation.backgroundStyle, .peach)
   }
 
-  func testNewReceiptStartsWithOwner() async {
+  func testNewReceiptStartsWithOwner() async throws {
     let center = ReceiptRecognitionCenter.testing(
-      owner: ReceiptOwner(contactIdentifier: "me", displayName: "Alex"))
+      people: try await .owned(by: ReceiptOwner(contactIdentifier: "me", displayName: "Alex")))
 
     let outcome = await center.recognize(ReceiptScan(pages: [])).outcome
 
@@ -95,12 +96,12 @@ final class ReceiptRecognitionCenterTests: XCTestCase {
     XCTAssertNil(currentUser?.source.identifier)
   }
 
-  func testRescanKeepsReceiptCurrentUser() async {
+  func testRescanKeepsReceiptCurrentUser() async throws {
     let scan = ReceiptScan(pages: [])
     let previous = ReceiptDraft(receipt: ParsedReceipt(merchantName: "Old"), id: scan.id)
     let stored = ReceiptDocument.pending(id: scan.id, style: .mint).updating(from: previous)
     let center = ReceiptRecognitionCenter.testing(
-      owner: ReceiptOwner(contactIdentifier: "me", displayName: "Alex"))
+      people: try await .owned(by: ReceiptOwner(contactIdentifier: "me", displayName: "Alex")))
 
     let outcome = await center.recognize(scan, replacing: stored).outcome
 
@@ -558,5 +559,50 @@ final class ReceiptRecognitionCenterTests: XCTestCase {
       space: CGColorSpaceCreateDeviceRGB(),
       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
     return ReceiptPage(image: context!.makeImage()!)
+  }
+
+  // MARK: Asking about tax and tip
+
+  func testRecognizedReceiptAsksAboutMissingTaxAndTip() async throws {
+    let center = ReceiptRecognitionCenter.testing(
+      parsingClient: .reading(.fixture(items: ["Coffee": 4.5])))
+
+    let document = try await recognize(with: center)
+
+    XCTAssertEqual(document.presentation.unconfirmedAdjustments, [.tax, .tip])
+  }
+
+  func testRecognizedReceiptWithTaxAndTipAsksNothing() async throws {
+    let center = ReceiptRecognitionCenter.testing(
+      parsingClient: .reading(.fixture(items: ["Coffee": 4.5], tax: 0.40, tip: 1)))
+
+    let document = try await recognize(with: center)
+
+    XCTAssertNil(document.presentation.unconfirmedAdjustments)
+  }
+
+  func testRescanDoesNotAskAboutEnteredTip() async throws {
+    let scan = ReceiptScan(pages: [])
+    var previous = ReceiptDraft.fixture(items: ["Coffee": 4.5], id: scan.id)
+    previous.tip = 1
+    let stored = ReceiptDocument.pending(id: scan.id).updating(from: previous)
+    let center = ReceiptRecognitionCenter.testing(
+      parsingClient: .reading(.fixture(items: ["Coffee": 4.5])))
+
+    let outcome = await center.recognize(scan, replacing: stored).outcome
+
+    guard case .recognized(let document) = outcome else {
+      return XCTFail("Expected a recognized receipt")
+    }
+    XCTAssertEqual(document.presentation.unconfirmedAdjustments, [.tax])
+  }
+
+  private func recognize(with center: ReceiptRecognitionCenter) async throws -> ReceiptDocument {
+    let outcome = await center.recognize(ReceiptScan(pages: [])).outcome
+    guard case .recognized(let document) = outcome else {
+      XCTFail("Expected a recognized receipt")
+      throw CancellationError()
+    }
+    return document
   }
 }

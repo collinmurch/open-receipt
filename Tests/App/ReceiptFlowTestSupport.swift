@@ -1,6 +1,7 @@
 import ReceiptKit
 import XCTest
 
+@testable import SplitKit
 @testable import open_receipt
 
 /// Builders shared by the flow model's tests.
@@ -11,26 +12,22 @@ extension ReceiptFlowTesting {
   func reviewingModel(
     merchantName: String,
     recorder: Recorder<ReceiptDocument>? = nil
-  ) async -> (ReceiptFlowModel, ReceiptStorageClient) {
+  ) async -> ReceiptFlowModel {
     let scan = ReceiptScan(pages: [])
     let draft = ReceiptDraft(receipt: ParsedReceipt(merchantName: merchantName), id: scan.id)
     let completed = ReceiptDocument.pending(for: scan).updating(from: draft)
     let storage = storage(document: completed, recorder: recorder)
-    let model = ReceiptFlowModel(input: .storedReceipt(scan.id))
-    await model.performWork(
-      using: ReceiptRecognitionCenter.testing(storage: storage), storage: storage)
-    return (model, storage)
+    let model = ReceiptFlowModel(
+      input: .storedReceipt(scan.id), recognitions: .testing(storage: storage))
+    await model.performWork()
+    return model
   }
 
   /// Performs the model's work until it has none left, the way its view does by running it
   /// again whenever the phase changes.
-  func performRemainingWork(
-    of model: ReceiptFlowModel,
-    using center: ReceiptRecognitionCenter,
-    storage: ReceiptStorageClient
-  ) async {
+  func performRemainingWork(of model: ReceiptFlowModel) async {
     for _ in 0..<10 where model.workID != nil {
-      await model.performWork(using: center, storage: storage)
+      await model.performWork()
     }
   }
 

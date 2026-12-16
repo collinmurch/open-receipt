@@ -1,7 +1,8 @@
+import SplitKit
 import SwiftUI
 
 struct ReceiptRequestsView: View {
-  let draft: ReceiptDraft
+  let editor: ReceiptEditor
   let onFlush: () async -> Void
   /// Takes the person back to the receipt to assign the items no one shares yet.
   let onAssignItems: () -> Void
@@ -23,17 +24,16 @@ struct ReceiptRequestsView: View {
   @State private var viewedBreakdown: ViewedBreakdown?
   @State private var requester = PaymentRequester()
   @State private var haptic = HapticEvent()
-  @AppStorage(PaymentSettings.defaultMethodKey) private var defaultPaymentMethod =
-    PaymentSettings.initialDefaultMethod
-  @AppStorage("groupShareIncludesEveryBreakdown") private var includesEveryBreakdown = false
+  @AppStorage(Settings.defaultPaymentMethod) private var defaultPaymentMethod
+  @AppStorage(Settings.groupShareIncludesEveryBreakdown) private var includesEveryBreakdown
   @Namespace private var breakdownTransition
-  @Environment(\.contactClient) private var contactClient
+  @Environment(AppServices.self) private var services
   @Environment(\.openURL) private var openURL
   @Environment(\.colorScheme) private var colorScheme
   @Environment(ContactPhotos.self) private var photos: ContactPhotos?
 
   init(
-    draft: ReceiptDraft,
+    editor: ReceiptEditor,
     peopleStorage: PeopleFileStorage,
     isGroupSharePresented: Binding<Bool>,
     onFlush: @escaping () async -> Void,
@@ -43,7 +43,7 @@ struct ReceiptRequestsView: View {
     onOpenPerson: @escaping (ReceiptParticipant.ID) -> Void,
     onRemove: @escaping (ReceiptParticipant.ID) -> Void
   ) {
-    self.draft = draft
+    self.editor = editor
     self.onFlush = onFlush
     self.peopleRevision = peopleRevision
     self.sharesOverScreen = sharesOverScreen
@@ -55,7 +55,7 @@ struct ReceiptRequestsView: View {
   }
 
   var body: some View {
-    let calculation = draft.splitCalculation
+    let calculation = editor.splitCalculation
     let ownShare = calculation.participantShares.first { $0.participant.source.isCurrentUser }
     let requestShares = calculation.participantShares.filter {
       !$0.participant.source.isCurrentUser
@@ -130,13 +130,13 @@ struct ReceiptRequestsView: View {
     let isCurrentUser = share.participant.source.isCurrentUser
     let destination = paymentDestination(for: share)
     let contact = isCurrentUser ? nil : person(for: share)
-    let breakdown = draft.breakdown(for: share, accentScheme: colorScheme, photos: photos)
+    let breakdown = editor.draft.breakdown(for: share, accentScheme: colorScheme, photos: photos)
     return ReceiptShareCard(
       share: share,
       paymentDestination: destination,
       blankPaymentMethod: contact?.paymentMethods.blankMethod,
       showsTotal: calculation.unassignedItemCount == 0,
-      currency: draft.displayCurrency,
+      currency: editor.draft.displayCurrency,
       onOpenContact: contact == nil ? nil : { onOpenPerson(share.participant.id) }
     ) {
       if let breakdown {
@@ -169,7 +169,8 @@ struct ReceiptRequestsView: View {
     breakdown: ReceiptBreakdown
   ) -> some View {
     let state = PaymentRequestState(
-      share: share, destination: destination, currency: draft.displayCurrency, note: requestNote)
+      share: share, destination: destination, currency: editor.draft.displayCurrency,
+      note: requestNote)
     let contact: Person? = if case .needsPaymentMethod = state { person(for: share) } else { nil }
     let caption: String? =
       switch state {
@@ -244,9 +245,9 @@ struct ReceiptRequestsView: View {
   @ViewBuilder
   private var groupShare: some View {
     if isGroupSharePresented,
-      let breakdowns = draft.allBreakdowns(accentScheme: colorScheme, photos: photos)
+      let breakdowns = editor.draft.allBreakdowns(accentScheme: colorScheme, photos: photos)
     {
-      let others = draft.participants.filter { !$0.source.isCurrentUser }
+      let others = editor.draft.participants.filter { !$0.source.isCurrentUser }
       let recipients = others.compactMap { participant in
         messageRecipient(for: participant).map {
           GroupMessageRecipient(name: participant.displayName, recipient: $0)
@@ -282,11 +283,11 @@ struct ReceiptRequestsView: View {
   }
 
   private var requestNote: String {
-    PaymentRequest.note(merchantName: draft.merchantName)
+    PaymentRequest.note(merchantName: editor.draft.merchantName)
   }
 
   private var participantIDs: Set<ReceiptParticipant.ID> {
-    Set(draft.participants.map(\.id))
+    Set(editor.draft.participants.map(\.id))
   }
 
   /// Reloads saved people when participants change, since this page stays built while people are
@@ -295,13 +296,13 @@ struct ReceiptRequestsView: View {
     let ids = participantIDs
     guard loadedParticipantIDs != ids else { return }
     await people.load()
-    await people.adoptContactPaymentDefaults(from: contactClient)
+    await people.adoptContactPaymentDefaults(from: services.contacts)
     if people.errorDescription == nil { loadedParticipantIDs = ids }
   }
 
   /// The contact card behind each participant picked from Contacts.
   private var participantContactIdentifiers: [ReceiptParticipant.ID: String] {
-    draft.participants.reduce(into: [:]) { identifiers, participant in
+    editor.draft.participants.reduce(into: [:]) { identifiers, participant in
       if case .contact(let identifier) = participant.source {
         identifiers[participant.id] = identifier
       }
@@ -313,7 +314,8 @@ struct ReceiptRequestsView: View {
   /// group breakdown opens over it.
   private func loadMessageRecipients() async {
     let contactIdentifiers = participantContactIdentifiers
-    let contacts = await contactClient.contacts(withIdentifiers: Array(contactIdentifiers.values))
+    let contacts = await services.contacts.contacts(
+      withIdentifiers: Array(contactIdentifiers.values))
     contactRecipients = contactIdentifiers.compactMapValues {
       contacts[$0]?.defaultRecipient(Person.IMessage.Recipient.self)
     }
@@ -336,7 +338,7 @@ struct ReceiptRequestsView: View {
   }
 
   private func recordRequest(for participantID: ReceiptParticipant.ID) {
-    draft.recordRequest(for: participantID, at: Date())
+    editor.draft.recordRequest(for: participantID, at: Date())
     playSentHaptic()
     Task { await onFlush() }
   }

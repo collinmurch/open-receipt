@@ -1,5 +1,6 @@
 import Foundation
 import ReceiptKit
+import SplitKit
 
 nonisolated struct ReceiptSummary: Codable, Identifiable, Equatable, Sendable {
   let id: UUID
@@ -75,10 +76,10 @@ nonisolated extension ReceiptSummary {
   /// before totals could be calculated stored zero for one that wasn't entered.
   private static func total(of document: ReceiptDocument) throws -> Money? {
     guard let receipt = document.receipt else { return nil }
-    guard let state = try? ReceiptDraftPersistenceState(document: document) else {
+    guard let draft = try? ReceiptDraft(document: document, preferences: .current()) else {
       return try receipt.amounts.total.requiredMoney()
     }
-    return ReceiptBalance(state.splitInput).total
+    return draft.total
   }
 
   /// The summary of a stored `document`.

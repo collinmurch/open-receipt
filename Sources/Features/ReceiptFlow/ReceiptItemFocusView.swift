@@ -1,4 +1,5 @@
 import ReceiptKit
+import SplitKit
 import SwiftUI
 
 /// Lifts one item and the people strip out of the receipt so people can be assigned to that item
@@ -6,7 +7,7 @@ import SwiftUI
 struct ReceiptItemFocusView: View {
   private static let actionSpacing: CGFloat = 28
 
-  let draft: ReceiptDraft
+  let editor: ReceiptEditor
   let itemID: ReceiptDraftItem.ID
   /// The list row and people strip being copied, in global coordinates.
   let rowFrame: CGRect
@@ -29,14 +30,14 @@ struct ReceiptItemFocusView: View {
       let strip = proxy.localFrame(of: stripFrame)
       let layout = LiftedLayout(size: proxy.size, stripHeight: strip.height)
 
-      if let item = draft.items.first(where: { $0.id == itemID }) {
+      if let item = editor.draft.items.first(where: { $0.id == itemID }) {
         card(item, width: row.width, state: state)
           .position(state.isInPlace ? layout.cardTop : CGPoint(x: row.midX, y: row.minY))
 
         ParticipantStrip(
-          participants: draft.participants,
+          participants: editor.draft.participants,
           amountsOwed: amountsOwed,
-          currency: draft.displayCurrency,
+          currency: editor.draft.displayCurrency,
           selectedParticipantIDs: state.isLifted ? item.participantIDs : stripSelection,
           onSelect: toggleAssignment,
           onManagePeople: onManagePeople,
@@ -66,10 +67,10 @@ struct ReceiptItemFocusView: View {
     VStack(spacing: LiftedCard.padding.height + Self.actionSpacing) {
       ReceiptItemRowContent(
         item: item,
-        assignedParticipants: draft.participants(assignedTo: item),
+        assignedParticipants: editor.draft.participants(assignedTo: item),
         isAssignedToSelection: false,
         isEditing: false,
-        displayCurrency: draft.displayCurrency
+        displayCurrency: editor.draft.displayCurrency
       )
       .liftedCard(width: width, startsPressed: startsPressed, state: state)
 
@@ -92,14 +93,14 @@ struct ReceiptItemFocusView: View {
   private func clearAssignments() {
     haptic.play(.selection)
     withAnimation(.selectionChange) {
-      draft.clearAssignments(of: itemID)
+      editor.draft.clearAssignments(of: itemID)
     }
   }
 
   private func toggleAssignment(_ participantID: ReceiptParticipant.ID) {
     haptic.play(.selection)
     withAnimation(.selectionChange) {
-      draft.toggleAssignment(of: [participantID], to: itemID)
+      editor.draft.toggleAssignment(of: [participantID], to: itemID)
     }
   }
 }

@@ -1,6 +1,7 @@
 import PhotosUI
 import QuickLook
 import ReceiptKit
+import SplitKit
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -28,7 +29,7 @@ struct ReceiptPagesView: View {
   @State private var isRescanConfirmationPresented = false
   @State private var errorDescription: String?
   @State private var haptic = HapticEvent()
-  @Environment(\.receiptStorageClient) private var storage
+  @Environment(AppServices.self) private var services
   @Environment(ReceiptRecognitionCenter.self) private var recognitions
   @Environment(\.dismiss) private var dismiss
   @Environment(\.colorScheme) private var colorScheme
@@ -303,7 +304,7 @@ struct ReceiptPagesView: View {
 
   private func loadPageURLs() async {
     do {
-      let urls = try await storage.pageURLs(receiptID)
+      let urls = try await services.receipts.pageURLs(receiptID)
       let urlsByFilename = Dictionary(
         urls.map { ($0.lastPathComponent, $0) },
         uniquingKeysWith: { first, _ in first })

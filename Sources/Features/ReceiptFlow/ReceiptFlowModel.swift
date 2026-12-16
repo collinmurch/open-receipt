@@ -1,7 +1,8 @@
-import Foundation
-import Observation
 import ReceiptKit
+import SplitKit
+import SwiftUI
 
+/// One receipt from the moment it's opened: stored, read, reviewed, and saved as it changes.
 @Observable
 final class ReceiptFlowModel {
   enum Phase {
@@ -10,36 +11,18 @@ final class ReceiptFlowModel {
     case storing(ReceiptScan)
     case preparingRead(UUID)
     case recognizing(ReceiptRecognition)
-    case reviewing(ReceiptDraft)
+    case reviewing(ReceiptEditor)
     case rescanning(ReceiptDraft)
     indirect case failed(Failure)
-
-    enum Kind: Equatable {
-      case creating
-      case loading
-      case storing
-      case preparingRead
-      case recognizing
-      case reviewing
-      case rescanning
-      case failed
-    }
-
-    var kind: Kind {
-      switch self {
-      case .creating: .creating
-      case .loading: .loading
-      case .storing: .storing
-      case .preparingRead: .preparingRead
-      case .recognizing: .recognizing
-      case .reviewing: .reviewing
-      case .rescanning: .rescanning
-      case .failed: .failed
-      }
-    }
   }
 
-  private(set) var phase: Phase
+  private(set) var phase: Phase {
+    didSet {
+      if let feedback = Self.feedback(from: oldValue, to: phase) { haptic.play(feedback) }
+    }
+  }
+  /// What a person feels as the phase changes: a read finishing, or failing.
+  private(set) var haptic = HapticEvent()
   /// The receipt's stored pages.
   private(set) var pages: [ReceiptDocument.Page] = []
   /// Whether the receipt's values predate its pages.
@@ -48,12 +31,16 @@ final class ReceiptFlowModel {
   private(set) var saveErrorDescription: String?
   /// Whether the review opens ready to edit, for a receipt whose values are entered by hand.
   @ObservationIgnored private(set) var startsInEditing = false
-  /// The last stored snapshot. Saves replace it without redrawing the receipt.
+  /// The receipt as last stored, which a save that would change nothing is compared against.
+  /// Saves replace it without redrawing the receipt.
   @ObservationIgnored private(set) var document: ReceiptDocument?
-  @ObservationIgnored private var lastSavedRevision = 0
   let receiptID: UUID
+  private let services: AppServices
+  private let recognitions: ReceiptRecognitionCenter
 
-  init(input: ReceiptFlowInput) {
+  init(input: ReceiptFlowInput, services: AppServices, recognitions: ReceiptRecognitionCenter) {
+    self.services = services
+    self.recognitions = recognitions
     receiptID = input.id
     backgroundStyle = input.backgroundStyle
     switch input.source {
@@ -98,58 +85,53 @@ final class ReceiptFlowModel {
     return failure
   }
 
-  var reviewingDraft: ReceiptDraft? {
-    guard case .reviewing(let draft) = phase else { return nil }
-    return draft
+  /// The receipt being reviewed, when it is.
+  var editor: ReceiptEditor? {
+    guard case .reviewing(let editor) = phase else { return nil }
+    return editor
   }
 
-  func addPages(_ pages: [ReceiptPage], storage: ReceiptStorageClient) async throws {
+  func addPages(_ pages: [ReceiptPage]) async throws {
     guard case .reviewing = phase else { return }
     adoptScan(from: try await storage.addPages(receiptID, pages))
   }
 
-  func deletePage(_ pageID: ReceiptDocument.Page.ID, storage: ReceiptStorageClient) async throws {
+  func deletePage(_ pageID: ReceiptDocument.Page.ID) async throws {
     guard case .reviewing = phase else { return }
     adoptScan(from: try await storage.deletePage(receiptID, pageID))
   }
 
-  func reorderPages(
-    _ pageIDs: [ReceiptDocument.Page.ID],
-    storage: ReceiptStorageClient
-  ) async throws {
+  func reorderPages(_ pageIDs: [ReceiptDocument.Page.ID]) async throws {
     guard case .reviewing = phase else { return }
     adoptScan(from: try await storage.reorderPages(receiptID, pageIDs))
   }
 
   func rescan() {
-    guard case .reviewing(let draft) = phase, needsRescan else { return }
-    phase = .rescanning(draft)
+    guard case .reviewing(let editor) = phase, needsRescan else { return }
+    phase = .rescanning(editor.draft)
   }
 
-  func performWork(
-    using recognitions: ReceiptRecognitionCenter,
-    storage: ReceiptStorageClient,
-    owner: @Sendable () async -> ReceiptOwner? = { nil }
-  ) async {
+  /// Does the work the current phase needs, which `workID` names.
+  func performWork() async {
     switch phase {
     case .creating(let id):
-      await createBlank(id: id, storage: storage, owner: owner)
+      await createBlank(id: id)
     case .loading(let id):
-      await load(id: id, recognitions: recognitions, storage: storage)
+      await load(id: id)
     case .storing(let scan):
-      await storeUnread(scan, storage: storage)
+      await storeUnread(scan)
     case .preparingRead(let id):
-      await prepareRead(id: id, recognitions: recognitions, storage: storage)
+      await prepareRead(id: id)
     case .recognizing(let recognition):
       await finish(recognition)
     case .rescanning(let draft):
-      await prepareRescan(of: draft, recognitions: recognitions, storage: storage)
+      await prepareRescan(of: draft)
     case .reviewing, .failed:
       break
     }
   }
 
-  func retry(using recognitions: ReceiptRecognitionCenter) {
+  func retry() {
     guard case .failed(let failure) = phase, let retry = failure.retry else { return }
     if case .recognizing(let recognition) = retry {
       phase = .recognizing(recognitions.retry(recognition))
@@ -160,17 +142,14 @@ final class ReceiptFlowModel {
 
   /// Follows a read of this receipt that started elsewhere, such as a read deferred until the
   /// reading limit reset.
-  func joinActiveRecognition(from recognitions: ReceiptRecognitionCenter) {
+  func joinActiveRecognition() {
     guard case .failed = phase else { return }
-    joinActiveRecognition(of: receiptID, from: recognitions)
+    joinActiveRecognition(of: receiptID)
   }
 
   /// Follows the read of `id` under way, if there is one, returning whether there was.
   @discardableResult
-  private func joinActiveRecognition(
-    of id: UUID,
-    from recognitions: ReceiptRecognitionCenter
-  ) -> Bool {
+  private func joinActiveRecognition(of id: UUID) -> Bool {
     guard let active = recognitions.recognition(for: id) else { return false }
     phase = .recognizing(active)
     return true
@@ -178,61 +157,46 @@ final class ReceiptFlowModel {
 
   /// Keeps a scan that couldn't be read and opens it for entering values by hand. A failed rescan
   /// returns to the values that were already stored.
-  func enterManually(
-    storage: ReceiptStorageClient,
-    owner: @Sendable () async -> ReceiptOwner? = { nil }
-  ) async {
+  func enterManually() async {
     guard case .failed(let failure) = phase, failure.allowsManualEntry else { return }
-    await openForManualEntry(retry: failure.retry, storage: storage, owner: owner)
+    await openForManualEntry(retry: failure.retry)
   }
 
   /// Stops the read in progress and opens the receipt for entering values by hand. A stopped
   /// rescan returns to the values that were already stored.
-  func stopReadingAndEnterManually(
-    using recognitions: ReceiptRecognitionCenter,
-    storage: ReceiptStorageClient,
-    owner: @Sendable () async -> ReceiptOwner? = { nil }
-  ) async {
+  func stopReadingAndEnterManually() async {
     guard case .recognizing(let recognition) = phase else { return }
     let retry: Phase = recognition.isRescan ? .loading(receiptID) : .preparingRead(receiptID)
     await recognitions.cancel(recognition)
-    await openForManualEntry(retry: retry, storage: storage, owner: owner)
+    await openForManualEntry(retry: retry)
   }
 
-  private func openForManualEntry(
-    retry: Phase?,
-    storage: ReceiptStorageClient,
-    owner: @Sendable () async -> ReceiptOwner?
-  ) async {
+  private func openForManualEntry(retry: Phase?) async {
     let workID = workID
-    do {
+    await attempt(retry: retry, allowsManualEntry: true) {
       var document = try await storage.load(receiptID)
       let isUnread = document.recognition.status != .succeeded
       if isUnread {
+        let preferences = ReceiptPreferences.current()
         let draft = ReceiptDraft(
-          receipt: ParsedReceipt(currency: CurrencySettings.defaultCode()),
+          receipt: ParsedReceipt(currency: preferences.currency),
           id: document.id,
-          owner: await owner(),
-          backgroundStyle: document.presentation.backgroundStyle)
+          owner: await services.owner(),
+          backgroundStyle: document.presentation.backgroundStyle,
+          preferences: preferences)
         document = document.updating(from: draft)
         try await storage.save(document)
       }
       guard self.workID == workID else { return }
       try review(document, startsInEditing: isUnread)
-    } catch {
-      phase = .failed(
-        Failure(
-          description: error.localizedDescription,
-          retry: retry,
-          allowsManualEntry: true))
     }
   }
 
-  func autosave(storage: ReceiptStorageClient) async {
+  /// Saves the receipt shortly after it changes, unless it changes again first.
+  func autosave() async {
     do {
       try await Task.sleep(for: .milliseconds(300))
-      try Task.checkCancellation()
-      try await saveNow(storage: storage)
+      try await saveNow()
     } catch is CancellationError {
       return
     } catch {
@@ -240,24 +204,23 @@ final class ReceiptFlowModel {
     }
   }
 
-  private func saveNow(storage: ReceiptStorageClient) async throws {
-    guard case .reviewing(let draft) = phase,
-      let document,
-      draft.persistenceRevision != lastSavedRevision
+  /// Saves the receipt being reviewed, unless saving it would change nothing.
+  private func saveNow() async throws {
+    guard case .reviewing(let editor) = phase, let document,
+      document.updating(from: editor.draft, at: document.updatedAt) != document
     else { return }
-    let revision = draft.persistenceRevision
-    let snapshot = document.updating(from: draft)
+    let snapshot = document.updating(from: editor.draft)
     try await storage.save(snapshot)
-    guard case .reviewing(let currentDraft) = phase, currentDraft === draft else { return }
+    guard self.editor === editor else { return }
     self.document = snapshot
-    lastSavedRevision = revision
     clearSaveError()
   }
 
+  /// Saves the receipt now, returning whether it's saved.
   @discardableResult
-  func flush(storage: ReceiptStorageClient) async -> Bool {
+  func flush() async -> Bool {
     do {
-      try await saveNow(storage: storage)
+      try await saveNow()
       return true
     } catch {
       saveErrorDescription = error.localizedDescription
@@ -277,16 +240,17 @@ final class ReceiptFlowModel {
     updatePages(from: document)
   }
 
+  /// Opens `document` for review. What's stored is kept as the draft would save it, so a receipt
+  /// opened and left unchanged isn't saved again.
   private func review(_ document: ReceiptDocument, startsInEditing: Bool = false) throws {
-    let draft = try ReceiptDraft(document: document)
+    let draft = try ReceiptDraft(document: document, preferences: .current())
     self.startsInEditing = startsInEditing
-    self.document = document
-    lastSavedRevision = draft.persistenceRevision
+    self.document = document.updating(from: draft, at: document.updatedAt)
     if backgroundStyle != draft.backgroundStyle {
       backgroundStyle = draft.backgroundStyle
     }
     updatePages(from: document)
-    phase = .reviewing(draft)
+    phase = .reviewing(ReceiptEditor(draft))
   }
 
   private func updatePages(from document: ReceiptDocument) {
@@ -307,12 +271,7 @@ final class ReceiptFlowModel {
       guard let document = recognition.document else { return }
       phase = .failed(.unread(document))
     case .recognized(let document):
-      do {
-        try review(document)
-      } catch {
-        phase = .failed(
-          Failure(description: error.localizedDescription, retry: .loading(document.id)))
-      }
+      await attempt(retry: .loading(document.id)) { try review(document) }
     case .failed(let message, let isRetryable) where recognition.isRescan:
       phase = .failed(
         .rescanFailed(message, retry: isRetryable ? .recognizing(recognition) : nil))
@@ -325,73 +284,39 @@ final class ReceiptFlowModel {
     }
   }
 
-  private func prepareRescan(
-    of draft: ReceiptDraft,
-    recognitions: ReceiptRecognitionCenter,
-    storage: ReceiptStorageClient
-  ) async {
-    do {
+  private func prepareRescan(of draft: ReceiptDraft) async {
+    await attempt(retry: .loading(receiptID)) {
       let snapshot = try await storage.load(receiptID).updating(from: draft)
       try await storage.save(snapshot)
       phase = .recognizing(try await recognitions.read(snapshot))
-    } catch is CancellationError {
-      return
-    } catch {
-      phase = .failed(Failure(description: error.localizedDescription, retry: .loading(receiptID)))
     }
   }
 
-  private func createBlank(
-    id: UUID,
-    storage: ReceiptStorageClient,
-    owner: @Sendable () async -> ReceiptOwner?
-  ) async {
-    do {
+  private func createBlank(id: UUID) async {
+    await attempt(retry: .creating(id)) {
       let document = try await storage.createBlank(id, backgroundStyle ?? .random())
-      let owner = await owner()
-      guard !Task.isCancelled else { return }
+      let owner = await services.owner()
+      try Task.checkCancellation()
       try review(document, startsInEditing: true)
-      if let owner, case .reviewing(let draft) = phase {
-        draft.setOwner(owner)
-      }
-    } catch is CancellationError {
-      return
-    } catch {
-      phase = .failed(Failure(description: error.localizedDescription, retry: .creating(id)))
+      if let owner { editor?.draft.setOwner(owner) }
     }
   }
 
-  private func storeUnread(_ scan: ReceiptScan, storage: ReceiptStorageClient) async {
-    do {
+  private func storeUnread(_ scan: ReceiptScan) async {
+    await attempt(retry: .storing(scan)) {
       let document = try await storage.create(scan, backgroundStyle ?? .random())
-      guard !Task.isCancelled else { return }
+      try Task.checkCancellation()
       open(document)
-    } catch is CancellationError {
-      return
-    } catch {
-      phase = .failed(Failure(description: error.localizedDescription, retry: .storing(scan)))
     }
   }
 
-  private func load(
-    id: UUID,
-    recognitions: ReceiptRecognitionCenter,
-    storage: ReceiptStorageClient
-  ) async {
-    if joinActiveRecognition(of: id, from: recognitions) { return }
-
-    let document: ReceiptDocument
-    do {
-      document = try await storage.load(id)
-    } catch is CancellationError {
-      return
-    } catch {
-      phase = .failed(Failure(description: error.localizedDescription, retry: .loading(id)))
-      return
+  private func load(id: UUID) async {
+    if joinActiveRecognition(of: id) { return }
+    await attempt(retry: .loading(id)) {
+      let document = try await storage.load(id)
+      try Task.checkCancellation()
+      open(document)
     }
-
-    guard !Task.isCancelled else { return }
-    open(document)
   }
 
   /// Shows a loaded receipt: its review when it was read, or its unread state.
@@ -408,22 +333,42 @@ final class ReceiptFlowModel {
     }
   }
 
-  private func prepareRead(
-    id: UUID,
-    recognitions: ReceiptRecognitionCenter,
-    storage: ReceiptStorageClient
-  ) async {
-    if joinActiveRecognition(of: id, from: recognitions) { return }
-    do {
+  private func prepareRead(id: UUID) async {
+    if joinActiveRecognition(of: id) { return }
+    await attempt(retry: .preparingRead(id), allowsManualEntry: true) {
       phase = .recognizing(try await recognitions.read(storage.load(id)))
+    }
+  }
+
+  /// Runs `work`, failing in a way that offers `retry` if it throws. Work cancelled because the
+  /// phase moved on ends quietly.
+  private func attempt(
+    retry: Phase?, allowsManualEntry: Bool = false, _ work: () async throws -> Void
+  ) async {
+    do {
+      try await work()
     } catch is CancellationError {
       return
     } catch {
       phase = .failed(
         Failure(
           description: error.localizedDescription,
-          retry: .preparingRead(id),
-          allowsManualEntry: true))
+          retry: retry,
+          allowsManualEntry: allowsManualEntry))
+    }
+  }
+
+  private var storage: ReceiptStorageClient { services.receipts }
+
+  /// The feedback for moving from `old` to `new`: a read finishing, or anything failing. A read
+  /// that stops at the reading limit waits rather than fails.
+  private static func feedback(from old: Phase, to new: Phase) -> SensoryFeedback? {
+    switch (old, new) {
+    case (.recognizing, .reviewing): .success
+    case (.failed, .failed): nil
+    case (.recognizing, .failed(let failure)): failure.isError ? .error : .warning
+    case (_, .failed(let failure)): failure.isError ? .error : nil
+    default: nil
     }
   }
 }

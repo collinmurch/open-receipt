@@ -1,4 +1,6 @@
 import Foundation
+import ReceiptKit
+import SplitKit
 
 /// A person's payment methods as they're edited. Venmo and iMessage can use one of the contact's
 /// phone numbers or email addresses, or what's typed in its place.

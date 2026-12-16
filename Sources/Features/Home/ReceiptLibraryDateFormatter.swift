@@ -1,4 +1,5 @@
 import Foundation
+import SplitKit
 
 /// Formats receipt days for the library. A printed day is a `yyyy-MM-dd` in UTC, so it is shown
 /// in UTC to keep the device's time zone from moving it, and in the locale's own calendar.

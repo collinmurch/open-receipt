@@ -1,4 +1,5 @@
 import ReceiptKit
+import SplitKit
 import SwiftUI
 
 /// One person's share on a card, filled like a list row, with what to do about it below.

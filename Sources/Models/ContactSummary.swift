@@ -1,4 +1,5 @@
 import Contacts
+import SplitKit
 
 nonisolated struct ContactSummary: Identifiable, Sendable, Equatable {
   struct Value: Identifiable, Sendable, Hashable {

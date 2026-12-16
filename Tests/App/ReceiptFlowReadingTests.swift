@@ -1,15 +1,16 @@
 import ReceiptKit
 import XCTest
 
+@testable import SplitKit
 @testable import open_receipt
 
 @MainActor
 final class ReceiptFlowReadingTests: XCTestCase, ReceiptFlowTesting {
   func testRecognitionInputStartsRecognizing() {
     let storage = storage(for: ReceiptScan(pages: []))
-    let recognition = ReceiptRecognitionCenter.testing(storage: storage).recognize(
-      ReceiptScan(pages: []))
-    let model = ReceiptFlowModel(input: .recognition(recognition))
+    let center = ReceiptRecognitionCenter.testing(storage: storage)
+    let recognition = center.recognize(ReceiptScan(pages: []))
+    let model = ReceiptFlowModel(input: .recognition(recognition), recognitions: center)
 
     guard case .recognizing(let active) = model.phase else {
       return XCTFail("Expected recognizing phase")
@@ -21,11 +22,11 @@ final class ReceiptFlowReadingTests: XCTestCase, ReceiptFlowTesting {
     let scan = ReceiptScan(pages: [])
     let storage = storage(for: scan)
     let center = ReceiptRecognitionCenter.testing(storage: storage)
-    let model = ReceiptFlowModel(input: .recognition(center.recognize(scan)))
+    let model = ReceiptFlowModel(input: .recognition(center.recognize(scan)), recognitions: center)
 
-    await model.performWork(using: center, storage: storage)
+    await model.performWork()
 
-    XCTAssertEqual(model.reviewingDraft?.merchantName, "Juniper Market")
+    XCTAssertEqual(model.editor?.draft.merchantName, "Juniper Market")
   }
 
   func testFailedRecognitionCanRetry() async {
@@ -35,15 +36,15 @@ final class ReceiptFlowReadingTests: XCTestCase, ReceiptFlowTesting {
       throw TestError.failed
     }
     let center = ReceiptRecognitionCenter.testing(parsingClient: client, storage: storage)
-    let model = ReceiptFlowModel(input: .recognition(center.recognize(scan)))
-    await model.performWork(using: center, storage: storage)
+    let model = ReceiptFlowModel(input: .recognition(center.recognize(scan)), recognitions: center)
+    await model.performWork()
 
     guard case .failed(let failure) = model.phase else {
       return XCTFail("Expected failed phase")
     }
     XCTAssertNotNil(failure.retry)
 
-    model.retry(using: center)
+    model.retry()
 
     guard case .recognizing = model.phase else {
       return XCTFail("Expected the receipt to be read again")
@@ -57,9 +58,9 @@ final class ReceiptFlowReadingTests: XCTestCase, ReceiptFlowTesting {
       throw ReceiptParserError.refused
     }
     let center = ReceiptRecognitionCenter.testing(parsingClient: client, storage: storage)
-    let model = ReceiptFlowModel(input: .recognition(center.recognize(scan)))
+    let model = ReceiptFlowModel(input: .recognition(center.recognize(scan)), recognitions: center)
 
-    await model.performWork(using: center, storage: storage)
+    await model.performWork()
 
     guard case .failed(let failure) = model.phase else {
       return XCTFail("Expected failed phase")
@@ -72,9 +73,9 @@ final class ReceiptFlowReadingTests: XCTestCase, ReceiptFlowTesting {
     let storage = storage(for: scan)
     let center = ReceiptRecognitionCenter.testing(
       storage: storage, access: lockedAccess(used: ReadingAccess.freeReadLimit))
-    let model = ReceiptFlowModel(input: .recognition(center.recognize(scan)))
+    let model = ReceiptFlowModel(input: .recognition(center.recognize(scan)), recognitions: center)
 
-    await model.performWork(using: center, storage: storage)
+    await model.performWork()
 
     guard case .failed(let failure) = model.phase else {
       return XCTFail("Expected failed phase")
@@ -89,14 +90,14 @@ final class ReceiptFlowReadingTests: XCTestCase, ReceiptFlowTesting {
     let storage = storage(for: scan)
     let access = lockedAccess(used: ReadingAccess.freeReadLimit)
     let center = ReceiptRecognitionCenter.testing(storage: storage, access: access)
-    let model = ReceiptFlowModel(input: .recognition(center.recognize(scan)))
-    await model.performWork(using: center, storage: storage)
+    let model = ReceiptFlowModel(input: .recognition(center.recognize(scan)), recognitions: center)
+    await model.performWork()
 
     _ = try? await access.purchase()
-    model.retry(using: center)
-    await performRemainingWork(of: model, using: center, storage: storage)
+    model.retry()
+    await performRemainingWork(of: model)
 
-    XCTAssertNotNil(model.reviewingDraft)
+    XCTAssertNotNil(model.editor)
   }
 
   func testCompletedSaveFailureRetriesWithoutParsingAgain() async {
@@ -115,16 +116,16 @@ final class ReceiptFlowReadingTests: XCTestCase, ReceiptFlowTesting {
       return ParsedReceipt(merchantName: "Saved")
     }
     let center = ReceiptRecognitionCenter.testing(parsingClient: parsingClient, storage: storage)
-    let model = ReceiptFlowModel(input: .recognition(center.recognize(scan)))
+    let model = ReceiptFlowModel(input: .recognition(center.recognize(scan)), recognitions: center)
 
-    await model.performWork(using: center, storage: storage)
+    await model.performWork()
     guard case .failed = model.phase else {
       return XCTFail("Expected failed phase")
     }
-    model.retry(using: center)
-    await model.performWork(using: center, storage: storage)
+    model.retry()
+    await model.performWork()
 
-    XCTAssertNotNil(model.reviewingDraft)
+    XCTAssertNotNil(model.editor)
     let parseCount = parses.value
     XCTAssertEqual(parseCount, 1)
   }
@@ -133,8 +134,8 @@ final class ReceiptFlowReadingTests: XCTestCase, ReceiptFlowTesting {
     let scan = ReceiptScan(pages: [])
     let storage = storage(for: scan)
 
-    let model = ReceiptFlowModel(
-      input: .scan(scan, recognitions: ReceiptRecognitionCenter.testing(storage: storage)))
+    let center = ReceiptRecognitionCenter.testing(storage: storage)
+    let model = ReceiptFlowModel(input: .scan(scan, recognitions: center), recognitions: center)
 
     guard case .recognizing = model.phase else {
       return XCTFail("Expected recognizing phase")
@@ -147,7 +148,7 @@ final class ReceiptFlowReadingTests: XCTestCase, ReceiptFlowTesting {
     let center = ReceiptRecognitionCenter.testing(
       parsingClient: unavailableClient(), storage: storage)
 
-    let model = ReceiptFlowModel(input: .scan(scan, recognitions: center))
+    let model = ReceiptFlowModel(input: .scan(scan, recognitions: center), recognitions: center)
 
     guard case .storing = model.phase else {
       return XCTFail("Expected storing phase")

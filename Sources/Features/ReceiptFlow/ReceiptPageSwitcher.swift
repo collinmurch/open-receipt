@@ -148,7 +148,7 @@ private final class PageTabBarController: UIViewController {
   private func scheduleEntrance(after delay: TimeInterval) {
     pendingEntrance?.cancel()
     pendingEntrance = Task { [weak self] in
-      do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+      guard await Task.pause(for: .seconds(delay)) else { return }
       self?.attachTabBar(animated: true)
     }
   }

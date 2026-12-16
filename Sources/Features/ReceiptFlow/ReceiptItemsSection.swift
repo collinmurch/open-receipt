@@ -1,11 +1,10 @@
+import SplitKit
 import SwiftUI
 
 struct ReceiptItemsSection: View {
-  let draft: ReceiptDraft
+  let editor: ReceiptEditor
   let isEditing: Bool
-  @Binding var selectedParticipantIDs: Set<ReceiptParticipant.ID>
-  /// The item whose people were copied into the selection, until anything else changes it.
-  @Binding var seededItemID: ReceiptDraftItem.ID?
+  @Binding var assignment: ReceiptAssignment
   @Binding var haptic: HapticEvent
   /// The item lifted into focus, and whether its focused copy is on screen yet.
   let focusedItemID: ReceiptDraftItem.ID?
@@ -20,14 +19,14 @@ struct ReceiptItemsSection: View {
   let onFocusedRowFrameChange: (CGRect) -> Void
 
   var body: some View {
-    let displayCurrency = draft.displayCurrency
+    let displayCurrency = editor.draft.displayCurrency
     Section {
-      ForEach(draft.items) { item in
+      ForEach(editor.draft.items) { item in
         ReceiptItemRow(
           item: item,
-          assignedParticipants: isEditing ? [] : draft.participants(assignedTo: item),
-          isAssignedToSelection: isAssignedToSelection(item),
-          hasSelection: !selectedParticipantIDs.isEmpty,
+          assignedParticipants: isEditing ? [] : editor.draft.participants(assignedTo: item),
+          isAssignedToSelection: assignment.isAssigned(item),
+          hasSelection: assignment.hasSelection,
           isEditing: isEditing,
           isFocused: item.id == focusedItemID,
           isLiftedOut: item.id == focusedItemID && isFocusPresented,
@@ -40,13 +39,13 @@ struct ReceiptItemsSection: View {
         .equatable()
       }
       .onDelete { offsets in
-        draft.items.remove(atOffsets: offsets)
+        editor.draft.items.remove(atOffsets: offsets)
         haptic.play(.removal)
       }
       .deleteDisabled(!isEditing)
       if isEditing {
         Button {
-          onSelectItem(draft.addItem())
+          onSelectItem(editor.draft.addItem())
         } label: {
           AddRowLabel("Add Item")
         }
@@ -57,37 +56,16 @@ struct ReceiptItemsSection: View {
   }
 
   private func tap(_ id: ReceiptDraftItem.ID) {
-    guard let item = draft.items.first(where: { $0.id == id }) else { return }
     if isEditing {
       onSelectItem(id)
       return
     }
-    if selectedParticipantIDs.isEmpty {
-      guard !item.participantIDs.isEmpty else {
-        onFocusItem(id, false)
-        return
-      }
-      withAnimation(.selectionChange) {
-        selectedParticipantIDs = item.participantIDs
-      }
-      seededItemID = id
-    } else if seededItemID == id {
-      // Tapping the item again undoes copying its people rather than unassigning all of them.
-      withAnimation(.selectionChange) {
-        selectedParticipantIDs = []
-      }
-      seededItemID = nil
-    } else {
-      withAnimation(.selectionChange) {
-        draft.toggleAssignment(of: selectedParticipantIDs, to: id)
-      }
-      seededItemID = nil
+    let assigned = withAnimation(.selectionChange) { assignment.tap(id, in: &editor.draft) }
+    guard assigned else {
+      onFocusItem(id, false)
+      return
     }
     haptic.play(.selection)
-  }
-
-  private func isAssignedToSelection(_ item: ReceiptDraftItem) -> Bool {
-    !selectedParticipantIDs.isEmpty && selectedParticipantIDs.isSubset(of: item.participantIDs)
   }
 }
 

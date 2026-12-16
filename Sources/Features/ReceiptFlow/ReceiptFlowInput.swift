@@ -1,4 +1,5 @@
 import Foundation
+import SplitKit
 
 struct ReceiptFlowInput: Identifiable, Hashable {
   enum Source {

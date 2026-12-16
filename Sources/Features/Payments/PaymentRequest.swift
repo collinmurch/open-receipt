@@ -1,5 +1,6 @@
 import Foundation
 import ReceiptKit
+import SplitKit
 
 /// A payment request ready to open.
 nonisolated struct PaymentRequest {

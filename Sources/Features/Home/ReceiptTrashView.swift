@@ -1,3 +1,4 @@
+import SplitKit
 import SwiftUI
 
 /// Receipts deleted in the last 30 days. Tapping a receipt offers to restore and open it, and long
@@ -17,7 +18,7 @@ struct ReceiptTrashView: View {
   @State private var haptic = HapticEvent()
   @Environment(ReceiptLibraryModel.self) private var library
   @Environment(ReceiptRecognitionCenter.self) private var recognitions
-  @Environment(\.receiptStorageClient) private var storage
+  @Environment(AppServices.self) private var services
 
   var body: some View {
     List(selection: $selection) {
@@ -234,7 +235,8 @@ struct ReceiptTrashView: View {
       guard await library.restore(deletedReceipt) else { return }
       onOpen(
         .receipt(
-          await .opening(deletedReceipt.receipt, storage: storage, recognitions: recognitions)))
+          await .opening(
+            deletedReceipt.receipt, storage: services.receipts, recognitions: recognitions)))
     }
   }
 

@@ -1,4 +1,5 @@
 import Foundation
+import SplitKit
 
 /// A month of receipts in the library.
 nonisolated struct ReceiptLibrarySection: Identifiable, Equatable {

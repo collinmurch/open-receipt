@@ -1,4 +1,5 @@
 import Foundation
+import SplitKit
 
 extension ReceiptFlowModel {
   /// Why a receipt isn't showing its review, and the ways out.

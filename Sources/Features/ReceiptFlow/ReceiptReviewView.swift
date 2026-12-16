@@ -1,4 +1,5 @@
 import ReceiptKit
+import SplitKit
 import SwiftUI
 
 /// A field typed in while editing a receipt.
@@ -19,23 +20,18 @@ struct ReceiptReviewView: View {
   /// Where the people sheet zooms from.
   private static let peopleSheetID = "people-sheet"
 
-  @Bindable var draft: ReceiptDraft
+  @Bindable var editor: ReceiptEditor
   let showsSampleNotice: Bool
   let pages: ReceiptPagesEditor
   let onFlush: () async -> Void
   @State private var isEditing = false
   @State private var selectedItemID: ReceiptDraftItem.ID?
-  @State private var selectedParticipantIDs: Set<ReceiptParticipant.ID> = []
-  @State private var seededItemID: ReceiptDraftItem.ID?
-  @State private var sweep: ReceiptItemSweep?
+  @State private var assignment = ReceiptAssignment()
   @State private var itemRowFrames = ReceiptItemRowFrames()
-  @State private var focusedItemID: ReceiptDraftItem.ID?
+  @State private var lifted = LiftedItem()
   /// An item the list scrolls to and then lifts into focus, once the receipt has shown.
   @State private var revealedItemID: ReceiptDraftItem.ID?
   @State private var isGroupSharePresented = false
-  @State private var focusedRowFrame: CGRect?
-  @State private var isFocusedItemPressed = false
-  @State private var participantStripFrame: CGRect?
   @State private var selectedPage: ReceiptReviewPage
   /// Whether the receipt's list stays built while the payments page shows.
   @State private var keepsReceiptList = false
@@ -51,24 +47,23 @@ struct ReceiptReviewView: View {
   @FocusState private var focusedField: ReceiptEditField?
   @State private var haptic = HapticEvent()
   @Namespace private var sheetTransition
-  @Environment(\.contactClient) private var contactClient
-  @Environment(\.peopleStorage) private var peopleStorage
+  @Environment(AppServices.self) private var services
   @Environment(\.colorScheme) private var colorScheme
   @Environment(\.receiptListStart) private var listStart
 
   init(
-    draft: ReceiptDraft,
+    editor: ReceiptEditor,
     showsSampleNotice: Bool,
     pages: ReceiptPagesEditor,
     startsInEditing: Bool,
     onFlush: @escaping () async -> Void
   ) {
-    self.draft = draft
+    self.editor = editor
     self.showsSampleNotice = showsSampleNotice
     self.pages = pages
     self.onFlush = onFlush
     _isEditing = State(initialValue: startsInEditing)
-    _selectedPage = State(initialValue: draft.isCompleted ? .payments : .receipt)
+    _selectedPage = State(initialValue: editor.draft.isCompleted ? .payments : .receipt)
   }
 
   var body: some View {
@@ -89,7 +84,7 @@ struct ReceiptReviewView: View {
     }
     // Editing ends with Done, which tidies what was typed and saves it.
     .navigationBarBackButtonHidden(isFocusing || isEditing)
-    .tint(draft.backgroundStyle.accentColor(for: colorScheme))
+    .tint(editor.draft.backgroundStyle.accentColor(for: colorScheme))
     .navigationTitle(navigationTitle)
     .navigationBarTitleDisplayMode(.inline)
     .scrollDismissesKeyboard(.interactively)
@@ -100,28 +95,29 @@ struct ReceiptReviewView: View {
     }
     .sheet(isPresented: $isPeoplePresented, onDismiss: finishManagingPeople) {
       ReceiptPeopleView(
-        draft: draft,
-        contactClient: contactClient,
-        peopleStorage: peopleStorage
+        editor: editor,
+        contactClient: services.contacts,
+        peopleStorage: services.people
       )
       .navigationTransition(.zoom(sourceID: Self.peopleSheetID, in: sheetTransition))
     }
     .sheet(item: $viewedPerson, onDismiss: { peopleRevision += 1 }) { viewed in
       ReceiptPersonView(
-        draft: draft,
+        editor: editor,
         participantID: viewed.id,
-        peopleStorage: peopleStorage,
+        peopleStorage: services.people,
         onRemove: removeParticipant)
     }
     .sheet(isPresented: $isPagesPresented) {
-      ReceiptPagesView(receiptID: draft.id, editor: pages, style: draft.backgroundStyle)
+      ReceiptPagesView(
+        receiptID: editor.draft.id, editor: pages, style: editor.draft.backgroundStyle)
     }
     .haptics(haptic)
-    .sensoryFeedback(.success, trigger: draft.isCompleted) { wasCompleted, isCompleted in
+    .sensoryFeedback(.success, trigger: editor.draft.isCompleted) { wasCompleted, isCompleted in
       !wasCompleted && isCompleted
     }
     .task {
-      if listStart == .groupShare, draft.isCompleted { isGroupSharePresented = true }
+      if listStart == .groupShare, editor.draft.isCompleted { isGroupSharePresented = true }
     }
     .task { await ReceiptCurrencyPicker.prepareCatalog() }
   }
@@ -136,7 +132,7 @@ struct ReceiptReviewView: View {
         receiptList
           .pageVisibility(!showsPayments)
       }
-      if draft.isCompleted {
+      if editor.draft.isCompleted {
         requestsView
           .pageVisibility(showsPayments)
       }
@@ -146,15 +142,15 @@ struct ReceiptReviewView: View {
         keepsReceiptList = true
         return
       }
-      do { try await Task.sleep(for: .seconds(1)) } catch { return }
+      guard await Task.pause(for: .seconds(1)) else { return }
       keepsReceiptList = false
     }
   }
 
   private var requestsView: some View {
     ReceiptRequestsView(
-      draft: draft,
-      peopleStorage: peopleStorage,
+      editor: editor,
+      peopleStorage: services.people,
       isGroupSharePresented: $isGroupSharePresented,
       onFlush: onFlush,
       peopleRevision: peopleRevision,
@@ -166,14 +162,14 @@ struct ReceiptReviewView: View {
   }
 
   private var showsPayments: Bool {
-    !showsPanes && draft.isCompleted && selectedPage == .payments && !isEditing
+    !showsPanes && editor.draft.isCompleted && selectedPage == .payments && !isEditing
   }
 
   /// The receipt and its people beside what they come to: the totals while it's split, the
   /// payments once it's done, or its photos while it's edited.
   private var panes: some View {
     // The items get the room while they're split, and share it evenly with the payments after.
-    TwoPanes(primaryRatio: draft.isCompleted && !isEditing ? 0.5 : 0.6) {
+    TwoPanes(primaryRatio: editor.draft.isCompleted && !isEditing ? 0.5 : 0.6) {
       receiptList
         .scrollEdgeEffectHidden(true, for: .bottom)
         // A lifted item settles over the receipt's own pane, clear of a fold beside it.
@@ -181,15 +177,15 @@ struct ReceiptReviewView: View {
     } secondary: {
       Group {
         if isEditing {
-          ReceiptPhotosPane(receiptID: draft.id, pages: pages.pages)
-        } else if draft.isCompleted {
+          ReceiptPhotosPane(receiptID: editor.draft.id, pages: pages.pages)
+        } else if editor.draft.isCompleted {
           requestsView
         } else {
           // Totals too tall for the pane, as at large text sizes, scroll under Done and fade
           // beneath it, and can still scroll clear of it.
           List {
             ReceiptTotalsSection(
-              draft: draft,
+              editor: editor,
               isEditing: false,
               focusedField: $focusedField,
               haptic: $haptic,
@@ -202,14 +198,14 @@ struct ReceiptReviewView: View {
       }
       .transition(.opacity)
     }
-    .animation(.settle, value: draft.isCompleted)
+    .animation(.settle, value: editor.draft.isCompleted)
     .animation(.settle, value: isEditing)
     .overlayPreferenceValue(GroupShareOverlayKey.self) { $0?.view }
   }
 
   /// Whether the totals show in their own pane, beside the receipt being split.
   private var showsTotalsBeside: Bool {
-    showsPanes && !isEditing && !draft.isCompleted
+    showsPanes && !isEditing && !editor.draft.isCompleted
   }
 
   private var receiptList: some View {
@@ -220,20 +216,20 @@ struct ReceiptReviewView: View {
           // editor twice, which leaves the item rows unable to open it again on iPhone Duo.
           if !hasStarted {
             hasStarted = true
-            if listStart == .firstItem, let item = draft.items.first { editItem(item.id) }
+            if listStart == .firstItem, let item = editor.draft.items.first { editItem(item.id) }
             if listStart == .selectingPerson,
-              let person = draft.participants.first(where: { !$0.source.isCurrentUser })
+              let person = editor.draft.participants.first(where: { !$0.source.isCurrentUser })
             {
-              selectedParticipantIDs = [person.id]
+              assignment.toggle(person.id)
             }
           }
           guard let row = listStart.row else { return }
           // The list lays out its rows after it first appears, and builds the row it scrolls to
           // after that.
-          do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+          guard await Task.pause(for: .milliseconds(100)) else { return }
           proxy.scrollTo(row, anchor: .top)
           guard isEditing, case .typing(let field) = listStart else { return }
-          do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
+          guard await Task.pause(for: .milliseconds(200)) else { return }
           focusedField = field
         }
         .keyboardNavigation($focusedField, through: editableFields, scrollingWith: proxy)
@@ -242,7 +238,7 @@ struct ReceiptReviewView: View {
           // it adds the field, and scrolling it just into view leaves it under the toolbar that
           // floats over the keyboard. It's centered above both once the keyboard is up.
           guard let field = focusedField, case .amount = field else { return }
-          do { try await Task.sleep(for: Self.keyboardPause) } catch { return }
+          guard await Task.pause(for: Self.keyboardPause) else { return }
           withAnimation(.settle) { proxy.scrollTo(field, anchor: .center) }
         }
         .onChange(of: isEditing) { _, isEditing in
@@ -254,8 +250,8 @@ struct ReceiptReviewView: View {
         }
         .task(id: revealedItemID) {
           guard let id = revealedItemID else { return }
-          do { try await Task.sleep(for: Self.revealPause) } catch { return }
-          guard selectedPage == .receipt, !isEditing, focusedItemID == nil else {
+          guard await Task.pause(for: Self.revealPause) else { return }
+          guard selectedPage == .receipt, !isEditing, !lifted.isActive else {
             revealedItemID = nil
             return
           }
@@ -283,21 +279,20 @@ struct ReceiptReviewView: View {
       }
 
       ReceiptItemsSection(
-        draft: draft,
+        editor: editor,
         isEditing: isEditing,
-        selectedParticipantIDs: $selectedParticipantIDs,
-        seededItemID: $seededItemID,
+        assignment: $assignment,
         haptic: $haptic,
-        focusedItemID: focusedItemID,
-        isFocusPresented: isItemFocusPresented,
+        focusedItemID: lifted.id,
+        isFocusPresented: lifted.isShown,
         rowFrames: itemRowFrames,
         onSelectItem: { selectedItemID = $0 },
         onFocusItem: focusItem,
-        onFocusedRowFrameChange: { focusedRowFrame = $0 }
+        onFocusedRowFrameChange: { lifted.rowFrame = $0 }
       )
       if !showsTotalsBeside {
         ReceiptTotalsSection(
-          draft: draft,
+          editor: editor,
           isEditing: isEditing,
           focusedField: $focusedField,
           haptic: $haptic,
@@ -309,9 +304,9 @@ struct ReceiptReviewView: View {
     // Attached before the people bar, so a sweep starts only over the list.
     .gesture(
       TwoFingerSweepGesture(
-        isEnabled: !selectedParticipantIDs.isEmpty && !isEditing && !isFocusing,
+        isEnabled: assignment.hasSelection && !isEditing && !isFocusing,
         onChanged: sweepItems(at:),
-        onEnded: { sweep = nil }
+        onEnded: { assignment.endSweep() }
       )
     )
     // Editing adds the receipt's fields above the items. Holding the top edge still lets them push
@@ -332,25 +327,25 @@ struct ReceiptReviewView: View {
     // Editing collapses the bar rather than removing the strip, so the list rises with it and
     // the strip slides up behind the navigation bar instead of over it.
     ParticipantStrip(
-      participants: draft.participants,
-      amountsOwed: draft.splitCalculation.amountsOwed,
-      currency: draft.displayCurrency,
-      selectedParticipantIDs: selectedParticipantIDs,
+      participants: editor.draft.participants,
+      amountsOwed: editor.splitCalculation.amountsOwed,
+      currency: editor.draft.displayCurrency,
+      selectedParticipantIDs: assignment.participantIDs,
       onSelect: toggleParticipantSelection,
       onManagePeople: { isPeoplePresented = true },
       personActions: ParticipantStrip.PersonActions(view: viewPerson, remove: removeParticipant),
       onClearSelection: clearParticipantSelection,
-      addTransition: isFocusingItem ? nil : peopleSheetTransition
+      addTransition: lifted.isActive ? nil : peopleSheetTransition
     )
     // Only a focused item needs the strip's frame, so it isn't tracked through every animation
     // that moves the strip, such as editing collapsing it.
-    .onGeometryChange(for: CGRect?.self) { [isFocusingItem] proxy in
-      isFocusingItem ? proxy.frame(in: .global) : nil
+    .onGeometryChange(for: CGRect?.self) { [isLifting = lifted.isActive] proxy in
+      isLifting ? proxy.frame(in: .global) : nil
     } action: { frame in
-      participantStripFrame = frame
+      lifted.stripFrame = frame
     }
-    .opacity(isItemFocusPresented ? 0 : 1)
-    .transaction(value: isItemFocusPresented) { $0.animation = nil }
+    .opacity(lifted.isShown ? 0 : 1)
+    .transaction(value: lifted.isShown) { $0.animation = nil }
     .receiptTopBarPadding()
     .frame(height: isEditing ? 0 : nil, alignment: .bottom)
     .clipped()
@@ -365,21 +360,21 @@ struct ReceiptReviewView: View {
   private var bottomBar: some View {
     ZStack(alignment: .bottom) {
       GlassEffectContainer {
-        if !draft.isCompleted {
+        if !editor.draft.isCompleted {
           completionButton
         }
       }
-      if draft.isCompleted {
+      if editor.draft.isCompleted {
         ReceiptPageSwitcher(
           selection: $selectedPage,
-          tint: draft.backgroundStyle.accentColor(for: colorScheme)
+          tint: editor.draft.backgroundStyle.accentColor(for: colorScheme)
         )
         // The tab bar draws the bar's margin below its capsule itself.
         .padding(.bottom, -ReceiptBottomBar.screenEdgeInset)
         .transition(.scale(scale: ReceiptPageSwitcher.entranceScale).combined(with: .opacity))
       }
     }
-    .animation(.glassMorph, value: draft.isCompleted)
+    .animation(.glassMorph, value: editor.draft.isCompleted)
     .offset(y: isEditing || isFocusing ? Self.bottomBarExitDistance : 0)
     .allowsHitTesting(!isEditing && !isFocusing)
     .accessibilityHidden(isEditing || isFocusing)
@@ -387,19 +382,19 @@ struct ReceiptReviewView: View {
 
   @ViewBuilder
   private var itemFocus: some View {
-    if let focusedItemID, let focusedRowFrame, let participantStripFrame {
+    if let itemID = lifted.id, let rowFrame = lifted.rowFrame, let stripFrame = lifted.stripFrame {
       ReceiptItemFocusView(
-        draft: draft,
-        itemID: focusedItemID,
-        rowFrame: focusedRowFrame,
-        startsPressed: isFocusedItemPressed,
-        stripFrame: participantStripFrame,
-        stripSelection: selectedParticipantIDs,
-        amountsOwed: draft.splitCalculation.amountsOwed,
+        editor: editor,
+        itemID: itemID,
+        rowFrame: rowFrame,
+        startsPressed: lifted.startsPressed,
+        stripFrame: stripFrame,
+        stripSelection: assignment.participantIDs,
+        amountsOwed: editor.splitCalculation.amountsOwed,
         haptic: $haptic,
         onManagePeople: { isPeoplePresented = true },
         addTransition: peopleSheetTransition,
-        onEdit: { editItem(focusedItemID) },
+        onEdit: { editItem(itemID) },
         onDismiss: endItemFocus
       )
       // The focus view animates its own arrival, starting over the views it copies.
@@ -407,14 +402,8 @@ struct ReceiptReviewView: View {
     }
   }
 
-  private var isFocusingItem: Bool { focusedItemID != nil }
-
   /// Whether an item is lifted out of its list, or the group breakdown is open over the payments page.
-  private var isFocusing: Bool { focusedItemID != nil || isGroupSharePresented }
-
-  private var isItemFocusPresented: Bool {
-    focusedItemID != nil && focusedRowFrame != nil && participantStripFrame != nil
-  }
+  private var isFocusing: Bool { lifted.isActive || isGroupSharePresented }
 
   private var peopleSheetTransition: (id: AnyHashable, namespace: Namespace.ID) {
     (id: Self.peopleSheetID, namespace: sheetTransition)
@@ -422,9 +411,9 @@ struct ReceiptReviewView: View {
 
   private var completionButton: some View {
     ReceiptActionButton(
-      title: "Done", systemImage: "checkmark", tint: draft.backgroundStyle.prominentColor
+      title: "Done", systemImage: "checkmark", tint: editor.draft.backgroundStyle.prominentColor
     ) {
-      draft.complete()
+      editor.draft.complete()
       selectedPage = .payments
       Task { await onFlush() }
     }
@@ -436,13 +425,13 @@ struct ReceiptReviewView: View {
   private var editableFields: [ReceiptEditField] {
     guard isEditing else { return [] }
     return [.merchant]
-      + ReceiptTotalsSection.editableFields(of: draft)
+      + ReceiptTotalsSection.editableFields(of: editor.draft)
       .map(ReceiptEditField.amount)
   }
 
   private var navigationTitle: String {
     if isEditing { return "Edit Receipt" }
-    return draft.merchantName.merchantTitle
+    return editor.draft.merchantName.merchantTitle
   }
 
   @ToolbarContentBuilder
@@ -466,23 +455,23 @@ struct ReceiptReviewView: View {
 
   private var receiptFields: some View {
     Section("Receipt") {
-      TextField("Merchant", text: $draft.merchantName)
+      TextField("Merchant", text: $editor.draft.merchantName)
         .textContentType(.organizationName)
         .submitLabel(.next)
         .focused($focusedField, equals: .merchant)
         .id(ReceiptEditField.merchant)
-      DatePicker("Date", selection: $draft.purchaseDate, displayedComponents: .date)
+      DatePicker("Date", selection: $editor.draft.purchaseDate, displayedComponents: .date)
         .environment(\.timeZone, .gmt)
       NavigationLink {
         ReceiptCurrencyPicker(
-          selection: $draft.currency,
-          backgroundStyle: draft.backgroundStyle)
+          selection: $editor.draft.currency,
+          backgroundStyle: editor.draft.backgroundStyle)
       } label: {
         LabeledContent {
-          Text(draft.normalizedCurrency)
+          Text(editor.draft.normalizedCurrency)
         } label: {
           Text("Currency")
-            .receiptIssues(draft.issues(at: .currency))
+            .receiptIssues(editor.issues(at: .currency))
         }
       }
       Button {
@@ -503,14 +492,14 @@ struct ReceiptReviewView: View {
   }
 
   private func itemBinding(for id: ReceiptDraftItem.ID) -> Binding<ReceiptDraftItem>? {
-    guard let initialItem = draft.items.first(where: { $0.id == id }) else { return nil }
+    guard let initialItem = editor.draft.items.first(where: { $0.id == id }) else { return nil }
     return Binding(
       get: {
-        draft.items.first(where: { $0.id == id }) ?? initialItem
+        editor.draft.items.first(where: { $0.id == id }) ?? initialItem
       },
       set: { item in
-        guard let index = draft.items.firstIndex(where: { $0.id == id }) else { return }
-        draft.items[index] = item
+        guard let index = editor.draft.items.firstIndex(where: { $0.id == id }) else { return }
+        editor.draft.items[index] = item
       })
   }
 
@@ -519,19 +508,19 @@ struct ReceiptReviewView: View {
     if let item = itemBinding(for: id) {
       ReceiptItemEditorView(
         item: item,
-        currency: draft.displayCurrency,
-        splitPartCount: draft.splitParts(of: id).count,
-        recombinedSharerNames: draft.recombinedSharers(of: id)?.map(\.displayName),
+        currency: editor.draft.displayCurrency,
+        splitPartCount: editor.draft.splitParts(of: id).count,
+        recombinedSharerNames: editor.draft.recombinedSharers(of: id)?.map(\.displayName),
         onSplit: { count in
-          draft.splitItem(id: id, into: count)
+          editor.draft.splitItem(id: id, into: count)
           haptic.play(.success)
         },
         onRecombine: {
-          draft.recombineItem(id: id)
+          editor.draft.recombineItem(id: id)
           haptic.play(.success)
         },
         onDelete: {
-          draft.removeItem(id: id)
+          editor.draft.removeItem(id: id)
           haptic.play(.removal)
         })
     } else {
@@ -553,43 +542,36 @@ struct ReceiptReviewView: View {
 
   /// Adds an item for what the items are short of the subtotal, and opens it to be named.
   private func addMissingItem(lineTotal: Money) {
-    let id = withAnimation(.settle) { draft.addItem(lineTotal: lineTotal) }
+    let id = withAnimation(.settle) { editor.draft.addItem(lineTotal: lineTotal) }
     haptic.play(.selection)
     editItem(id)
   }
 
   /// Switches to the receipt and lifts the first item no one shares, ready to assign.
   private func revealFirstUnassignedItem() {
-    guard let id = draft.firstUnassignedItemID else { return }
+    guard let id = editor.draft.firstUnassignedItemID else { return }
     selectedPage = .receipt
     revealedItemID = id
   }
 
   private func focusItem(_ id: ReceiptDraftItem.ID, isPressed: Bool) {
-    guard !isEditing, focusedItemID == nil else { return }
+    guard !isEditing, !lifted.isActive else { return }
     haptic.play(.lift)
-    isFocusedItemPressed = isPressed
     withAnimation(.settle) {
-      focusedItemID = id
+      lifted.lift(id, isPressed: isPressed)
     }
   }
 
   private func endItemFocus() {
     withAnimation(.settle) {
-      focusedItemID = nil
-      focusedRowFrame = nil
+      lifted.drop()
     }
   }
 
   private func toggleParticipantSelection(_ id: ReceiptParticipant.ID) {
     haptic.play(.selection)
-    seededItemID = nil
     withAnimation(.selectionChange) {
-      if selectedParticipantIDs.contains(id) {
-        selectedParticipantIDs.remove(id)
-      } else {
-        selectedParticipantIDs.insert(id)
-      }
+      assignment.toggle(id)
     }
   }
 
@@ -597,30 +579,16 @@ struct ReceiptReviewView: View {
   /// reach.
   private func sweepItems(at location: CGPoint) {
     guard let itemID = itemRowFrames.item(at: location) else { return }
-    let updated: ReceiptItemSweep
-    if var sweep {
-      guard sweep.extend(to: itemID) else { return }
-      updated = sweep
-    } else if let started = ReceiptItemSweep(
-      startingAt: itemID, in: draft.items, participantIDs: selectedParticipantIDs)
-    {
-      updated = started
-    } else {
-      return
+    let swept = withAnimation(.selectionChange) {
+      assignment.sweep(to: itemID, in: &editor.draft)
     }
-    sweep = updated
-    seededItemID = nil
-    haptic.play(.selection)
-    withAnimation(.selectionChange) {
-      draft.apply(updated)
-    }
+    if swept { haptic.play(.selection) }
   }
 
   private func clearParticipantSelection() {
     haptic.play(.selection)
-    seededItemID = nil
     withAnimation(.selectionChange) {
-      selectedParticipantIDs = []
+      assignment.clear()
     }
   }
 
@@ -631,22 +599,20 @@ struct ReceiptReviewView: View {
   private func removeParticipant(_ id: ReceiptParticipant.ID) {
     haptic.play(.removal)
     withAnimation(.selectionChange) {
-      draft.removeParticipant(id: id)
+      editor.draft.removeParticipant(id: id)
     }
     removeMissingParticipantSelections()
     Task { await onFlush() }
   }
 
   private func removeMissingParticipantSelections() {
-    let participantIDs = Set(draft.participants.map(\.id))
-    seededItemID = nil
     withAnimation(.selectionChange) {
-      selectedParticipantIDs.formIntersection(participantIDs)
+      assignment.keep(editor.draft.participants)
     }
   }
 
   private func finishEditing() {
-    draft.normalizeEditableFields()
+    editor.draft.normalizeEditableFields()
     selectedItemID = nil
     withAnimation(.settle) {
       isEditing = false

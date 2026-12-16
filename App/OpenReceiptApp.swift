@@ -12,16 +12,12 @@ struct OpenReceiptApp: App {
   init() {
     let services = AppServices.launched
     self.services = services
-    _library = State(initialValue: ReceiptLibraryModel(storage: .live, recents: .live))
+    _library = State(initialValue: ReceiptLibraryModel(storage: services.receipts, recents: .live))
     _photos = State(initialValue: ContactPhotos(client: services.contacts))
     let access = ReadingAccess(client: .standard, store: .live)
     _access = State(initialValue: access)
     _recognitions = State(
-      initialValue: ReceiptRecognitionCenter(
-        parsingClient: services.parsing,
-        storage: .live,
-        access: access,
-        owner: { try? await PeopleFileStorage.live.owner() }))
+      initialValue: ReceiptRecognitionCenter(services: services, access: access))
   }
 
   var body: some Scene {
@@ -45,16 +41,12 @@ struct OpenReceiptApp: App {
       .environment(access)
       .environment(photos)
       .environment(NewReceiptQuickActions.shared)
-      .environment(\.contactClient, services.contacts)
+      .environment(services)
       .task { await access.start() }
   }
 }
 
-/// The services the app reaches outside itself through: Private Cloud Compute and Contacts.
-struct AppServices {
-  var parsing = ReceiptParsingClient.standard
-  var contacts = ContactClient.live
-
+extension AppServices {
   /// The live services, or in Debug builds those of the story the app was launched into, which
   /// first erases what a new user wouldn't have.
   static var launched: AppServices {
@@ -64,6 +56,6 @@ struct AppServices {
         return story.services
       }
     #endif
-    return AppServices()
+    return .live
   }
 }

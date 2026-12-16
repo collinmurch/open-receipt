@@ -1,4 +1,5 @@
 import ReceiptKit
+import SplitKit
 import SwiftUI
 
 /// A currency text field that enters digits from the right, like a register: typing

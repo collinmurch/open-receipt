@@ -14,13 +14,20 @@ let package = Package(
   ],
   products: [
     .library(name: "ReceiptKit", targets: ["ReceiptKit"]),
+    .library(name: "SplitKit", targets: ["SplitKit"]),
     .executable(name: "ReceiptLab", targets: ["ReceiptLab"]),
     .executable(name: "ScreenshotComposer", targets: ["ScreenshotComposer"]),
   ],
   targets: [
     .target(
       name: "ReceiptKit",
-      path: "Sources/ReceiptCore",
+      path: "Sources/ReceiptKit",
+      swiftSettings: approachableConcurrency
+    ),
+    .target(
+      name: "SplitKit",
+      dependencies: ["ReceiptKit"],
+      path: "Sources/SplitKit",
       swiftSettings: approachableConcurrency
     ),
     .executableTarget(
@@ -39,6 +46,12 @@ let package = Package(
       name: "ReceiptKitTests",
       dependencies: ["ReceiptKit"],
       path: "Tests/ReceiptKit",
+      swiftSettings: approachableConcurrency
+    ),
+    .testTarget(
+      name: "SplitKitTests",
+      dependencies: ["SplitKit", "ReceiptKit"],
+      path: "Tests/SplitKit",
       swiftSettings: approachableConcurrency
     ),
     .testTarget(

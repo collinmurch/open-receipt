@@ -1,5 +1,6 @@
+import Foundation
 import ReceiptKit
-import SwiftUI
+import SplitKit
 
 nonisolated struct ReceiptStorageClient: Sendable {
   var create: @Sendable (ReceiptScan, ReceiptBackgroundStyle) async throws -> ReceiptDocument
@@ -29,8 +30,8 @@ nonisolated struct ReceiptStorageClient: Sendable {
         try await storage.createBlank(
           id: $0,
           backgroundStyle: $1,
-          currency: CurrencySettings.defaultCode(),
-          adjustmentMethod: AdjustmentSplitSettings.defaultMethod())
+          currency: Settings.defaultCurrency.value(),
+          adjustmentMethod: Settings.adjustmentSplitMethod.value())
       },
       list: { try await storage.list() },
       load: { try await storage.load(id: $0) },
@@ -47,8 +48,4 @@ nonisolated struct ReceiptStorageClient: Sendable {
       emptyTrash: { try await storage.emptyTrash() },
       purgeExpiredTrash: { try await storage.purgeExpiredTrash(now: $0) })
   }
-}
-
-extension EnvironmentValues {
-  @Entry var receiptStorageClient = ReceiptStorageClient.live
 }

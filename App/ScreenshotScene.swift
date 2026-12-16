@@ -1,4 +1,5 @@
 import ReceiptKit
+import SplitKit
 
 #if DEBUG
   import SwiftUI

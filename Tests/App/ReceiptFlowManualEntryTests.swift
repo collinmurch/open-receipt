@@ -1,6 +1,7 @@
 import ReceiptKit
 import XCTest
 
+@testable import SplitKit
 @testable import open_receipt
 
 @MainActor
@@ -9,9 +10,9 @@ final class ReceiptFlowManualEntryTests: XCTestCase, ReceiptFlowTesting {
     let scan = ReceiptScan(pages: [])
     let storage = storage(for: scan)
     let center = ReceiptRecognitionCenter.testing(parsingClient: failingClient(), storage: storage)
-    let model = ReceiptFlowModel(input: .recognition(center.recognize(scan)))
+    let model = ReceiptFlowModel(input: .recognition(center.recognize(scan)), recognitions: center)
 
-    await model.performWork(using: center, storage: storage)
+    await model.performWork()
 
     guard case .failed(let failure) = model.phase else {
       return XCTFail("Expected failed phase")
@@ -26,9 +27,9 @@ final class ReceiptFlowManualEntryTests: XCTestCase, ReceiptFlowTesting {
       throw ReceiptParserError.refused
     }
     let center = ReceiptRecognitionCenter.testing(parsingClient: client, storage: storage)
-    let model = ReceiptFlowModel(input: .recognition(center.recognize(scan)))
+    let model = ReceiptFlowModel(input: .recognition(center.recognize(scan)), recognitions: center)
 
-    await model.performWork(using: center, storage: storage)
+    await model.performWork()
 
     guard case .failed(let failure) = model.phase else {
       return XCTFail("Expected failed phase")
@@ -38,13 +39,12 @@ final class ReceiptFlowManualEntryTests: XCTestCase, ReceiptFlowTesting {
 
   func testLoadFailureDoesNotAllowManualEntry() async {
     let id = UUID()
-    let model = ReceiptFlowModel(input: .storedReceipt(id))
-    let storage = storage(document: .pending(for: ReceiptScan(pages: [])))
-    var failingStorage = storage
-    failingStorage.load = { _ in throw TestError.failed }
+    var storage = storage(document: .pending(for: ReceiptScan(pages: [])))
+    storage.load = { _ in throw TestError.failed }
+    let model = ReceiptFlowModel(
+      input: .storedReceipt(id), recognitions: .testing(storage: storage))
 
-    await model.performWork(
-      using: ReceiptRecognitionCenter.testing(storage: failingStorage), storage: failingStorage)
+    await model.performWork()
 
     guard case .failed(let failure) = model.phase else {
       return XCTFail("Expected failed phase")
@@ -56,9 +56,9 @@ final class ReceiptFlowManualEntryTests: XCTestCase, ReceiptFlowTesting {
     let scan = ReceiptScan(pages: [])
     let storage = storage(for: scan)
     let center = ReceiptRecognitionCenter.testing(parsingClient: failingClient(), storage: storage)
-    let model = ReceiptFlowModel(input: .recognition(center.recognize(scan)))
+    let model = ReceiptFlowModel(input: .recognition(center.recognize(scan)), recognitions: center)
 
-    await model.performWork(using: center, storage: storage)
+    await model.performWork()
 
     XCTAssertEqual(model.failure?.manualEntryTitle, "Enter Manually")
   }
@@ -67,13 +67,13 @@ final class ReceiptFlowManualEntryTests: XCTestCase, ReceiptFlowTesting {
     let scan = ReceiptScan(pages: [])
     let storage = storage(for: scan)
     let center = ReceiptRecognitionCenter.testing(parsingClient: failingClient(), storage: storage)
-    let model = ReceiptFlowModel(input: .recognition(center.recognize(scan)))
-    await model.performWork(using: center, storage: storage)
+    let model = ReceiptFlowModel(input: .recognition(center.recognize(scan)), recognitions: center)
+    await model.performWork()
 
-    await model.enterManually(storage: storage)
+    await model.enterManually()
 
-    XCTAssertEqual(model.reviewingDraft?.merchantName, "")
-    XCTAssertEqual(model.reviewingDraft?.items.isEmpty, true)
+    XCTAssertEqual(model.editor?.draft.merchantName, "")
+    XCTAssertEqual(model.editor?.draft.items.isEmpty, true)
   }
 
   func testEnterManuallySavesSucceededReceipt() async {
@@ -81,28 +81,29 @@ final class ReceiptFlowManualEntryTests: XCTestCase, ReceiptFlowTesting {
     let recorder = Recorder<ReceiptDocument>()
     let storage = storage(document: .pending(for: scan), recorder: recorder)
     let center = ReceiptRecognitionCenter.testing(parsingClient: failingClient(), storage: storage)
-    let model = ReceiptFlowModel(input: .recognition(center.recognize(scan)))
-    await model.performWork(using: center, storage: storage)
+    let model = ReceiptFlowModel(input: .recognition(center.recognize(scan)), recognitions: center)
+    await model.performWork()
 
-    await model.enterManually(storage: storage)
+    await model.enterManually()
 
     let saved = await recorder.values
     XCTAssertEqual(saved.last?.recognition.status, .succeeded)
     XCTAssertNotNil(saved.last?.receipt)
   }
 
-  func testEnterManuallyAppliesOwner() async {
+  func testEnterManuallyAppliesOwner() async throws {
     let scan = ReceiptScan(pages: [])
     let storage = storage(for: scan)
-    let center = ReceiptRecognitionCenter.testing(parsingClient: failingClient(), storage: storage)
-    let model = ReceiptFlowModel(input: .recognition(center.recognize(scan)))
-    await model.performWork(using: center, storage: storage)
+    let people = try await PeopleFileStorage.owned(
+      by: ReceiptOwner(contactIdentifier: "me", displayName: "Alex"))
+    let center = ReceiptRecognitionCenter.testing(
+      parsingClient: failingClient(), storage: storage, people: people)
+    let model = ReceiptFlowModel(input: .recognition(center.recognize(scan)), recognitions: center)
+    await model.performWork()
 
-    await model.enterManually(storage: storage) {
-      ReceiptOwner(contactIdentifier: "me", displayName: "Alex")
-    }
+    await model.enterManually()
 
-    XCTAssertEqual(model.reviewingDraft?.currentUser?.displayName, "Alex")
+    XCTAssertEqual(model.editor?.draft.currentUser?.displayName, "Alex")
   }
 
   func testEnterManuallyKeepsScanPagesForRescan() async {
@@ -113,10 +114,10 @@ final class ReceiptFlowManualEntryTests: XCTestCase, ReceiptFlowTesting {
     ]
     let storage = storage(document: pending)
     let center = ReceiptRecognitionCenter.testing(parsingClient: failingClient(), storage: storage)
-    let model = ReceiptFlowModel(input: .recognition(center.recognize(scan)))
-    await model.performWork(using: center, storage: storage)
+    let model = ReceiptFlowModel(input: .recognition(center.recognize(scan)), recognitions: center)
+    await model.performWork()
 
-    await model.enterManually(storage: storage)
+    await model.enterManually()
 
     XCTAssertEqual(model.pages, pending.scan.pages)
     XCTAssertTrue(model.needsRescan)
@@ -127,30 +128,29 @@ final class ReceiptFlowManualEntryTests: XCTestCase, ReceiptFlowTesting {
     let recorder = Recorder<ReceiptDocument>()
     let storage = storage(document: document, recorder: recorder)
     let center = ReceiptRecognitionCenter.testing(parsingClient: failingClient(), storage: storage)
-    let model = ReceiptFlowModel(input: .storedReceipt(document.id))
-    await model.performWork(using: center, storage: storage)
+    let model = ReceiptFlowModel(input: .storedReceipt(document.id), recognitions: center)
+    await model.performWork()
     model.rescan()
-    await model.performWork(using: center, storage: storage)
-    await model.performWork(using: center, storage: storage)
+    await model.performWork()
+    await model.performWork()
     let savesBeforeManualEntry = await recorder.values.count
 
-    await model.enterManually(storage: storage)
+    await model.enterManually()
 
-    XCTAssertEqual(model.reviewingDraft?.merchantName, "Saved")
+    XCTAssertEqual(model.editor?.draft.merchantName, "Saved")
     let savesAfterManualEntry = await recorder.values.count
     XCTAssertEqual(savesAfterManualEntry, savesBeforeManualEntry)
   }
 
   func testEnterManuallyLoadFailureStaysFailed() async {
     let scan = ReceiptScan(pages: [])
-    let storage = storage(for: scan)
+    var storage = storage(for: scan)
+    storage.load = { _ in throw TestError.failed }
     let center = ReceiptRecognitionCenter.testing(parsingClient: failingClient(), storage: storage)
-    let model = ReceiptFlowModel(input: .recognition(center.recognize(scan)))
-    await model.performWork(using: center, storage: storage)
-    var failingStorage = storage
-    failingStorage.load = { _ in throw TestError.failed }
+    let model = ReceiptFlowModel(input: .recognition(center.recognize(scan)), recognitions: center)
+    await model.performWork()
 
-    await model.enterManually(storage: failingStorage)
+    await model.enterManually()
 
     guard case .failed(let failure) = model.phase else {
       return XCTFail("Expected failed phase")
@@ -163,12 +163,12 @@ final class ReceiptFlowManualEntryTests: XCTestCase, ReceiptFlowTesting {
     let storage = storage(for: scan)
     let center = ReceiptRecognitionCenter.testing(
       parsingClient: unavailableClient(), storage: storage)
-    let model = ReceiptFlowModel(input: .scan(scan, recognitions: center))
-    await model.performWork(using: center, storage: storage)
+    let model = ReceiptFlowModel(input: .scan(scan, recognitions: center), recognitions: center)
+    await model.performWork()
 
-    await model.enterManually(storage: storage)
+    await model.enterManually()
 
-    XCTAssertNotNil(model.reviewingDraft)
+    XCTAssertNotNil(model.editor)
   }
 
   func testStoppingReadWaitingForConnectionOpensBlankReview() async {
@@ -176,11 +176,11 @@ final class ReceiptFlowManualEntryTests: XCTestCase, ReceiptFlowTesting {
     let storage = storage(for: scan)
     let center = ReceiptRecognitionCenter.testing(
       parsingClient: offlineClient(), storage: storage, connectivity: .offline)
-    let model = ReceiptFlowModel(input: .recognition(center.recognize(scan)))
+    let model = ReceiptFlowModel(input: .recognition(center.recognize(scan)), recognitions: center)
 
-    await model.stopReadingAndEnterManually(using: center, storage: storage)
+    await model.stopReadingAndEnterManually()
 
-    XCTAssertNotNil(model.reviewingDraft)
+    XCTAssertNotNil(model.editor)
     XCTAssertNil(center.recognition(for: scan.id))
   }
 
@@ -189,14 +189,14 @@ final class ReceiptFlowManualEntryTests: XCTestCase, ReceiptFlowTesting {
     let storage = storage(document: document)
     let center = ReceiptRecognitionCenter.testing(
       parsingClient: offlineClient(), storage: storage, connectivity: .offline)
-    let model = ReceiptFlowModel(input: .storedReceipt(document.id))
-    await model.performWork(using: center, storage: storage)
+    let model = ReceiptFlowModel(input: .storedReceipt(document.id), recognitions: center)
+    await model.performWork()
     model.rescan()
-    await model.performWork(using: center, storage: storage)
+    await model.performWork()
 
-    await model.stopReadingAndEnterManually(using: center, storage: storage)
+    await model.stopReadingAndEnterManually()
 
-    XCTAssertEqual(model.reviewingDraft?.merchantName, "Saved")
+    XCTAssertEqual(model.editor?.draft.merchantName, "Saved")
   }
 
   func testStoppedReadDoesNotShowFailure() async {
@@ -205,8 +205,8 @@ final class ReceiptFlowManualEntryTests: XCTestCase, ReceiptFlowTesting {
     let center = ReceiptRecognitionCenter.testing(
       parsingClient: offlineClient(), storage: storage, connectivity: .offline)
     let recognition = center.recognize(scan)
-    let model = ReceiptFlowModel(input: .recognition(recognition))
-    let work = Task { await model.performWork(using: center, storage: storage) }
+    let model = ReceiptFlowModel(input: .recognition(recognition), recognitions: center)
+    let work = Task { await model.performWork() }
 
     await center.cancel(recognition)
     await work.value
@@ -217,7 +217,7 @@ final class ReceiptFlowManualEntryTests: XCTestCase, ReceiptFlowTesting {
   }
 
   func testReadReceiptDoesNotStartInEditing() async {
-    let (model, _) = await reviewingModel(merchantName: "Cafe")
+    let model = await reviewingModel(merchantName: "Cafe")
 
     XCTAssertFalse(model.startsInEditing)
   }
@@ -226,10 +226,10 @@ final class ReceiptFlowManualEntryTests: XCTestCase, ReceiptFlowTesting {
     let scan = ReceiptScan(pages: [])
     let storage = storage(for: scan)
     let center = ReceiptRecognitionCenter.testing(parsingClient: failingClient(), storage: storage)
-    let model = ReceiptFlowModel(input: .recognition(center.recognize(scan)))
-    await model.performWork(using: center, storage: storage)
+    let model = ReceiptFlowModel(input: .recognition(center.recognize(scan)), recognitions: center)
+    await model.performWork()
 
-    await model.enterManually(storage: storage)
+    await model.enterManually()
 
     XCTAssertTrue(model.startsInEditing)
   }
@@ -239,9 +239,9 @@ final class ReceiptFlowManualEntryTests: XCTestCase, ReceiptFlowTesting {
     let storage = storage(for: scan)
     let center = ReceiptRecognitionCenter.testing(
       parsingClient: offlineClient(), storage: storage, connectivity: .offline)
-    let model = ReceiptFlowModel(input: .recognition(center.recognize(scan)))
+    let model = ReceiptFlowModel(input: .recognition(center.recognize(scan)), recognitions: center)
 
-    await model.stopReadingAndEnterManually(using: center, storage: storage)
+    await model.stopReadingAndEnterManually()
 
     XCTAssertTrue(model.startsInEditing)
   }
@@ -250,13 +250,13 @@ final class ReceiptFlowManualEntryTests: XCTestCase, ReceiptFlowTesting {
     let document = recognizedDocument(pageCount: 2, recognizedCount: 1)
     let storage = storage(document: document)
     let center = ReceiptRecognitionCenter.testing(parsingClient: failingClient(), storage: storage)
-    let model = ReceiptFlowModel(input: .storedReceipt(document.id))
-    await model.performWork(using: center, storage: storage)
+    let model = ReceiptFlowModel(input: .storedReceipt(document.id), recognitions: center)
+    await model.performWork()
     model.rescan()
-    await model.performWork(using: center, storage: storage)
-    await model.performWork(using: center, storage: storage)
+    await model.performWork()
+    await model.performWork()
 
-    await model.enterManually(storage: storage)
+    await model.enterManually()
 
     XCTAssertFalse(model.startsInEditing)
   }

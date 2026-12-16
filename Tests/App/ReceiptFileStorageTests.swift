@@ -2,6 +2,7 @@ import ReceiptKit
 import UIKit
 import XCTest
 
+@testable import SplitKit
 @testable import open_receipt
 
 final class ReceiptFileStorageTests: XCTestCase {
@@ -260,6 +261,43 @@ final class ReceiptFileStorageTests: XCTestCase {
     XCTAssertEqual(pages[0].orientation, .up)
     XCTAssertEqual(pages[0].image.width, 40)
     XCTAssertEqual(pages[0].image.height, 80)
+  }
+
+  func testStoredPageKeepsItsPixelsAndOrientation() async throws {
+    let document = try await storage.create(scan: makeScan(orientation: .right))
+
+    let pages = try await storage.loadPages(id: document.id)
+
+    XCTAssertEqual(pages[0].orientation, .right)
+    XCTAssertEqual(pages[0].image.width, 40)
+    XCTAssertEqual(pages[0].image.height, 80)
+  }
+
+  func testStoredPageThumbnailIsUpright() async throws {
+    let document = try await storage.create(scan: makeScan(orientation: .right))
+    let urls = try await storage.pageURLs(id: document.id)
+    let url = try XCTUnwrap(urls.first)
+    let source = try XCTUnwrap(CGImageSourceCreateWithURL(url as CFURL, nil))
+    let options =
+      [
+        kCGImageSourceCreateThumbnailFromImageAlways: true,
+        kCGImageSourceCreateThumbnailWithTransform: true,
+      ] as CFDictionary
+
+    let thumbnail = try XCTUnwrap(CGImageSourceCreateThumbnailAtIndex(source, 0, options))
+
+    XCTAssertEqual(thumbnail.width, 80)
+    XCTAssertEqual(thumbnail.height, 40)
+  }
+
+  func testStoredPagePhotoIsUpright() async throws {
+    let document = try await storage.create(scan: makeScan(orientation: .right))
+    let urls = try await storage.pageURLs(id: document.id)
+    let url = try XCTUnwrap(urls.first)
+
+    let photo = try XCTUnwrap(UIImage(contentsOfFile: url.path(percentEncoded: false)))
+
+    XCTAssertEqual(photo.size, CGSize(width: 80, height: 40))
   }
 
   func testListReturnsNewestReceiptFirst() async throws {
@@ -571,7 +609,10 @@ final class ReceiptFileStorageTests: XCTestCase {
     try encoder.encode(document).write(to: documentURL, options: .atomic)
   }
 
-  private func makeScan(capturedAt: Date = Date()) throws -> ReceiptScan {
+  /// A scan of one 40 by 80 page, which `orientation` turns upright.
+  private func makeScan(
+    capturedAt: Date = Date(), orientation: CGImagePropertyOrientation = .up
+  ) throws -> ReceiptScan {
     let format = UIGraphicsImageRendererFormat()
     format.scale = 1
     let renderer = UIGraphicsImageRenderer(
@@ -584,7 +625,7 @@ final class ReceiptFileStorageTests: XCTestCase {
       context.fill(CGRect(x: 5, y: 5, width: 30, height: 8))
     }
     let cgImage = try XCTUnwrap(image.cgImage)
-    let page = ReceiptPage(image: cgImage)
+    let page = ReceiptPage(image: cgImage, orientation: orientation)
     return ReceiptScan(
       pages: [page],
       capturedAt: capturedAt,

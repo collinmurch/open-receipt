@@ -1,9 +1,11 @@
 import Contacts
 import ContactsUI
+import ReceiptKit
+import SplitKit
 import SwiftUI
 
 struct ReceiptPeopleView: View {
-  let draft: ReceiptDraft
+  let editor: ReceiptEditor
   private let contactClient: ContactClient
   @State private var contactModel: PeoplePickerModel
   @State private var peopleModel: SavedPeopleModel
@@ -12,15 +14,15 @@ struct ReceiptPeopleView: View {
   @Environment(\.dismiss) private var dismiss
 
   init(
-    draft: ReceiptDraft,
+    editor: ReceiptEditor,
     contactClient: ContactClient,
     peopleStorage: PeopleFileStorage
   ) {
-    self.draft = draft
+    self.editor = editor
     self.contactClient = contactClient
     contactModel = PeoplePickerModel(client: contactClient)
     peopleModel = SavedPeopleModel(storage: peopleStorage)
-    initialParticipants = draft.participants
+    initialParticipants = editor.draft.participants
   }
 
   var body: some View {
@@ -100,7 +102,7 @@ struct ReceiptPeopleView: View {
 
   private var selectedPeopleSection: some View {
     Section("On This Receipt") {
-      ForEach(draft.participants) { participant in
+      ForEach(editor.draft.participants) { participant in
         if participant.source.isCurrentUser {
           NavigationLink {
             OwnerContactPicker(
@@ -144,11 +146,11 @@ struct ReceiptPeopleView: View {
   }
 
   private var hasChanges: Bool {
-    draft.participants != initialParticipants
+    editor.draft.participants != initialParticipants
   }
 
   private var ownerContactIdentifier: String? {
-    draft.currentUser?.source.contactIdentifier
+    editor.draft.currentUser?.source.contactIdentifier
   }
 
   private func selectOwner(_ contact: ContactSummary?) {
@@ -223,7 +225,7 @@ struct ReceiptPeopleView: View {
     include: @escaping @MainActor () async -> Person?
   ) -> some View {
     ReceiptPersonSelectionButton(
-      draft: draft, name: name, contactIdentifier: contactIdentifier, participant: participant
+      editor: editor, name: name, contactIdentifier: contactIdentifier, participant: participant
     ) { participant in
       if let participant {
         removeParticipant(participant.id)
@@ -238,19 +240,19 @@ struct ReceiptPeopleView: View {
 
   private func addToDraft(_ person: Person) {
     withAnimation(.selectionChange) {
-      _ = draft.addPerson(person)
+      _ = editor.draft.addPerson(person)
     }
   }
 
   private func removeParticipant(_ id: ReceiptParticipant.ID) {
     withAnimation(.selectionChange) {
-      draft.removeParticipant(id: id)
+      editor.draft.removeParticipant(id: id)
     }
   }
 
   private func setDraftOwner(_ owner: ReceiptOwner?) {
     withAnimation(.selectionChange) {
-      draft.setOwner(owner)
+      editor.draft.setOwner(owner)
     }
   }
 
@@ -273,14 +275,14 @@ struct ReceiptPeopleView: View {
 /// receipt itself: a row the list adds in the same update as the person, as New Person does,
 /// otherwise keeps the selection it was built with.
 private struct ReceiptPersonSelectionButton: View {
-  let draft: ReceiptDraft
+  let editor: ReceiptEditor
   let name: String
   let contactIdentifier: String?
   let participant: (ReceiptDraft) -> ReceiptParticipant?
   let action: (ReceiptParticipant?) -> Void
 
   var body: some View {
-    let participant = participant(draft)
+    let participant = participant(editor.draft)
     Button {
       action(participant)
     } label: {

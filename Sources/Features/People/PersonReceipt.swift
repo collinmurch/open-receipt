@@ -1,5 +1,6 @@
 import Foundation
 import ReceiptKit
+import SplitKit
 
 /// A receipt a saved person is on, with what they owe on it.
 nonisolated struct PersonReceipt: Identifiable, Sendable {
@@ -19,9 +20,10 @@ nonisolated struct PersonReceipt: Identifiable, Sendable {
     person: Person,
     people: [Person]
   ) -> PersonReceipt? {
-    guard let state = try? ReceiptDraftPersistenceState(document: document) else { return nil }
-    let input = state.splitInput
-    let calculation = ReceiptSplitCalculator.calculate(input)
+    guard let draft = try? ReceiptDraft(document: document, preferences: .current()) else {
+      return nil
+    }
+    let calculation = draft.splitCalculation
     let shares = calculation.participantShares.filter {
       !$0.participant.source.isCurrentUser
         && people.person(for: $0.participant)?.id == person.id
@@ -32,9 +34,9 @@ nonisolated struct PersonReceipt: Identifiable, Sendable {
       document: document,
       owed: calculation.unassignedItemCount == 0
         ? ReceiptCurrency.amount(
-          minorUnits: shares.reduce(0) { $0 + $1.units }, code: input.currency)
+          minorUnits: shares.reduce(0) { $0 + $1.units }, code: draft.displayCurrency)
         : nil,
-      currency: input.currency)
+      currency: draft.displayCurrency)
   }
 
   /// The read receipts in `summaries` that `person` is on, in the same order. Only receipts the

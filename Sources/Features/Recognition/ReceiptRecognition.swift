@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import Observation
 import ReceiptKit
+import SplitKit
 
 /// One receipt being read by the model. It outlives the screen that started it, so a person can
 /// leave while the receipt is read and find the result in their library.

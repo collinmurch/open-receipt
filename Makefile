@@ -49,6 +49,9 @@ ICON_EXPORTS  = $(foreach rendition,$(ICON_RENDITIONS),$(ASSETS)/Icons/open-rece
 SCREENSHOT_SIMULATOR = platform=iOS Simulator,name=iPhone 17 Pro Max,OS=latest
 SCREENSHOT_CAPTURES  = $(ASSETS)/ScreenshotData
 SCREENSHOT_RECEIPT   = $(ASSETS)/Receipts/example-receipt.json
+# Captures App Store shots on a simulator destination into a folder, given the tests to run.
+CAPTURE              = Tools/Screenshots/capture.sh $(PROJECT) $(BUILD_DIR)/derived \
+	"$(abspath $(SCREENSHOT_RECEIPT))"
 # The photo make sim imports in place of the photo library's picker.
 SIM_PHOTO            = $(ASSETS)/Receipts/example-receipt.jpg
 # The read fixtures make sim e2e=1 reads, as a story's reads= names them.
@@ -238,40 +241,22 @@ previews: $(if $(cached),license,gen $(DEVICE_STATE)) ## Capture and compose App
 	@test_name="$$(echo "$(of)" | awk '{print toupper(substr($$0,1,1)) substr($$0,2)}')"; \
 	if [ -z "$(cached)" ]; then \
 		$(if $(of),,rm -rf "$(SCREENSHOT_CAPTURES)";) \
-		mkdir -p "$(SCREENSHOT_CAPTURES)"; \
-		TEST_RUNNER_SCREENSHOTS_OUTPUT="$(abspath $(SCREENSHOT_CAPTURES))" \
-		TEST_RUNNER_SCREENSHOTS_RECEIPT="$(abspath $(SCREENSHOT_RECEIPT))" \
-		xcodebuild test \
-			-project $(PROJECT) \
-			-scheme Screenshots \
-			-destination '$(SCREENSHOT_SIMULATOR)' \
-			-derivedDataPath $(BUILD_DIR)/derived \
-			-only-testing:ScreenshotCapture/StoreScreenshots$(if $(of),/test$$test_name) \
-			2>&1 | xcbeautify || exit $$?; \
+		$(CAPTURE) '$(SCREENSHOT_SIMULATOR)' "$(abspath $(SCREENSHOT_CAPTURES))" \
+			$(if $(of),test$$test_name) || exit $$?; \
 		shots="$(DUO_PREVIEW_SHOTS)"; \
 		if [ -n "$(of)" ]; then \
 			echo " $$shots " | grep -q " $$test_name " && shots="$$test_name" || shots=""; \
 		fi; \
-		tests=""; \
-		for shot in $$shots; do tests="$$tests -only-testing:ScreenshotCapture/StoreScreenshots/test$$shot"; done; \
 		for pass in "0:duo-folded" "180:duo-unfolded"; do \
-			[ -n "$$tests" ] || break; \
+			[ -n "$$shots" ] || break; \
 			hinge="$${pass%%:*}"; directory="$${pass#*:}"; \
-			mkdir -p "$(SCREENSHOT_CAPTURES)/$$directory"; \
 			xcrun simctl boot "$(DUO_PREVIEW_NAME)" 2>/dev/null || true; \
 			xcrun simctl bootstatus "$(DUO_PREVIEW_NAME)" -b >/dev/null || exit $$?; \
 			xcrun simctl spawn "$(DUO_PREVIEW_NAME)" "$(abspath $(DEVICE_STATE))" hinge "$$hinge" || exit $$?; \
 			xcrun simctl spawn "$(DUO_PREVIEW_NAME)" "$(abspath $(DEVICE_STATE))" orientation portrait || exit $$?; \
 			sleep 2; \
-			TEST_RUNNER_SCREENSHOTS_OUTPUT="$(abspath $(SCREENSHOT_CAPTURES))/$$directory" \
-			TEST_RUNNER_SCREENSHOTS_RECEIPT="$(abspath $(SCREENSHOT_RECEIPT))" \
-			xcodebuild test \
-				-project $(PROJECT) \
-				-scheme Screenshots \
-				-destination '$(DUO_PREVIEW_SIMULATOR)' \
-				-derivedDataPath $(BUILD_DIR)/derived \
-				$$tests \
-				2>&1 | xcbeautify || exit $$?; \
+			$(CAPTURE) '$(DUO_PREVIEW_SIMULATOR)' "$(abspath $(SCREENSHOT_CAPTURES))/$$directory" \
+				$$(printf 'test%s ' $$shots) || exit $$?; \
 		done; \
 	elif [ ! -d "$(SCREENSHOT_CAPTURES)/light" ]; then \
 		echo "No capture in $(SCREENSHOT_CAPTURES). Run make previews first." >&2; exit 66; \

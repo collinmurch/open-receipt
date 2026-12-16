@@ -1,5 +1,6 @@
 import CoreTransferable
 import ReceiptKit
+import SplitKit
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -70,16 +71,8 @@ extension ReceiptDraft {
     accentScheme: ColorScheme,
     photos: ContactPhotos? = nil
   ) -> ReceiptBreakdown? {
-    breakdown(.person(share), accentScheme: accentScheme, photos: photos)
-  }
-
-  /// The breakdown of everyone's shares, once every item is assigned.
-  func groupBreakdown(
-    accentScheme: ColorScheme,
-    photos: ContactPhotos? = nil
-  ) -> ReceiptBreakdown? {
-    breakdown(
-      .group(splitCalculation.participantShares), accentScheme: accentScheme, photos: photos)
+    guard splitCalculation.unassignedItemCount == 0 else { return nil }
+    return breakdown(.person(share), accentScheme: accentScheme, photos: photos)
   }
 
   /// The overview followed by each person's breakdown, once every item is assigned.
@@ -87,21 +80,18 @@ extension ReceiptDraft {
     accentScheme: ColorScheme,
     photos: ContactPhotos? = nil
   ) -> [ReceiptBreakdown]? {
-    guard let overview = groupBreakdown(accentScheme: accentScheme, photos: photos) else {
-      return nil
-    }
-    let people = splitCalculation.participantShares.compactMap {
-      breakdown(for: $0, accentScheme: accentScheme, photos: photos)
-    }
-    return [overview] + people
+    let split = splitCalculation
+    guard split.unassignedItemCount == 0 else { return nil }
+    let contents: [ReceiptBreakdown.Content] =
+      [.group(split.participantShares)] + split.participantShares.map { .person($0) }
+    return contents.map { breakdown($0, accentScheme: accentScheme, photos: photos) }
   }
 
   private func breakdown(
     _ content: ReceiptBreakdown.Content,
     accentScheme: ColorScheme,
     photos: ContactPhotos?
-  ) -> ReceiptBreakdown? {
-    guard splitCalculation.unassignedItemCount == 0 else { return nil }
+  ) -> ReceiptBreakdown {
     var breakdown = ReceiptBreakdown(
       merchantName: merchantName,
       purchaseDate: purchaseDate,

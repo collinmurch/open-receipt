@@ -1,5 +1,5 @@
+import Foundation
 import ReceiptKit
-import SwiftUI
 
 nonisolated struct ReceiptParsingClient: Sendable {
   typealias PreviewHandler = @Sendable (ReceiptParsePreview) async -> Void
@@ -40,6 +40,11 @@ nonisolated struct ReceiptParsingClient: Sendable {
   /// Whether reads return the sample receipt instead of reading the pages.
   var usesSampleData: Bool {
     isSampleData()
+  }
+
+  /// A client that reads every scan as `receipt`, at once.
+  static func reading(_ receipt: ParsedReceipt) -> ReceiptParsingClient {
+    ReceiptParsingClient { _ in receipt }
   }
 
   static let sample: ReceiptParsingClient = .sample(pacing: .milliseconds(280))

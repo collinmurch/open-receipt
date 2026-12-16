@@ -1,6 +1,7 @@
 import Foundation
 import ImageIO
 import ReceiptKit
+import SplitKit
 import UniformTypeIdentifiers
 
 /// Stores each receipt as a directory of its document and page images. New receipts are built in
@@ -32,58 +33,21 @@ actor ReceiptFileStorage {
   ) throws -> ReceiptDocument {
     guard !scan.pages.isEmpty else { throw ReceiptStorageError.emptyScan }
     return try insert(id: scan.id) { directory in
-      let now = Date()
-      return ReceiptDocument(
-        schemaVersion: ReceiptDocument.currentSchemaVersion,
-        id: scan.id,
-        createdAt: now,
-        updatedAt: now,
-        presentation: .init(backgroundStyle: backgroundStyle),
-        scan: .init(
-          capturedAt: scan.capturedAt,
-          source: scan.source,
-          pages: try writePages(scan.pages, in: directory)),
-        recognition: .init(status: .pending, contractVersion: ReceiptModelContract.version),
-        receipt: nil,
-        split: nil)
+      .unread(
+        scan, pages: try writePages(scan.pages, in: directory), backgroundStyle: backgroundStyle)
     }
   }
 
   func createBlank(
     id: UUID,
     backgroundStyle: ReceiptBackgroundStyle = .random(),
-    currency: String = CurrencySettings.initialDefaultCode,
-    adjustmentMethod: ReceiptAdjustmentSplitMethod = AdjustmentSplitSettings.initialDefaultMethod
+    currency: String = Settings.defaultCurrency.initialValue,
+    adjustmentMethod: ReceiptAdjustmentSplitMethod = Settings.adjustmentSplitMethod.initialValue
   ) throws -> ReceiptDocument {
     try insert(id: id) { _ in
-      let now = Date()
-      return ReceiptDocument(
-        schemaVersion: ReceiptDocument.currentSchemaVersion,
-        id: id,
-        createdAt: now,
-        updatedAt: now,
-        presentation: .init(backgroundStyle: backgroundStyle),
-        scan: .init(capturedAt: now, source: .manual, pages: []),
-        recognition: .init(
-          status: .succeeded,
-          contractVersion: ReceiptModelContract.version,
-          completedAt: now),
-        receipt: .init(
-          merchant: .init(name: ""),
-          transaction: .init(localDate: ""),
-          currency: currency,
-          items: [],
-          amounts: .init(subtotal: .init(Money.zero), adjustments: [], total: .init(Money.zero)),
-          payment: nil),
-        split: .init(
-          adjustmentMethod: adjustmentMethod,
-          participants: [
-            .init(
-              id: UUID(),
-              displayName: ReceiptParticipant.defaultCurrentUserName,
-              source: .init(type: .currentUser, identifier: nil))
-          ],
-          itemAssignments: []))
+      .blank(
+        id: id, backgroundStyle: backgroundStyle, currency: currency,
+        adjustmentMethod: adjustmentMethod)
     }
   }
 
@@ -334,14 +298,20 @@ extension ReceiptFileStorage {
     return written
   }
 
+  /// `page` as HEIC. Its pixels are kept as they were captured, with the orientation that shows
+  /// them upright beside them, so saving a page never redraws it.
   private static func heicData(for page: ReceiptPage) throws -> Data {
     let data = NSMutableData()
-    guard let image = ReceiptImageNormalizer.normalized(page.image, orientation: page.orientation),
+    guard
       let destination = CGImageDestinationCreateWithData(
         data, UTType.heic.identifier as CFString, 1, nil)
     else { throw ReceiptStorageError.cannotEncodePage }
-    let properties = [kCGImageDestinationLossyCompressionQuality: 0.92] as CFDictionary
-    CGImageDestinationAddImage(destination, image, properties)
+    let properties =
+      [
+        kCGImageDestinationLossyCompressionQuality: 0.92,
+        kCGImagePropertyOrientation: page.orientation.rawValue,
+      ] as CFDictionary
+    CGImageDestinationAddImage(destination, page.image, properties)
     guard CGImageDestinationFinalize(destination) else {
       throw ReceiptStorageError.cannotEncodePage
     }

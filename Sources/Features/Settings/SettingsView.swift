@@ -1,13 +1,11 @@
+import SplitKit
 import SwiftUI
 
 struct SettingsView: View {
-  @AppStorage(PaymentSettings.defaultMethodKey) private var defaultPaymentMethod =
-    PaymentSettings.initialDefaultMethod
-  @AppStorage(CurrencySettings.defaultCodeKey) private var defaultCurrencyCode =
-    CurrencySettings.initialDefaultCode
-  @AppStorage(AdjustmentSplitSettings.defaultMethodKey) private var defaultAdjustmentSplitMethod =
-    AdjustmentSplitSettings.initialDefaultMethod
-  @AppStorage(TipSettings.baseKey) private var tipBase = TipSettings.initialBase
+  @AppStorage(Settings.defaultPaymentMethod) private var defaultPaymentMethod
+  @AppStorage(Settings.defaultCurrency) private var defaultCurrencyCode
+  @AppStorage(Settings.adjustmentSplitMethod) private var defaultAdjustmentSplitMethod
+  @AppStorage(Settings.tipBase) private var tipBase
   @State private var isUnlockPresented = false
   @State private var restoreMessage: String?
   @State private var isRemoveConfirmationPresented = false
@@ -58,9 +56,8 @@ struct SettingsView: View {
       }
 
       Section {
-        ForEach(Array(zip(TipSettings.percentageKeys, TipSettings.initialPercentages)), id: \.0) {
-          key, initial in
-          TipPercentageStepper(key: key, initial: initial)
+        ForEach(Settings.tipPercentages, id: \.key) { setting in
+          TipPercentageStepper(setting: setting)
         }
         Picker("Based On", selection: $tipBase) {
           ForEach(TipBase.allCases) { base in
@@ -139,12 +136,12 @@ struct SettingsView: View {
 private struct TipPercentageStepper: View {
   @AppStorage private var percentage: Int
 
-  init(key: String, initial: Int) {
-    _percentage = AppStorage(wrappedValue: initial, key)
+  init(setting: Setting<Int>) {
+    _percentage = AppStorage(setting)
   }
 
   var body: some View {
-    Stepper(value: $percentage, in: TipSettings.percentageRange) {
+    Stepper(value: $percentage, in: Settings.tipPercentageRange) {
       Text(Double(percentage).formatted(.percent.scale(1)))
         .monospacedDigit()
     }

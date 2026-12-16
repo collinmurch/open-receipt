@@ -2,6 +2,7 @@ import CryptoKit
 import Foundation
 import Observation
 import ReceiptKit
+import SplitKit
 
 /// Owns every receipt being read. Recognition starts the moment pages exist, writes the scan to
 /// storage alongside the model request, and finishes even if the person leaves the receipt.
@@ -13,29 +14,23 @@ final class ReceiptRecognitionCenter {
 
   private static let connectionRetryLimit = 3
 
-  private let parsingClient: ReceiptParsingClient
-  private let storage: ReceiptStorageClient
+  let services: AppServices
   private let access: ReadingAccess
   private let connectivity: ReceiptConnectivity
   private let activity: ReceiptReadActivityClient
   private let connectionRetryDelay: Duration
-  private let owner: @Sendable () async -> ReceiptOwner?
   @ObservationIgnored private var isResumingDeferredReads = false
   @ObservationIgnored private var deferredReadWake: Task<Void, Never>?
 
   init(
-    parsingClient: ReceiptParsingClient,
-    storage: ReceiptStorageClient,
+    services: AppServices,
     access: ReadingAccess,
-    owner: @escaping @Sendable () async -> ReceiptOwner? = { nil },
     connectivity: ReceiptConnectivity = .live,
     activity: ReceiptReadActivityClient = .live,
     connectionRetryDelay: Duration = .seconds(2)
   ) {
-    self.parsingClient = parsingClient
-    self.storage = storage
+    self.services = services
     self.access = access
-    self.owner = owner
     self.connectivity = connectivity
     self.activity = activity
     self.connectionRetryDelay = connectionRetryDelay
@@ -43,21 +38,24 @@ final class ReceiptRecognitionCenter {
 
   /// The model's availability and quota. Reading it in a view body tracks changes.
   var modelStatus: ReceiptModelStatus {
-    parsingClient.status()
+    parsing.status()
   }
 
   /// Whether reads return the sample receipt instead of reading the pages.
   var usesSampleData: Bool {
-    parsingClient.usesSampleData
+    parsing.usesSampleData
   }
 
   func prewarm() {
-    parsingClient.prewarm()
+    parsing.prewarm()
   }
 
   func showLimitIncrease() {
-    parsingClient.showLimitIncrease()
+    parsing.showLimitIncrease()
   }
+
+  private var parsing: ReceiptParsingClient { services.parsing }
+  private var storage: ReceiptStorageClient { services.receipts }
 
   func recognition(for id: UUID) -> ReceiptRecognition? {
     recognitions[id]
@@ -300,7 +298,7 @@ final class ReceiptRecognitionCenter {
     let completed = completedDocument(
       from: document,
       receipt: receipt,
-      owner: await owner(),
+      owner: await services.owner(),
       attemptedAt: attemptedAt)
     // A read stopped after the model answered leaves the stored receipt as it was.
     guard !Task.isCancelled else { return .cancelled }
@@ -338,7 +336,7 @@ final class ReceiptRecognitionCenter {
     while true {
       recognition.update(.reading)
       do {
-        return try await parsingClient.stream(recognition.scan.pages) { @MainActor preview in
+        return try await parsing.stream(recognition.scan.pages) { @MainActor preview in
           recognition.update(preview)
           activity.reportProgress(preview.items.count)
         }
@@ -398,15 +396,18 @@ final class ReceiptRecognitionCenter {
     owner: ReceiptOwner?,
     attemptedAt: Date
   ) -> ReceiptDocument {
+    let preferences = ReceiptPreferences.current()
     let previousDraft =
-      document.recognition.status == .succeeded ? try? ReceiptDraft(document: document) : nil
-    let draft =
+      document.recognition.status == .succeeded
+      ? try? ReceiptDraft(document: document, preferences: preferences) : nil
+    var draft =
       previousDraft.map { ReceiptDraft(receipt: receipt, replacing: $0) }
       ?? ReceiptDraft(
         receipt: receipt,
         id: document.id,
         owner: owner,
-        backgroundStyle: document.presentation.backgroundStyle)
+        backgroundStyle: document.presentation.backgroundStyle,
+        preferences: preferences)
     draft.askAboutMissingAdjustments()
     var completed = document.updating(from: draft)
     completed.recognition.contractVersion = ReceiptModelContract.version

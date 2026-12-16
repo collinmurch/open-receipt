@@ -1,3 +1,4 @@
+import SplitKit
 import SwiftUI
 
 /// A screen pushed from the receipt library.
@@ -32,7 +33,7 @@ struct HomeView: View {
   @Environment(ReceiptLibraryModel.self) private var library
   @Environment(ReceiptRecognitionCenter.self) private var recognitions
   @Environment(NewReceiptQuickActions.self) private var quickActions: NewReceiptQuickActions?
-  @Environment(\.peopleStorage) private var peopleStorage
+  @Environment(AppServices.self) private var services
   @Environment(\.scenePhase) private var scenePhase
 
   init(initialPath: [HomeRoute] = []) {
@@ -96,14 +97,14 @@ struct HomeView: View {
   private func destination(for route: HomeRoute) -> some View {
     switch route {
     case .receipt(let input, let source):
-      ReceiptFlowView(input: input)
+      ReceiptFlowView(input: input, services: services, recognitions: recognitions)
         .zoomTransition(from: source, in: libraryTransition)
         // An interactive zoom back to the library only reshows a hidden toolbar once its spring
         // settles, so the library's search and new receipt button lag. Keeping the empty bar up
         // lets them swap in with the transition instead.
         .toolbarVisibility(.visible, for: .bottomBar)
     case .people:
-      PeopleView(storage: peopleStorage)
+      PeopleView(storage: services.people)
     case .settings:
       SettingsView()
     case .recentlyDeleted:
@@ -147,13 +148,4 @@ extension View {
       self
     }
   }
-}
-
-#Preview {
-  HomeView()
-    .environment(ReceiptLibraryModel(storage: .live, recents: .live))
-    .environment(
-      ReceiptRecognitionCenter(parsingClient: .standard, storage: .live, access: .unlimited())
-    )
-    .environment(ReadingAccess.unlimited())
 }

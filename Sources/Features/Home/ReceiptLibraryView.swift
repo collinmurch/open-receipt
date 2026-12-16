@@ -1,4 +1,5 @@
 import ReceiptKit
+import SplitKit
 import SwiftUI
 
 /// The receipt library, and the app's root screen. New receipts start from the bottom toolbar.
@@ -37,7 +38,7 @@ struct ReceiptLibraryView: View {
   @Environment(ReceiptLibraryModel.self) private var library
   @Environment(ReceiptRecognitionCenter.self) private var recognitions
   @Environment(ReadingAccess.self) private var access
-  @Environment(\.receiptStorageClient) private var storage
+  @Environment(AppServices.self) private var services
 
   var body: some View {
     @Bindable var library = library
@@ -391,7 +392,7 @@ struct ReceiptLibraryView: View {
     Task {
       defer { openingReceiptID = nil }
       let input = await ReceiptFlowInput.opening(
-        receipt, storage: storage, recognitions: recognitions)
+        receipt, storage: services.receipts, recognitions: recognitions)
       push(.receipt(input, zoomingFrom: .row(row)))
     }
   }

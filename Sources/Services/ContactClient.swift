@@ -1,5 +1,5 @@
 import Contacts
-import SwiftUI
+import Foundation
 
 nonisolated enum ContactAuthorization: Sendable, Equatable {
   case notDetermined
@@ -49,6 +49,13 @@ nonisolated struct ContactClient: Sendable {
     fetchAvatar: { identifier in
       try await LiveContactStore.shared.fetchAvatar(identifier: identifier)
     })
+
+  /// Contacts that were never shared with the app.
+  static let unavailable = ContactClient(
+    authorizationStatus: { .denied },
+    requestAccess: { .denied },
+    fetchContacts: { _ in [] },
+    fetchAvatar: { _ in nil })
 
   /// The contacts `identifiers` name, by identifier, or none when Contacts can't be read.
   func contacts(withIdentifiers identifiers: [String]) async -> [String: ContactSummary] {
@@ -119,8 +126,4 @@ private actor LiveContactStore {
       keysToFetch: [CNContactThumbnailImageDataKey as CNKeyDescriptor])
     return contact.thumbnailImageData
   }
-}
-
-extension EnvironmentValues {
-  @Entry var contactClient = ContactClient.live
 }

@@ -1,5 +1,6 @@
 import XCTest
 
+@testable import SplitKit
 @testable import open_receipt
 
 final class PaymentMethodsDraftTests: XCTestCase {

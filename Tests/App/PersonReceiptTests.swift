@@ -1,12 +1,13 @@
 import XCTest
 
+@testable import SplitKit
 @testable import open_receipt
 
 @MainActor
 final class PersonReceiptTests: XCTestCase {
   func testOwedIsPersonsShare() throws {
     let sam = Person.fixture(name: "Sam")
-    let draft = ReceiptDraft.fixture(items: ["Sandwich": 6, "Coffee": 4], tax: 1)
+    var draft = ReceiptDraft.fixture(items: ["Sandwich": 6, "Coffee": 4], tax: 1)
     let participant = draft.addPerson(sam)
     draft.items[0].participantIDs = [participant.id]
     draft.items[1].participantIDs = [draft.ownerID]
@@ -19,7 +20,7 @@ final class PersonReceiptTests: XCTestCase {
 
   func testOwedIsNilWhileItemsAreUnassigned() throws {
     let sam = Person.fixture(name: "Sam")
-    let draft = ReceiptDraft.fixture(items: ["Sandwich": 6, "Coffee": 4], tax: 1)
+    var draft = ReceiptDraft.fixture(items: ["Sandwich": 6, "Coffee": 4], tax: 1)
     let participant = draft.addPerson(sam)
     draft.items[0].participantIDs = [participant.id]
 
@@ -31,7 +32,7 @@ final class PersonReceiptTests: XCTestCase {
   func testPersonNotOnReceiptIsLeftOut() {
     let sam = Person.fixture(name: "Sam")
     let alex = Person.fixture(name: "Alex")
-    let draft = ReceiptDraft.fixture(items: ["Sandwich": 6, "Coffee": 4], tax: 1)
+    var draft = ReceiptDraft.fixture(items: ["Sandwich": 6, "Coffee": 4], tax: 1)
     draft.addPerson(alex)
 
     XCTAssertNil(make(draft, person: sam, people: [sam, alex]))
@@ -39,7 +40,7 @@ final class PersonReceiptTests: XCTestCase {
 
   func testLegacyParticipantMatchesByName() {
     let sam = Person.fixture(name: "Sam")
-    let draft = ReceiptDraft.fixture(items: ["Sandwich": 6, "Coffee": 4], tax: 1)
+    var draft = ReceiptDraft.fixture(items: ["Sandwich": 6, "Coffee": 4], tax: 1)
     draft.addManualParticipant(named: "Sam")
     var document = ReceiptDocument.pending(id: draft.id).updating(from: draft)
     document.split?.participants[1].personID = nil
@@ -55,7 +56,7 @@ final class PersonReceiptTests: XCTestCase {
   func testDeletedContactMatchesReaddedPerson() throws {
     let deleted = Person.fixture(name: "Sam", contactIdentifier: "contact-1")
     let readded = Person.fixture(name: "Sam", contactIdentifier: "contact-1")
-    let draft = ReceiptDraft.fixture(items: ["Sandwich": 6, "Coffee": 4], tax: 1)
+    var draft = ReceiptDraft.fixture(items: ["Sandwich": 6, "Coffee": 4], tax: 1)
     let participant = draft.addPerson(deleted)
     draft.items[0].participantIDs = [participant.id]
     draft.items[1].participantIDs = [draft.ownerID]
@@ -67,7 +68,7 @@ final class PersonReceiptTests: XCTestCase {
 
   func testOwedAddsLegacyAndLinkedParticipantsForSamePerson() throws {
     let sam = Person.fixture(name: "Sam")
-    let draft = ReceiptDraft.fixture(items: ["Sandwich": 6, "Coffee": 4], tax: 1)
+    var draft = ReceiptDraft.fixture(items: ["Sandwich": 6, "Coffee": 4], tax: 1)
     let legacy = draft.addManualParticipant(named: "Sam")
     let linked = draft.addPerson(sam)
     draft.items[0].participantIDs = [legacy.id]
@@ -87,7 +88,7 @@ final class PersonReceiptTests: XCTestCase {
 
   func testCurrentUserIsNotMatched() {
     let owner = Person.fixture(name: "Alex", contactIdentifier: "me")
-    let draft = ReceiptDraft.fixture(items: ["Sandwich": 6, "Coffee": 4], tax: 1)
+    var draft = ReceiptDraft.fixture(items: ["Sandwich": 6, "Coffee": 4], tax: 1)
     draft.setOwner(ReceiptOwner(contactIdentifier: "me", displayName: "Alex"))
 
     XCTAssertNil(make(draft, person: owner, people: [owner]))
@@ -95,7 +96,7 @@ final class PersonReceiptTests: XCTestCase {
 
   func testLoadSkipsUnreadAndUnavailableReceipts() async {
     let sam = Person.fixture(name: "Sam")
-    let draft = ReceiptDraft.fixture(items: ["Sandwich": 6, "Coffee": 4], tax: 1)
+    var draft = ReceiptDraft.fixture(items: ["Sandwich": 6, "Coffee": 4], tax: 1)
     draft.addPerson(sam)
     let document = ReceiptDocument.pending(id: draft.id).updating(from: draft)
     let summaries = [
@@ -145,7 +146,7 @@ final class PersonReceiptTests: XCTestCase {
 
   func testSummaryMayIncludeSavedPersonOnReceipt() throws {
     let sam = Person.fixture(name: "Sam")
-    let draft = ReceiptDraft.fixture(items: ["Sandwich": 6, "Coffee": 4], tax: 1)
+    var draft = ReceiptDraft.fixture(items: ["Sandwich": 6, "Coffee": 4], tax: 1)
     draft.addPerson(sam)
     let document = ReceiptDocument.pending(id: draft.id).updating(from: draft)
 
@@ -153,7 +154,7 @@ final class PersonReceiptTests: XCTestCase {
   }
 
   func testSummaryExcludesSavedPersonNotOnReceipt() throws {
-    let draft = ReceiptDraft.fixture(items: ["Sandwich": 6, "Coffee": 4], tax: 1)
+    var draft = ReceiptDraft.fixture(items: ["Sandwich": 6, "Coffee": 4], tax: 1)
     draft.addPerson(.fixture(name: "Alex"))
     let document = ReceiptDocument.pending(id: draft.id).updating(from: draft)
 
@@ -161,7 +162,7 @@ final class PersonReceiptTests: XCTestCase {
   }
 
   func testSummaryMayIncludeReaddedPersonForSameContact() throws {
-    let draft = ReceiptDraft.fixture(items: ["Sandwich": 6, "Coffee": 4], tax: 1)
+    var draft = ReceiptDraft.fixture(items: ["Sandwich": 6, "Coffee": 4], tax: 1)
     draft.addPerson(.fixture(name: "Sam", contactIdentifier: "contact-1"))
     let document = ReceiptDocument.pending(id: draft.id).updating(from: draft)
 
@@ -171,7 +172,7 @@ final class PersonReceiptTests: XCTestCase {
   }
 
   func testSummaryExcludesOwnerContact() throws {
-    let draft = ReceiptDraft.fixture(items: ["Sandwich": 6, "Coffee": 4], tax: 1)
+    var draft = ReceiptDraft.fixture(items: ["Sandwich": 6, "Coffee": 4], tax: 1)
     draft.setOwner(ReceiptOwner(contactIdentifier: "me", displayName: "Alex"))
     let document = ReceiptDocument.pending(id: draft.id).updating(from: draft)
 
@@ -180,7 +181,7 @@ final class PersonReceiptTests: XCTestCase {
   }
 
   func testSummaryMayIncludeAnyoneWithUnlinkedParticipant() throws {
-    let draft = ReceiptDraft.fixture(items: ["Sandwich": 6, "Coffee": 4], tax: 1)
+    var draft = ReceiptDraft.fixture(items: ["Sandwich": 6, "Coffee": 4], tax: 1)
     draft.addManualParticipant(named: "Sam")
     var document = ReceiptDocument.pending(id: draft.id).updating(from: draft)
     document.split?.participants[1].personID = nil

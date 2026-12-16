@@ -1,3 +1,4 @@
+import SplitKit
 import SwiftUI
 
 /// A receipt's photos beside it while it's edited, on a display wide enough for both, so what was
@@ -6,7 +7,7 @@ struct ReceiptPhotosPane: View {
   let receiptID: UUID
   let pages: [ReceiptDocument.Page]
   @State private var images: [ReceiptDocument.Page.ID: UIImage] = [:]
-  @Environment(\.receiptStorageClient) private var storage
+  @Environment(AppServices.self) private var services
 
   var body: some View {
     TabView {
@@ -29,7 +30,7 @@ struct ReceiptPhotosPane: View {
   }
 
   private func loadImages() async {
-    guard let urls = try? await storage.pageURLs(receiptID) else { return }
+    guard let urls = try? await services.receipts.pageURLs(receiptID) else { return }
     let urlsByFilename = Dictionary(
       urls.map { ($0.lastPathComponent, $0) }, uniquingKeysWith: { first, _ in first })
     for page in pages where images[page.id] == nil {

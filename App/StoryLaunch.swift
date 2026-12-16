@@ -59,7 +59,7 @@ import ReceiptKit
     }
 
     var services: AppServices {
-      AppServices(parsing: parsingClient, contacts: .unavailable)
+      AppServices(receipts: .live, people: .live, contacts: .unavailable, parsing: parsingClient)
     }
 
     /// Returns each read in turn, streaming receipts quickly the way a live read writes them.
@@ -149,14 +149,5 @@ import ReceiptKit
 
   enum StoryLaunchError: Error {
     case unknownError(String)
-  }
-
-  extension ContactClient {
-    /// Contacts that were never shared with the app.
-    static let unavailable = ContactClient(
-      authorizationStatus: { .denied },
-      requestAccess: { .denied },
-      fetchContacts: { _ in [] },
-      fetchAvatar: { _ in nil })
   }
 #endif

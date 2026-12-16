@@ -1,3 +1,4 @@
+import SplitKit
 import SwiftUI
 
 struct PeopleView: View {
@@ -5,9 +6,8 @@ struct PeopleView: View {
   @State private var haptic = HapticEvent()
   @State private var pendingDeletion: Person?
   @State private var hasAdoptedContactDefaults = false
-  @AppStorage(PaymentSettings.defaultMethodKey) private var defaultPaymentMethod =
-    PaymentSettings.initialDefaultMethod
-  @Environment(\.contactClient) private var contactClient
+  @AppStorage(Settings.defaultPaymentMethod) private var defaultPaymentMethod
+  @Environment(AppServices.self) private var services
 
   init(storage: PeopleFileStorage) {
     model = SavedPeopleModel(storage: storage)
@@ -32,7 +32,7 @@ struct PeopleView: View {
       // Coming back from a person reloads them, but contacts only need checking once.
       guard !hasAdoptedContactDefaults else { return }
       hasAdoptedContactDefaults = true
-      await model.adoptContactPaymentDefaults(from: contactClient)
+      await model.adoptContactPaymentDefaults(from: services.contacts)
     }
     .confirmationDialog(
       "Delete \(pendingDeletion?.displayName ?? "Person")?",
@@ -56,7 +56,7 @@ struct PeopleView: View {
     Section {
       NavigationLink {
         OwnerContactPicker(
-          contactClient: contactClient,
+          contactClient: services.contacts,
           selectedIdentifier: model.owner?.contactIdentifier
         ) { contact in
           Task { await model.setOwner(contact.map(ReceiptOwner.init)) }

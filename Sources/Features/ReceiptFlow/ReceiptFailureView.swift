@@ -1,3 +1,4 @@
+import SplitKit
 import SwiftUI
 
 /// A receipt that couldn't be read or hasn't been read yet. Reading again waits while the reading
@@ -99,11 +100,14 @@ struct ReceiptFailureView: View {
 
   /// Whether trying again sends the scan to the model.
   private func reads(_ retry: ReceiptFlowModel.Phase) -> Bool {
-    retry.kind == .preparingRead || retry.kind == .recognizing
+    switch retry {
+    case .preparingRead, .recognizing: true
+    default: false
+    }
   }
 
   private func retryTitle(_ retry: ReceiptFlowModel.Phase) -> String {
-    retry.kind == .preparingRead ? "Read Receipt" : "Try Again"
+    if case .preparingRead = retry { "Read Receipt" } else { "Try Again" }
   }
 
   private var readingNote: String? {

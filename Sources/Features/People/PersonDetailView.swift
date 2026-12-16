@@ -1,3 +1,5 @@
+import ReceiptKit
+import SplitKit
 import SwiftUI
 
 struct PersonDetailView: View {
@@ -37,11 +39,8 @@ struct PersonDetailView: View {
   @State private var expandedMethod: PaymentMethod?
   @State private var receipts: [PersonReceipt] = []
   @FocusState private var focusedField: Field?
-  @AppStorage(PaymentSettings.defaultMethodKey) private var globalDefaultMethod =
-    PaymentSettings.initialDefaultMethod
-  @Environment(\.contactClient) private var contactClient
-  @Environment(\.receiptStorageClient) private var receiptStorage
-  @Environment(\.peopleStorage) private var peopleStorage
+  @AppStorage(Settings.defaultPaymentMethod) private var globalDefaultMethod
+  @Environment(AppServices.self) private var services
   @Environment(ReceiptLibraryModel.self) private var library
   @Environment(ReceiptRecognitionCenter.self) private var recognitions
   @Environment(ContactPhotos.self) private var photos: ContactPhotos?
@@ -365,10 +364,10 @@ struct PersonDetailView: View {
 
   private func loadContact() async {
     guard let identifier = person.contactIdentifier,
-      contactClient.authorizationStatus().canReadContacts
+      services.contacts.authorizationStatus().canReadContacts
     else { return }
     await photos?.load(identifier)
-    guard let loadedContact = try? await contactClient.fetchContacts([identifier]).first
+    guard let loadedContact = try? await services.contacts.fetchContacts([identifier]).first
     else { return }
     contact = loadedContact
     paymentMethods.suggest(from: loadedContact, unlessSetIn: person.paymentMethods)
@@ -377,12 +376,12 @@ struct PersonDetailView: View {
   /// Reloads whenever the library does, so edits made in an opened receipt show on return.
   private func loadReceipts() async {
     guard showsReceipts else { return }
-    let people = (try? await peopleStorage.list()) ?? [savedPerson]
+    let people = (try? await services.people.list()) ?? [savedPerson]
     let loaded = await PersonReceipt.load(
       for: savedPerson,
       in: library.receipts,
       people: people,
-      storage: receiptStorage)
+      storage: services.receipts)
     guard !Task.isCancelled else { return }
     withAnimation(.smooth(duration: 0.3)) { receipts = loaded }
   }

@@ -1,4 +1,5 @@
 import ContactsUI
+import SplitKit
 import SwiftUI
 
 /// Lists contacts so the person using the app can choose their own card. Choosing "Me" clears it.

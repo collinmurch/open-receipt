@@ -26,10 +26,12 @@ targets:
     type: application
     platform: iOS
     sources:
-      # The engine is linked as ReceiptKit, so the app only sees its public API.
+      # The reading engine and the splitting rules are linked as ReceiptKit and SplitKit, so the
+      # app only sees their public API.
       - path: Sources
         excludes:
-          - "ReceiptCore"
+          - "ReceiptKit"
+          - "SplitKit"
           - "**/.claude"
           - "**/.cc-writes"
           - "**/.codex"
@@ -49,6 +51,7 @@ targets:
           - "**/CLAUDE.md"
     dependencies:
       - target: ReceiptKit
+      - target: SplitKit
       - sdk: BackgroundTasks.framework
       - sdk: Contacts.framework
       - sdk: ContactsUI.framework
@@ -94,6 +97,8 @@ targets:
           - "**/AGENTS.md"
           - "**/CLAUDE.md"
       - path: Tests/ReceiptKit
+        excludes: *agentExcludes
+      - path: Tests/SplitKit
         excludes: *agentExcludes
     dependencies:
       - target: open-receipt
@@ -142,13 +147,32 @@ targets:
     type: framework
     supportedDestinations: [iOS, macOS]
     sources:
-      - path: Sources/ReceiptCore
+      - path: Sources/ReceiptKit
         group: Sources
         excludes: *agentExcludes
     settings:
       base:
         PRODUCT_NAME: ReceiptKit
         PRODUCT_BUNDLE_IDENTIFIER: com.collinmurch.open-receipt.ReceiptKit
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_STYLE: Automatic
+
+  # The rules for splitting a receipt: its draft, how its amounts balance, and who owes what.
+  SplitKit:
+    type: framework
+    platform: iOS
+    sources:
+      - path: Sources/SplitKit
+        group: Sources
+        excludes: *agentExcludes
+    dependencies:
+      - target: ReceiptKit
+        link: true
+        embed: false
+    settings:
+      base:
+        PRODUCT_NAME: SplitKit
+        PRODUCT_BUNDLE_IDENTIFIER: com.collinmurch.open-receipt.SplitKit
         GENERATE_INFOPLIST_FILE: YES
         CODE_SIGN_STYLE: Automatic
 

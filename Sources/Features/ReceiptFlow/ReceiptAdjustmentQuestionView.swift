@@ -1,11 +1,12 @@
 import ReceiptKit
+import SplitKit
 import SwiftUI
 
 /// Asks about tax or tip that a read didn't find, before the receipt is split. A segmented
 /// control offers the usual answers and a custom amount or percentage, shown in a row like the
 /// one the receipt edits it in.
 struct ReceiptAdjustmentQuestionView: View {
-  @Bindable var draft: ReceiptDraft
+  @Bindable var editor: ReceiptEditor
   /// Tax or tip, the only adjustments asked about.
   let adjustment: ReceiptTotalAdjustment
   let pages: ReceiptPagesEditor
@@ -18,13 +19,13 @@ struct ReceiptAdjustmentQuestionView: View {
   @FocusState private var focusedField: ReceiptAmountField?
   @Environment(\.colorScheme) private var colorScheme
 
-  init(draft: ReceiptDraft, adjustment: ReceiptTotalAdjustment, pages: ReceiptPagesEditor) {
-    self.draft = draft
+  init(editor: ReceiptEditor, adjustment: ReceiptTotalAdjustment, pages: ReceiptPagesEditor) {
+    self.editor = editor
     self.adjustment = adjustment
     self.pages = pages
-    let presets = Self.presets(for: adjustment, in: draft)
+    let presets = Self.presets(for: adjustment, in: editor.draft)
     self.presets = presets
-    impliedTip = adjustment == .tip ? draft.impliedTip : nil
+    impliedTip = adjustment == .tip ? editor.draft.impliedTip : nil
     if let impliedTip {
       let preset = presets.first { $0.amount == impliedTip }
       _choice = State(initialValue: preset.map(AdjustmentChoice.preset) ?? .custom)
@@ -61,10 +62,11 @@ struct ReceiptAdjustmentQuestionView: View {
       }
     }
     .sheet(isPresented: $isPagesPresented) {
-      ReceiptPagesView(receiptID: draft.id, editor: pages, style: draft.backgroundStyle)
+      ReceiptPagesView(
+        receiptID: editor.draft.id, editor: pages, style: editor.draft.backgroundStyle)
     }
-    .tint(draft.backgroundStyle.accentColor(for: colorScheme))
-    .navigationTitle(draft.merchantName.merchantTitle)
+    .tint(editor.draft.backgroundStyle.accentColor(for: colorScheme))
+    .navigationTitle(editor.draft.merchantName.merchantTitle)
     .navigationBarTitleDisplayMode(.inline)
   }
 
@@ -156,7 +158,7 @@ struct ReceiptAdjustmentQuestionView: View {
   private var skipButton: some View {
     Button {
       focusedField = nil
-      draft.stopAsking(about: adjustment)
+      editor.draft.stopAsking(about: adjustment)
     } label: {
       GlassActionLabel(title: "Skip", systemImage: "chevron.forward")
         .foregroundStyle(.tint)
@@ -168,13 +170,13 @@ struct ReceiptAdjustmentQuestionView: View {
     ReceiptActionButton(
       title: "Add \(adjustment.title)",
       systemImage: "checkmark",
-      tint: draft.backgroundStyle.prominentColor
+      tint: editor.draft.backgroundStyle.prominentColor
     ) {
       focusedField = nil
       if adjustment == .tip, let percentage = choice.percentage {
-        draft.confirmTip(percentage: percentage)
+        editor.draft.confirmTip(percentage: percentage)
       } else {
-        draft.confirm(adjustment, amount: amount)
+        editor.draft.confirm(adjustment, amount: amount)
       }
     }
     .disabled(amount <= 0)
@@ -194,11 +196,11 @@ struct ReceiptAdjustmentQuestionView: View {
       return "The total is \(formatted(amount)) more than the items."
     }
     if adjustment == .tip {
-      return draft.tipCaption(for: amount, percentage: choice.percentage).map {
+      return editor.draft.tipCaption(for: amount, percentage: choice.percentage).map {
         "\(formatted(amount)) is \($0)."
       }
     }
-    let base = draft.itemsTotal
+    let base = editor.draft.itemsTotal
     guard base > 0, amount > 0 else { return nil }
     let percentage = (amount.fraction(of: base) * 100).formatted(
       .percent.scale(1).precision(.fractionLength(0...1)))
@@ -214,7 +216,7 @@ struct ReceiptAdjustmentQuestionView: View {
       return "This receipt doesn’t show any tax. Add it so it’s split with everything else."
     }
     guard let impliedTip else { return "Add a tip so it’s split along with the bill." }
-    let parts = draft.adjustments.contains(.tax) ? "subtotal and tax" : "subtotal"
+    let parts = editor.draft.adjustments.contains(.tax) ? "subtotal and tax" : "subtotal"
     let gap = formatted(impliedTip)
     return "The total is \(gap) more than the \(parts), so that’s filled in as the tip."
   }
@@ -224,7 +226,7 @@ struct ReceiptAdjustmentQuestionView: View {
   }
 
   private var currency: String {
-    draft.displayCurrency
+    editor.draft.displayCurrency
   }
 
   private func formatted(_ amount: Money) -> String {

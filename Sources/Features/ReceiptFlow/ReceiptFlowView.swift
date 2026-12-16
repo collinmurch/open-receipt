@@ -4,14 +4,14 @@ struct ReceiptFlowView: View {
   @State private var model: ReceiptFlowModel
   @State private var motion: ReceiptBackgroundMotion
   @Environment(\.dismiss) private var dismiss
-  @Environment(\.receiptStorageClient) private var storage
-  @Environment(\.peopleStorage) private var peopleStorage
   @Environment(\.receiptLibraryRefresh) private var refreshLibrary
   @Environment(\.scenePhase) private var scenePhase
-  @Environment(ReceiptRecognitionCenter.self) private var recognitions
+  private let recognitions: ReceiptRecognitionCenter
 
-  init(input: ReceiptFlowInput) {
-    _model = State(initialValue: ReceiptFlowModel(input: input))
+  init(input: ReceiptFlowInput, services: AppServices, recognitions: ReceiptRecognitionCenter) {
+    self.recognitions = recognitions
+    _model = State(
+      initialValue: ReceiptFlowModel(input: input, services: services, recognitions: recognitions))
     _motion = State(initialValue: ReceiptBackgroundMotion(seed: input.id))
   }
 
@@ -19,28 +19,18 @@ struct ReceiptFlowView: View {
     content
       .background { background }
       .environment(\.receiptBackgroundMotion, motion)
-      .sensoryFeedback(trigger: model.phase.kind) { oldKind, newKind in
-        switch (oldKind, newKind) {
-        case (.recognizing, .reviewing): .success
-        // A read that stops at the reading limit waits rather than fails.
-        case (.recognizing, .failed): model.failure?.isError == true ? .error : .warning
-        case (_, .failed): model.failure?.isError == true ? .error : nil
-        default: nil
-        }
-      }
-      .task(id: model.workID) {
-        await model.performWork(using: recognitions, storage: storage, owner: owner)
-      }
+      .haptics(model.haptic)
+      .task(id: model.workID) { await model.performWork() }
       .onChange(of: recognitions.recognition(for: model.receiptID) != nil) { _, isReading in
-        if isReading { model.joinActiveRecognition(from: recognitions) }
+        if isReading { model.joinActiveRecognition() }
       }
       .onChange(of: scenePhase) { _, phase in
         guard phase != .active else { return }
-        Task { await model.flush(storage: storage) }
+        Task { await model.flush() }
       }
       .onDisappear {
         Task {
-          await model.flush(storage: storage)
+          await model.flush()
           refreshLibrary()
         }
       }
@@ -51,9 +41,9 @@ struct ReceiptFlowView: View {
           set: { if $0 == nil { model.clearSaveError() } })
       ) {
         Button("Retry") {
-          Task { await model.flush(storage: storage) }
+          Task { await model.flush() }
         }
-        if model.reviewingDraft != nil {
+        if model.editor != nil {
           Button("Close Without Latest Changes", role: .destructive) {
             dismiss()
           }
@@ -72,40 +62,40 @@ struct ReceiptFlowView: View {
       ReceiptFlowPlaceholder(title: "Preparing Photos")
 
     case .recognizing(let recognition):
-      ReceiptRecognitionView(recognition: recognition, onEnterManually: stopReading)
+      ReceiptRecognitionView(recognition: recognition) {
+        Task { await model.stopReadingAndEnterManually() }
+      }
 
-    case .reviewing(let draft):
+    case .reviewing(let editor):
       Group {
-        if let adjustment = draft.unconfirmedAdjustments.first {
+        if let adjustment = editor.draft.unconfirmedAdjustments.first {
           ReceiptAdjustmentQuestionView(
-            draft: draft, adjustment: adjustment, pages: pagesEditor
+            editor: editor, adjustment: adjustment, pages: pagesEditor
           )
           .id(adjustment)
           .transition(.push(from: .trailing))
         } else {
           ReceiptReviewView(
-            draft: draft,
+            editor: editor,
             showsSampleNotice: recognitions.usesSampleData && !model.pages.isEmpty,
             pages: pagesEditor,
             startsInEditing: model.startsInEditing,
-            onFlush: { await model.flush(storage: storage) }
+            onFlush: { await model.flush() }
           )
           .transition(.push(from: .trailing))
         }
       }
-      .animation(.settle, value: draft.unconfirmedAdjustments)
+      .animation(.settle, value: editor.draft.unconfirmedAdjustments)
       .background {
-        ReceiptAutosave(draft: draft) {
-          await model.autosave(storage: storage)
-        }
+        ReceiptAutosave(editor: editor, save: model.autosave)
       }
 
     case .failed(let failure):
       ReceiptFailureView(
         failure: failure,
         backgroundStyle: model.backgroundStyle,
-        onRetry: { model.retry(using: recognitions) },
-        onEnterManually: enterManually)
+        onRetry: model.retry,
+        onEnterManually: { Task { await model.enterManually() } })
     }
   }
 
@@ -120,43 +110,26 @@ struct ReceiptFlowView: View {
     }
   }
 
-  /// The contact new receipts start with as the person using the app.
-  private var owner: @Sendable () async -> ReceiptOwner? {
-    let peopleStorage = peopleStorage
-    return { try? await peopleStorage.owner() }
-  }
-
-  private func enterManually() {
-    Task { await model.enterManually(storage: storage, owner: owner) }
-  }
-
-  private func stopReading() {
-    Task {
-      await model.stopReadingAndEnterManually(
-        using: recognitions, storage: storage, owner: owner)
-    }
-  }
-
   private var pagesEditor: ReceiptPagesEditor {
     ReceiptPagesEditor(
       pages: model.pages,
       needsRescan: model.needsRescan,
-      add: { try await model.addPages($0, storage: storage) },
-      delete: { try await model.deletePage($0, storage: storage) },
-      reorder: { try await model.reorderPages($0, storage: storage) },
+      add: model.addPages,
+      delete: model.deletePage,
+      reorder: model.reorderPages,
       rescan: model.rescan)
   }
 }
 
-/// Saves a draft shortly after each durable change. It is its own view so edits redraw only it,
-/// not the receipt around it.
+/// Saves the receipt shortly after each change. It is its own view so edits redraw only it, not
+/// the receipt around it.
 private struct ReceiptAutosave: View {
-  let draft: ReceiptDraft
+  let editor: ReceiptEditor
   let save: () async -> Void
 
   var body: some View {
     Color.clear
-      .task(id: draft.persistenceRevision) { await save() }
+      .task(id: editor.draft) { await save() }
   }
 }
 
@@ -178,7 +151,7 @@ private struct ReceiptFlowPlaceholder: View {
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .task {
-      try? await Task.sleep(for: .milliseconds(400))
+      guard await Task.pause(for: .milliseconds(400)) else { return }
       withAnimation(.smooth) { showsProgress = true }
     }
   }

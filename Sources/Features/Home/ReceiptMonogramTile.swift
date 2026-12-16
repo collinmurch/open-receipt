@@ -1,3 +1,4 @@
+import SplitKit
 import SwiftUI
 
 /// A small rounded tile carrying a receipt's theme, the only place its color appears in the library.
