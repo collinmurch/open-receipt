@@ -39,7 +39,7 @@ struct PaymentRequestTests {
   }
 
   @Test func venmoRequiresUSD() {
-    #expect(reason(currency: "EUR") == "Venmo requests require a USD receipt.")
+    #expect(reason(currency: "EUR") == "Venmo requires a USD receipt.")
   }
 
   @Test func cashAppRequiresUSD() {
@@ -79,6 +79,56 @@ struct PaymentRequestTests {
 
   @Test func negativeShareSaysOwnerOwesThem() {
     #expect(reason(amount: -2.5) == "You owe Sam $2.50.")
+  }
+
+  @Test func paymentTitleNamesWhoIsPaid() throws {
+    #expect(try #require(request(.payment(payee: "Sam Lee"))).title == "Pay Sam $12.50")
+  }
+
+  @Test func cashAppPaymentTitleNamesWhoIsPaid() throws {
+    let request = try #require(
+      self.request(.payment(payee: "Sam"), destination: .cashApp(.init(cashtag: "sam"))))
+
+    #expect(request.title == "Pay Sam $12.50")
+  }
+
+  @Test func venmoPaymentPaysRatherThanCharges() throws {
+    let request = try #require(self.request(.payment(payee: "Sam")))
+    guard case .openURL(let url) = request.action else {
+      Issue.record("Expected a URL")
+      return
+    }
+    let components = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
+
+    #expect(queryValue("txn", in: components) == "pay")
+    #expect(queryValue("recipients", in: components) == "sam")
+    #expect(queryValue("amount", in: components) == "12.50")
+  }
+
+  @Test func iMessagePaymentSaysWhatIsOwedWithoutPromisingToPay() throws {
+    let request = try #require(
+      self.request(
+        .payment(payee: "Sam"),
+        destination: .iMessage(.init(kind: .phoneNumber, value: "6468639557"))))
+    guard case .compose(_, let body) = request.action else {
+      Issue.record("Expected a message")
+      return
+    }
+
+    #expect(request.title == "Message Sam")
+    #expect(body == "I owe you $12.50. Open Receipt split for: Cafe")
+  }
+
+  @Test func venmoPaymentRequiresUSD() {
+    #expect(reason(.payment(payee: "Sam"), currency: "EUR") == "Venmo requires a USD receipt.")
+  }
+
+  @Test func zeroShareHasNothingToPay() {
+    #expect(reason(.payment(payee: "Sam"), amount: 0) == "Nothing to pay Sam.")
+  }
+
+  @Test func negativeShareSaysPayerOwesOwner() {
+    #expect(reason(.payment(payee: "Sam"), amount: -2.5) == "Sam owes you $2.50.")
   }
 
   @Test func venmoTitleNamesAmount() throws {
@@ -260,11 +310,13 @@ struct PaymentRequestTests {
   }
 
   private func state(
+    _ direction: PaymentRequest.Direction = .request,
     destination: PaymentDestination? = .venmo(.init(kind: .username, value: "sam")),
     currency: String = "USD",
     amount: Money = 12.5
   ) -> PaymentRequestState {
     PaymentRequestState(
+      direction,
       share: ReceiptParticipantShare(
         participant: ReceiptParticipant(id: UUID(), source: .manual, displayName: "Sam"),
         items: [],
@@ -277,23 +329,26 @@ struct PaymentRequestTests {
   }
 
   private func request(
+    _ direction: PaymentRequest.Direction = .request,
     destination: PaymentDestination? = .venmo(.init(kind: .username, value: "sam")),
     currency: String = "USD"
   ) -> PaymentRequest? {
-    guard case .ready(let request) = state(destination: destination, currency: currency) else {
+    guard case .ready(let request) = state(direction, destination: destination, currency: currency)
+    else {
       return nil
     }
     return request
   }
 
   private func reason(
+    _ direction: PaymentRequest.Direction = .request,
     destination: PaymentDestination? = .venmo(.init(kind: .username, value: "sam")),
     currency: String = "USD",
     amount: Money = 12.5
   ) -> String? {
     guard
       case .unavailable(let reason) = state(
-        destination: destination, currency: currency, amount: amount)
+        direction, destination: destination, currency: currency, amount: amount)
     else { return nil }
     return reason
   }

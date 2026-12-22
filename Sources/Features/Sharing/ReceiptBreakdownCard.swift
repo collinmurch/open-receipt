@@ -20,7 +20,10 @@ struct ReceiptBreakdownCard: View {
     .padding(.horizontal, 22)
     .padding(.top, 28)
     .padding(.bottom, 18)
-    .background { backdrop }
+    .background {
+      // Past the card's edges, so an image a fraction of a pixel taller has no uncovered row.
+      backdrop.padding(-1)
+    }
   }
 
   private var footer: some View {
@@ -142,8 +145,13 @@ private struct PersonBreakdown: View {
     }
 
     PerforationLine()
-    BreakdownTotal(
-      title: "Total", amount: share.total, currency: breakdown.currency, accent: accent)
+    BreakdownTotal(amount: share.total, currency: breakdown.currency, accent: accent)
+    if let name = breakdown.otherPayerName {
+      Text("Paid by \(name)")
+        .font(.footnote)
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+    }
   }
 
   /// A share of a whole amount, such as "25% of $48.00", or `nil` for all of it.
@@ -162,8 +170,7 @@ private struct GroupBreakdown: View {
   var body: some View {
     let colors = shareColors
 
-    BreakdownTotal(
-      title: "Total", amount: breakdown.total, currency: breakdown.currency, accent: accent)
+    BreakdownTotal(amount: breakdown.total, currency: breakdown.currency, accent: accent)
 
     ShareBar(fractions: fractions, colors: colors)
 
@@ -201,14 +208,7 @@ private struct GroupBreakdown: View {
         HStack(spacing: 6) {
           Text(share.participant.displayName)
             .font(.subheadline.weight(.semibold))
-          if share.participant.source.isCurrentUser {
-            Text("Paid")
-              .font(.caption2.weight(.semibold))
-              .foregroundStyle(accent)
-              .padding(.horizontal, 6)
-              .padding(.vertical, 1)
-              .background(accent.opacity(0.12), in: .capsule)
-          }
+          if share.id == breakdown.payer?.id { PaidBadge(style: accent) }
         }
         Text(share.itemCountText)
           .font(.caption)
@@ -266,14 +266,13 @@ private struct BreakdownLine: View {
 }
 
 private struct BreakdownTotal: View {
-  let title: String
   let amount: Money
   let currency: String
   let accent: Color
 
   var body: some View {
     HStack(alignment: .firstTextBaseline) {
-      Text(title)
+      Text("Total")
         .font(.headline)
       Spacer(minLength: 12)
       Text(amount.decimal, format: .currency(code: currency))

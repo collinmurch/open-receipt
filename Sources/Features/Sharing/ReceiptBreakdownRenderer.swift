@@ -15,14 +15,8 @@ enum ReceiptBreakdownRenderer {
   }()
 
   /// The breakdown's card, drawn once and reused.
-  @discardableResult
   static func image(for breakdown: ReceiptBreakdown) -> UIImage? {
     drawing(for: breakdown).image
-  }
-
-  /// The breakdown's card encoded as a PNG.
-  static func pngData(for breakdown: ReceiptBreakdown) async -> Data? {
-    await png(for: breakdown).value
   }
 
   /// Starts encoding the breakdown's card as a PNG, so several started together encode side by
@@ -62,6 +56,9 @@ enum ReceiptBreakdownRenderer {
     let renderer = ImageRenderer(
       content: ReceiptBreakdownCard(breakdown: breakdown)
         .frame(width: width)
+        // The image's height is rounded, and a card given slightly less than it needs would shrink
+        // its smaller lines, ending short of the image's edges and leaving them black.
+        .fixedSize(horizontal: false, vertical: true)
         .environment(\.colorScheme, .light)
         .environment(\.dynamicTypeSize, .large))
     renderer.proposedSize = ProposedViewSize(width: width, height: nil)

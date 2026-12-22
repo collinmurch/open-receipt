@@ -20,6 +20,7 @@ nonisolated struct ReceiptBreakdown: Equatable, Sendable {
   /// The appearance the sender sees the receipt in, so the card's accent matches their tint.
   let accentScheme: ColorScheme
   let content: Content
+  let payer: ReceiptParticipant?
   /// The contact photos of the people it shows, captured because the card is drawn at once.
   var photos: [ReceiptParticipant.ID: Data] = [:]
 
@@ -44,12 +45,19 @@ nonisolated struct ReceiptBreakdown: Equatable, Sendable {
   /// The text sent with the breakdown when it is messaged.
   var messageBody: String {
     let amount = total.formatted(.currency(code: currency))
-    switch content {
-    case .person:
-      return "Here’s your share of \(merchantTitle): \(amount)."
-    case .group:
-      return "Here’s how we split \(merchantTitle): \(amount) total."
-    }
+    let split =
+      switch content {
+      case .person: "Here’s your share of \(merchantTitle): \(amount)."
+      case .group: "Here’s how we split \(merchantTitle): \(amount) total."
+      }
+    return otherPayerName.map { "\(split) \($0) paid." } ?? split
+  }
+
+  /// Who paid, when it wasn't the sender. A breakdown the sender paid for speaks for itself, and
+  /// may only know them as "Me".
+  var otherPayerName: String? {
+    guard let payer, !payer.source.isCurrentUser else { return nil }
+    return payer.displayName
   }
 
   var total: Money {
@@ -99,7 +107,8 @@ extension ReceiptDraft {
       adjustmentMethod: adjustmentSplitMethod,
       style: backgroundStyle,
       accentScheme: accentScheme,
-      content: content)
+      content: content,
+      payer: payer)
     if let photos {
       for share in breakdown.shares {
         breakdown.photos[share.id] = photos[share.participant.source.contactIdentifier]
@@ -112,7 +121,7 @@ extension ReceiptDraft {
 nonisolated extension ReceiptBreakdown: Transferable {
   static var transferRepresentation: some TransferRepresentation {
     DataRepresentation(exportedContentType: .png) { breakdown in
-      try await ReceiptBreakdownRenderer.pngData(for: breakdown).orThrow()
+      try await ReceiptBreakdownRenderer.png(for: breakdown).value.orThrow()
     }
     .suggestedFileName { $0.fileName }
     DataRepresentation(exportedContentType: .pdf) { breakdown in

@@ -30,11 +30,9 @@ struct ReceiptPhotosPane: View {
   }
 
   private func loadImages() async {
-    guard let urls = try? await services.receipts.pageURLs(receiptID) else { return }
-    let urlsByFilename = Dictionary(
-      urls.map { ($0.lastPathComponent, $0) }, uniquingKeysWith: { first, _ in first })
+    guard let urls = try? await services.receipts.pageURLs(of: pages, in: receiptID) else { return }
     for page in pages where images[page.id] == nil {
-      guard let url = urlsByFilename[URL(filePath: page.file).lastPathComponent] else { continue }
+      guard let url = urls[page.id] else { continue }
       images[page.id] = await Self.image(at: url)
     }
   }

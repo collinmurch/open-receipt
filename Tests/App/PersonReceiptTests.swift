@@ -15,7 +15,7 @@ struct PersonReceiptTests {
 
     let receipt = try #require(make(draft, person: sam, people: [sam]))
 
-    #expect(receipt.owed ?? 0 == 6.6)
+    #expect(receipt.standing == .owesYou(6.6))
     #expect(receipt.currency == "USD")
   }
 
@@ -27,7 +27,48 @@ struct PersonReceiptTests {
 
     let receipt = try #require(make(draft, person: sam, people: [sam]))
 
-    #expect(receipt.owed == nil)
+    #expect(receipt.standing == nil)
+  }
+
+  @Test func youOweThePersonWhoPaidYourShare() throws {
+    let (draft, sam, _) = makeSplit(paidBySam: true)
+
+    #expect(try #require(make(draft, person: sam, people: [sam])).standing == .youOwe(4))
+  }
+
+  @Test func othersOweThePersonWhoPaid() throws {
+    let (draft, sam, alex) = makeSplit(paidBySam: true)
+
+    let receipt = try #require(make(draft, person: alex, people: [sam, alex]))
+
+    #expect(receipt.standing == .owesPayer(9, payer: "Sam"))
+  }
+
+  @Test func othersOweYouWhenYouPaid() throws {
+    let (draft, sam, alex) = makeSplit(paidBySam: false)
+
+    #expect(
+      try #require(make(draft, person: alex, people: [sam, alex])).standing == .owesYou(9))
+  }
+
+  @Test func youOweSomeoneWhoseShareIsNegative() throws {
+    let sam = Person.fixture(name: "Sam")
+    var draft = ReceiptDraft.fixture(items: ["Coffee": 10, "Refund": -4])
+    let participant = draft.addPerson(sam)
+    draft.items[0].participantIDs = [draft.ownerID]
+    draft.items[1].participantIDs = [participant.id]
+
+    #expect(try #require(make(draft, person: sam, people: [sam])).standing == .youOwe(4))
+  }
+
+  @Test func youOweNothingWhenYouHadNothingAndTheyPaid() throws {
+    let sam = Person.fixture(name: "Sam")
+    var draft = ReceiptDraft.fixture(items: ["Coffee": 10])
+    let participant = draft.addPerson(sam)
+    draft.items[0].participantIDs = [participant.id]
+    draft.setPayer(participant.id)
+
+    #expect(try #require(make(draft, person: sam, people: [sam])).standing == .owesYou(0))
   }
 
   @Test func personNotOnReceiptIsLeftOut() {
@@ -64,7 +105,7 @@ struct PersonReceiptTests {
 
     let receipt = try #require(make(draft, person: readded, people: [readded]))
 
-    #expect(receipt.owed ?? 0 == 6.6)
+    #expect(receipt.standing == .owesYou(6.6))
   }
 
   @Test func owedAddsLegacyAndLinkedParticipantsForSamePerson() throws {
@@ -84,7 +125,7 @@ struct PersonReceiptTests {
         person: sam,
         people: [sam]))
 
-    #expect(receipt.owed ?? 0 == 11)
+    #expect(receipt.standing == .owesYou(11))
   }
 
   @Test func currentUserIsNotMatched() {
@@ -188,6 +229,18 @@ struct PersonReceiptTests {
     document.split?.participants[1].personID = nil
 
     #expect(try ReceiptSummary(document).mayInclude(.fixture(name: "Sam")))
+  }
+
+  /// A receipt where the owner had $4, Sam $6, and Alex $9.
+  private func makeSplit(paidBySam: Bool) -> (draft: ReceiptDraft, sam: Person, alex: Person) {
+    let sam = Person.fixture(name: "Sam")
+    let alex = Person.fixture(name: "Alex")
+    var draft = ReceiptDraft.fixture(items: ["Coffee": 4, "Sandwich": 6, "Lunch": 9])
+    draft.items[0].participantIDs = [draft.ownerID]
+    draft.items[1].participantIDs = [draft.addPerson(sam).id]
+    draft.items[2].participantIDs = [draft.addPerson(alex).id]
+    if paidBySam { draft.setPayer(draft.participant(forPersonID: sam.id)?.id) }
+    return (draft, sam, alex)
   }
 
   private func make(_ draft: ReceiptDraft, person: Person, people: [Person]) -> PersonReceipt? {

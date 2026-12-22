@@ -80,13 +80,17 @@ struct ReceiptPersonView: View {
     let soleItemCount = editor.draft.items.count(where: { $0.participantIDs == [participant.id] })
     var consequences: [String] = []
     if soleItemCount > 0 {
-      consequences.append(
-        soleItemCount == 1
-          ? "1 item only they had will need to be assigned again."
-          : "\(soleItemCount) items only they had will need to be assigned again.")
+      let items = String(inflecting: "^[\(soleItemCount) item](inflect: true)")
+      consequences.append("\(items) only they had will need to be assigned again.")
+    }
+    if editor.draft.payerID == participant.id {
+      consequences.append("They paid, so the receipt will say you did instead.")
     }
     if participant.lastRequestedAt != nil {
       consequences.append("You’ve already sent them a request.")
+    }
+    if participant.lastPaidAt != nil {
+      consequences.append("You’ve already opened a payment to them.")
     }
     return consequences.isEmpty ? nil : consequences.joined(separator: " ")
   }

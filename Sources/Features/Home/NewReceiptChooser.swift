@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A way to start a new receipt.
+/// A way to start a new receipt, the main one first.
 enum NewReceiptSource: CaseIterable {
   case scan
   case importPhotos
@@ -50,7 +50,7 @@ struct NewReceiptChooser: View {
   private static let presentAnimation = Animation.spring(duration: 0.5, bounce: 0.22)
   private static let dropAnimation = Animation.smooth(duration: 0.28)
   private static let fadeAnimation = Animation.easeOut(duration: 0.15)
-  private static let sources: [NewReceiptSource] = [.create, .importPhotos, .scan]
+  private static let sources = Array(NewReceiptSource.allCases.reversed())
 
   let phase: NewReceiptChooserPhase
   let onChoose: (NewReceiptSource) -> Void

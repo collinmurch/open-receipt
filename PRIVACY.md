@@ -24,7 +24,7 @@ Open Receipt asks for Contacts access only when you add people to a receipt or c
 
 ## Payment requests
 
-When you send a payment request, Open Receipt opens Venmo, Cash App, or Messages. It fills in the recipient, amount, and note, and nothing is sent until you confirm in that app. The privacy policy of the app you use then applies.
+When you send a payment request or pay someone back, Open Receipt opens Venmo, Cash App, or Messages. It fills in the recipient, amount, and note, and nothing is sent until you confirm in that app. The privacy policy of the app you use then applies.
 
 ## Contact
 

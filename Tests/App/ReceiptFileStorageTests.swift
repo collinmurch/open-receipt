@@ -266,6 +266,18 @@ final class ReceiptFileStorageTests {
     #expect(FileManager.default.fileExists(atPath: try #require(urls.first).path))
   }
 
+  @Test func clientFindsWhereEachPageIsStored() async throws {
+    let created = try await storage.create(scan: makeScan())
+    let pages = try await storage.addPages(makeScan().pages, to: created.id).scan.pages
+
+    let urls = try await ReceiptStorageClient.files(storage).pageURLs(of: pages, in: created.id)
+
+    #expect(pages.count == 2)
+    for page in pages {
+      #expect(urls[page.id]?.path.hasSuffix(page.file) == true)
+    }
+  }
+
   @Test func storedPageLoadsForParsing() async throws {
     let scan = try makeScan()
     let document = try await storage.create(scan: scan)

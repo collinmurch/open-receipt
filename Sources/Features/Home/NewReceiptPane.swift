@@ -3,8 +3,6 @@ import SwiftUI
 /// The ways to start a receipt, as a pane beside the library on a display wide enough for both.
 /// It's the chooser the new receipt button raises elsewhere, always showing.
 struct NewReceiptPane: View {
-  private static let sources: [NewReceiptSource] = [.scan, .importPhotos, .create]
-
   let transitionNamespace: Namespace.ID
   let onChoose: (NewReceiptSource) -> Void
   @State private var chosenCount = 0
@@ -20,7 +18,7 @@ struct NewReceiptPane: View {
           .accessibilityAddTraits(.isHeader)
         GlassEffectContainer(spacing: 12) {
           VStack(spacing: 12) {
-            ForEach(Self.sources, id: \.self) { source in
+            ForEach(NewReceiptSource.allCases, id: \.self) { source in
               let button = NewReceiptSourceButton(source: source) { choose(source) }
               if source == .create {
                 // Create opens an empty receipt, which zooms out of its button.

@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// A screen's primary action: a capsule of tinted glass pinned to the bottom of the screen. The glass
-/// is a `glassEffect`, so the button can morph with other glass in a `GlassEffectContainer`.
+/// A screen's primary action: a capsule of tinted glass pinned to the bottom of the screen. The
+/// glass is a `glassEffect`, so the button can morph with other glass in a `GlassEffectContainer`.
 struct ReceiptActionButton: View {
   let title: String
   let systemImage: String

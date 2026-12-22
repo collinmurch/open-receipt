@@ -103,7 +103,8 @@ func select(_ paths: Paths, root: URL) throws -> Selection {
     selection.runAll(because: "no run has measured which lines each one runs yet")
     return selection
   }
-  for story in map.pending.sorted() {
+  let stories = try storyClasses(in: root)
+  for story in stories where map.pending.contains(story) {
     selection.run(story, because: "a change reached it, and it hasn't passed since")
   }
   let now = Set(try watchedFiles(in: root))
@@ -140,7 +141,7 @@ func select(_ paths: Paths, root: URL) throws -> Selection {
       selection.runAll(because: "\(path) changed, and no run has measured which stories reach it")
     }
   }
-  for story in try storyClasses(in: root) where !map.stories.contains(story) {
+  for story in stories where !map.stories.contains(story) {
     selection.run(story, because: "no run has measured which lines it runs yet")
   }
   return selection
@@ -155,6 +156,7 @@ func finish(_ paths: Paths, e2e: Run, derived: URL) throws {
   let binaries = [
     app.appending(path: "open-receipt.debug.dylib"),
     app.appending(path: "Frameworks/ReceiptKit.framework/ReceiptKit"),
+    app.appending(path: "Frameworks/SplitKit.framework/SplitKit"),
   ].map(\.path)
   var map = (try? load(paths)) ?? StoryMap()
   let reached =
@@ -163,6 +165,7 @@ func finish(_ paths: Paths, e2e: Run, derived: URL) throws {
   // Lines move as files change, so what each story ran moves with them. A changed line is
   // dropped, since the stories that ran it were picked, and they're measured again.
   let now = Set(try watchedFiles(in: paths.next))
+  let stories = Set(try storyClasses(in: root))
   for (path, file) in map.files {
     guard now.contains(path) else {
       map.files[path] = nil
@@ -194,7 +197,9 @@ func finish(_ paths: Paths, e2e: Run, derived: URL) throws {
     }
     map.stories.insert(story)
   }
-  map.pending = map.pending.union(reached).subtracting(passed)
+  // A story that was renamed or deleted is forgotten, since it can't run again to pass.
+  map.stories.formIntersection(stories)
+  map.pending = map.pending.union(reached).subtracting(passed).intersection(stories)
 
   let encoder = JSONEncoder()
   encoder.outputFormatting = [.sortedKeys]

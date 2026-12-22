@@ -402,7 +402,8 @@ struct ReceiptReviewView: View {
     }
   }
 
-  /// Whether an item is lifted out of its list, or the group breakdown is open over the payments page.
+  /// Whether an item is lifted out of its list, or the group breakdown is open over the payments
+  /// page.
   private var isFocusing: Bool { lifted.isActive || isGroupSharePresented }
 
   private var peopleSheetTransition: (id: AnyHashable, namespace: Namespace.ID) {

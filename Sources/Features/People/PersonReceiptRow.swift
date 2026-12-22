@@ -14,7 +14,7 @@ struct PersonReceiptDestination: View {
   }
 }
 
-/// A receipt on a person's page, with what they owe on it in place of the receipt's total.
+/// A receipt on a person's page, with who owes whom on it in place of the receipt's total.
 struct PersonReceiptRow: View {
   let receipt: PersonReceipt
 
@@ -40,16 +40,43 @@ struct PersonReceiptRow: View {
 
   @ViewBuilder
   private var owedValue: some View {
-    if let owed = receipt.owed {
-      Text(owed.decimal, format: .currency(code: receipt.currency))
-        .font(.body.monospacedDigit())
-        .fontWeight(.semibold)
-        .foregroundStyle(owed == 0 ? Color.secondary : Color.orange)
-        .accessibilityLabel(
-          "Owes \(owed.formatted(.currency(code: receipt.currency)))")
-    } else {
+    switch receipt.standing {
+    case .owesYou(let amount):
+      owed(amount, isHighlighted: true, label: "Owes \(formatted(amount))")
+    case .youOwe(let amount):
+      owed(
+        amount, caption: "You owe", isHighlighted: true, label: "You owe \(formatted(amount))")
+    case .owesPayer(let amount, let payer):
+      owed(
+        amount, caption: "Paid by \(payer)", isHighlighted: false,
+        label: "Share \(formatted(amount)), paid by \(payer)")
+    case nil:
       ShareTotalText(amount: nil, currency: receipt.currency)
     }
+  }
+
+  /// `amount` over `caption`, highlighted when it's still to settle with the person using the app,
+  /// and read out as `label`.
+  private func owed(
+    _ amount: Money, caption: String? = nil, isHighlighted: Bool, label: String
+  ) -> some View {
+    VStack(alignment: .trailing, spacing: 2) {
+      Text(amount.decimal, format: .currency(code: receipt.currency))
+        .font(.body.monospacedDigit().weight(.semibold))
+        .foregroundStyle(isHighlighted && amount != 0 ? Color.orange : Color.secondary)
+      if let caption {
+        Text(caption)
+          .font(.caption)
+          .foregroundStyle(.secondary)
+          .lineLimit(1)
+      }
+    }
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(label)
+  }
+
+  private func formatted(_ amount: Money) -> String {
+    amount.formatted(.currency(code: receipt.currency))
   }
 
   private var date: String? {

@@ -22,6 +22,18 @@ nonisolated struct ReceiptStorageClient: Sendable {
 
   static let live = ReceiptStorageClient.files(.live)
 
+  /// Where each of `pages` is stored, leaving out any the stored receipt no longer has.
+  func pageURLs(
+    of pages: [ReceiptDocument.Page], in receiptID: UUID
+  ) async throws -> [ReceiptDocument.Page.ID: URL] {
+    let urls = Dictionary(
+      try await pageURLs(receiptID).map { ($0.lastPathComponent, $0) },
+      uniquingKeysWith: { first, _ in first })
+    return pages.reduce(into: [:]) { result, page in
+      result[page.id] = urls[URL(filePath: page.file).lastPathComponent]
+    }
+  }
+
   /// A client that stores receipts in `storage`.
   static func files(_ storage: ReceiptFileStorage) -> ReceiptStorageClient {
     ReceiptStorageClient(

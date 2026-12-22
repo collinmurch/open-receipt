@@ -17,11 +17,23 @@ extension Story {
 
   /// Adds Jillian, someone new, to the open receipt.
   func addJillian() {
+    addSomeone("Jillian")
+  }
+
+  /// Adds someone new, named `name`, to the open receipt.
+  func addSomeone(_ name: String) {
     tap("People")
     tap("New Person")
-    type("Jillian", into: "Name")
+    type(name, into: "Name")
     tap("Add")
     tap("Done")
+  }
+
+  /// Says `name` paid the open receipt, from its payments.
+  func choosePayer(_ name: String) {
+    tap("Paid by")
+    tap(name)
+    see("Paid by", showing: name)
   }
 
   /// Splits the imported Comedy Cellar receipt with Jillian, a new person, who had the wings and

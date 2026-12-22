@@ -50,8 +50,8 @@ public nonisolated enum PaymentMethod: String, CaseIterable, Codable, Hashable, 
     }
   }
 
-  /// The one currency requests through this method can be in, or `nil` when any will do. Venmo
-  /// and Cash App only move USD.
+  /// The one currency this method can move, or `nil` when any will do. Venmo and Cash App only
+  /// move USD.
   private var requiredCurrency: String? {
     switch self {
     case .venmo, .cashApp:
@@ -61,10 +61,10 @@ public nonisolated enum PaymentMethod: String, CaseIterable, Codable, Hashable, 
     }
   }
 
-  /// Why requests through this method can't be in `currency`, or `nil` when they can.
+  /// Why this method can't move `currency`, or `nil` when it can.
   public func unsupportedCurrencyReason(_ currency: String) -> String? {
     guard let requiredCurrency, requiredCurrency != currency else { return nil }
-    return "\(title) requests require a \(requiredCurrency) receipt."
+    return "\(title) requires a \(requiredCurrency) receipt."
   }
 }
 

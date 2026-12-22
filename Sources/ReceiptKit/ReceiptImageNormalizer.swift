@@ -18,16 +18,7 @@ public nonisolated enum ReceiptImageNormalizer {
       }
     let outputWidth = swapsAxes ? image.height : image.width
     let outputHeight = swapsAxes ? image.width : image.height
-    guard
-      let context = CGContext(
-        data: nil,
-        width: outputWidth,
-        height: outputHeight,
-        bitsPerComponent: 8,
-        bytesPerRow: 0,
-        space: CGColorSpaceCreateDeviceRGB(),
-        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-    else { return nil }
+    guard let context = bitmapContext(width: outputWidth, height: outputHeight) else { return nil }
 
     let transform =
       switch orientation {
@@ -64,19 +55,21 @@ public nonisolated enum ReceiptImageNormalizer {
     let scale = Double(maxPixelDimension) / Double(longestSide)
     let width = max(1, Int((Double(image.width) * scale).rounded()))
     let height = max(1, Int((Double(image.height) * scale).rounded()))
-    guard
-      let context = CGContext(
-        data: nil,
-        width: width,
-        height: height,
-        bitsPerComponent: 8,
-        bytesPerRow: 0,
-        space: CGColorSpaceCreateDeviceRGB(),
-        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-    else { return nil }
+    guard let context = bitmapContext(width: width, height: height) else { return nil }
 
     context.interpolationQuality = .high
     context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
     return context.makeImage()
+  }
+
+  private static func bitmapContext(width: Int, height: Int) -> CGContext? {
+    CGContext(
+      data: nil,
+      width: width,
+      height: height,
+      bitsPerComponent: 8,
+      bytesPerRow: 0,
+      space: CGColorSpaceCreateDeviceRGB(),
+      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
   }
 }

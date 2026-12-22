@@ -68,19 +68,23 @@ public nonisolated struct ReceiptParticipant: Identifiable, Equatable, Sendable 
   public var source: Source
   public var displayName: String
   public var lastRequestedAt: Date?
+  /// When the person using the app last opened a payment to them, which doesn't say it was sent.
+  public var lastPaidAt: Date?
 
   public init(
     id: UUID,
     personID: UUID? = nil,
     source: Source,
     displayName: String,
-    lastRequestedAt: Date? = nil
+    lastRequestedAt: Date? = nil,
+    lastPaidAt: Date? = nil
   ) {
     self.id = id
     self.personID = personID
     self.source = source
     self.displayName = displayName
     self.lastRequestedAt = lastRequestedAt
+    self.lastPaidAt = lastPaidAt
   }
 
   public static let defaultCurrentUserName = "Me"

@@ -188,7 +188,13 @@
           "type": "array",
           "items": { "$ref": "#/$defs/adjustment" }
         },
-        "total": { "$ref": "#/$defs/decimal" }
+        "total": { "$ref": "#/$defs/decimal" },
+        "calculated": {
+          "type": "array",
+          "uniqueItems": true,
+          "minItems": 1,
+          "items": { "enum": ["subtotal", "total"] }
+        }
       }
     },
     "adjustment": {
@@ -238,6 +244,10 @@
         "itemAssignments": {
           "type": "array",
           "items": { "$ref": "#/$defs/itemAssignment" }
+        },
+        "payerId": {
+          "$comment": "The participant who paid. Absent when the current user did.",
+          "$ref": "#/$defs/uuid"
         }
       }
     },
@@ -250,7 +260,8 @@
         "personId": { "$ref": "#/$defs/uuid" },
         "displayName": { "type": "string" },
         "source": { "$ref": "#/$defs/participantSource" },
-        "lastRequestedAt": { "$ref": "#/$defs/instant" }
+        "lastRequestedAt": { "$ref": "#/$defs/instant" },
+        "lastPaidAt": { "$ref": "#/$defs/instant" }
       }
     },
     "participantSource": {

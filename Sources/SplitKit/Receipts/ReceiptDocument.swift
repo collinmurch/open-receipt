@@ -205,6 +205,19 @@ public nonisolated struct ReceiptDocument: Codable, Equatable, Identifiable, Sen
     public var savingsPercentage: Double? = nil
     public var participants: [Participant]
     public var itemAssignments: [ItemAssignment]
+    /// The participant who paid. Absent when the person using the app did, and in receipts saved
+    /// before anyone else could.
+    public var payerID: UUID? = nil
+
+    public enum CodingKeys: String, CodingKey {
+      case adjustmentMethod
+      case adjustmentOrder
+      case tipPercentage
+      case savingsPercentage
+      case participants
+      case itemAssignments
+      case payerID = "payerId"
+    }
 
     /// The saved people on the receipt.
     public var personIDs: Set<UUID> {
@@ -224,6 +237,8 @@ public nonisolated struct ReceiptDocument: Codable, Equatable, Identifiable, Sen
     public var displayName: String
     public let source: ParticipantSource
     public var lastRequestedAt: Date? = nil
+    /// When the person using the app last opened a payment to them.
+    public var lastPaidAt: Date? = nil
 
     public enum CodingKeys: String, CodingKey {
       case id
@@ -231,6 +246,7 @@ public nonisolated struct ReceiptDocument: Codable, Equatable, Identifiable, Sen
       case displayName
       case source
       case lastRequestedAt
+      case lastPaidAt
     }
   }
 

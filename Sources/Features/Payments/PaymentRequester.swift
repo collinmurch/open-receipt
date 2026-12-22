@@ -13,7 +13,7 @@ final class PaymentRequester {
 
   func open(
     _ request: PaymentRequest,
-    breakdown: ReceiptBreakdown?,
+    breakdown: ReceiptBreakdown,
     openURL: OpenURLAction,
     onSent: @escaping () -> Void
   ) {
@@ -25,18 +25,12 @@ final class PaymentRequester {
         } else {
           self.errorDescription =
             request.method == .venmo
-            ? "Install Venmo to open this payment request."
+            ? "Install Venmo to open this."
             : "Cash App could not open this payment link."
         }
       }
     case .compose(let recipient, let body):
-      guard MFMessageComposeViewController.canSendText() else {
-        errorDescription = "iMessage is not available on this device."
-        return
-      }
-      compose(
-        recipients: [recipient], body: body, breakdowns: breakdown.map { [$0] } ?? [],
-        onSent: onSent)
+      compose(recipients: [recipient], body: body, breakdowns: [breakdown], onSent: onSent)
     }
   }
 
@@ -48,10 +42,6 @@ final class PaymentRequester {
     onSent: @escaping () -> Void
   ) {
     guard let first = breakdowns.first, !recipients.isEmpty else { return }
-    guard MFMessageComposeViewController.canSendText() else {
-      errorDescription = "iMessage is not available on this device."
-      return
-    }
     compose(
       recipients: recipients.map(\.value), body: first.messageBody, breakdowns: breakdowns,
       onSent: onSent)
@@ -64,6 +54,10 @@ final class PaymentRequester {
     breakdowns: [ReceiptBreakdown],
     onSent: @escaping () -> Void
   ) {
+    guard MFMessageComposeViewController.canSendText() else {
+      errorDescription = "iMessage is not available on this device."
+      return
+    }
     guard !isPreparingComposition, composition == nil else { return }
     onComposedRequestSent = onSent
     isPreparingComposition = true
@@ -111,6 +105,6 @@ private struct PaymentRequestPresentation: ViewModifier {
           requester.finishComposing(sent: sent)
         }
       }
-      .errorAlert("Couldn’t Open Payment Request", message: $requester.errorDescription)
+      .errorAlert("Couldn’t Open Payment", message: $requester.errorDescription)
   }
 }

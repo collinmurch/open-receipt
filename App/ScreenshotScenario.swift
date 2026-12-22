@@ -17,6 +17,8 @@ import SplitKit
       case splitSelecting
       /// A completed split, open to its payment requests.
       case requests
+      /// The requests scenario's receipt, when someone else on it paid.
+      case owing
       /// A completed split, sharing everyone's breakdowns with the group.
       case share
       /// The share scenario's receipt with the group breakdown already open over its payments.
@@ -137,7 +139,7 @@ import SplitKit
           scan, backgroundStyle: scene.backgroundStyle, isUserInitiated: false)
         return stage([.receipt(.recognition(recognition))], recognitions: readingCenter)
 
-      case .split, .splitSelecting, .requests, .share, .groupShare, .breakdowns:
+      case .split, .splitSelecting, .requests, .owing, .share, .groupShare, .breakdowns:
         let document = try await storeSplit(
           scan, services: services,
           completes: ![.split, .splitSelecting].contains(kind))
@@ -364,7 +366,7 @@ import SplitKit
       // as the split screen.
       let groupName =
         switch kind {
-        case .share, .groupShare, .people: Kind.requests.rawValue
+        case .owing, .share, .groupShare, .people: Kind.requests.rawValue
         case .breakdowns, .splitSelecting: Kind.split.rawValue
         default: kind.rawValue
         }
@@ -400,6 +402,9 @@ import SplitKit
         draft.tip = tip
       }
       for adjustment in draft.unconfirmedAdjustments { draft.stopAsking(about: adjustment) }
+      if kind == .owing, let payer = scene.people.first {
+        draft.setPayer(participants[payer.name])
+      }
       if completes {
         draft.complete()
       }

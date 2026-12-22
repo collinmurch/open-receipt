@@ -304,14 +304,7 @@ struct ReceiptPagesView: View {
 
   private func loadPageURLs() async {
     do {
-      let urls = try await services.receipts.pageURLs(receiptID)
-      let urlsByFilename = Dictionary(
-        urls.map { ($0.lastPathComponent, $0) },
-        uniquingKeysWith: { first, _ in first })
-      pageURLs = Dictionary(
-        uniqueKeysWithValues: editor.pages.compactMap { page in
-          urlsByFilename[URL(filePath: page.file).lastPathComponent].map { (page.id, $0) }
-        })
+      pageURLs = try await services.receipts.pageURLs(of: editor.pages, in: receiptID)
     } catch {
       errorDescription = error.localizedDescription
     }

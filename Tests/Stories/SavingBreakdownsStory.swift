@@ -5,6 +5,19 @@ import Testing
 /// it however I like, or keep it.
 @Suite(.serialized)
 final class SavingBreakdownsStory: Story {
+  @Test func tappingAShareOpensItsBreakdownAndTheirNameTheirContact() {
+    startAsNewUser(reading: "comedy-cellar")
+    importReceipt()
+    splitWithJillian()
+    tap("Ready for Payments")
+
+    tap("$50.09")
+    see("Comedy Cellar – Jillian")
+    tap("Close")
+    tap("Jillian")
+    see("Remove From Receipt")
+  }
+
   @Test func eachPageSavedIsAddedToPhotos() {
     startAsNewUser(reading: "comedy-cellar")
     importReceipt()

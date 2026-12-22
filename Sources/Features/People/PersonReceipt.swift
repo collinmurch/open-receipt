@@ -2,12 +2,27 @@ import Foundation
 import ReceiptKit
 import SplitKit
 
-/// A receipt a saved person is on, with what they owe on it.
+/// A receipt a saved person is on, with who owes whom on it.
 nonisolated struct PersonReceipt: Identifiable, Sendable {
+  /// How a receipt leaves the person using the app and someone on it.
+  enum Standing: Equatable, Sendable {
+    /// They owe the person using the app, who paid.
+    case owesYou(Money)
+    /// The person using the app owes them, as when they paid.
+    case youOwe(Money)
+    /// Their share of a receipt that someone else, named `payer`, paid.
+    case owesPayer(Money, payer: String)
+
+    /// What `amount` they owe the person using the app comes to, the other way when negative.
+    fileprivate static func owed(_ amount: Money) -> Standing {
+      amount < 0 ? .youOwe(-amount) : .owesYou(amount)
+    }
+  }
+
   let summary: ReceiptSummary
   let document: ReceiptDocument
-  /// The person's share, or `nil` while unassigned items keep it from being final.
-  let owed: Money?
+  /// Who owes whom, or `nil` while unassigned items keep shares from being final.
+  let standing: Standing?
   let currency: String
 
   var id: ReceiptSummary.ID { summary.id }
@@ -29,14 +44,25 @@ nonisolated struct PersonReceipt: Identifiable, Sendable {
         && people.person(for: $0.participant)?.id == person.id
     }
     guard !shares.isEmpty else { return nil }
+    let currency = draft.displayCurrency
+    func amount(_ shares: [ReceiptParticipantShare]) -> Money {
+      ReceiptCurrency.amount(minorUnits: shares.reduce(0) { $0 + $1.units }, code: currency)
+    }
+    let standing: Standing =
+      if let payer = draft.otherPayer {
+        if shares.contains(where: { $0.id == payer.id }) {
+          .owed(-amount(calculation.participantShares.filter(\.participant.source.isCurrentUser)))
+        } else {
+          .owesPayer(amount(shares), payer: payer.displayName)
+        }
+      } else {
+        .owed(amount(shares))
+      }
     return PersonReceipt(
       summary: summary,
       document: document,
-      owed: calculation.unassignedItemCount == 0
-        ? ReceiptCurrency.amount(
-          minorUnits: shares.reduce(0) { $0 + $1.units }, code: draft.displayCurrency)
-        : nil,
-      currency: draft.displayCurrency)
+      standing: calculation.unassignedItemCount == 0 ? standing : nil,
+      currency: currency)
   }
 
   /// The read receipts in `summaries` that `person` is on, in the same order. Only receipts the

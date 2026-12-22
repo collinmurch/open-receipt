@@ -1,3 +1,4 @@
+import ReceiptKit
 import SplitKit
 import SwiftUI
 
@@ -22,6 +23,8 @@ struct ReceiptRequestsView: View {
   /// Where each person's contact card says to message them.
   @State private var contactRecipients: [ReceiptParticipant.ID: Person.IMessage.Recipient] = [:]
   @State private var viewedBreakdown: ViewedBreakdown?
+  /// A choice of who paid that's waiting to be confirmed.
+  @State private var payerChange: PayerChange?
   @State private var requester = PaymentRequester()
   @State private var haptic = HapticEvent()
   @AppStorage(Settings.defaultPaymentMethod) private var defaultPaymentMethod
@@ -107,6 +110,21 @@ struct ReceiptRequestsView: View {
     .haptics(haptic)
     .paymentRequestPresentation(requester)
     .errorAlert("Couldn’t Update Contact", message: $people.errorDescription)
+    .alert("Change Who Paid?", isPresented: $payerChange.isPresent, presenting: payerChange) {
+      change in
+      Button("Change") { setPayer(change.payerID) }
+      Button("Cancel", role: .cancel) {}
+    } message: {
+      Text($0.warning)
+    }
+  }
+
+  private var otherPayer: ReceiptParticipant? { editor.draft.otherPayer }
+
+  /// The menu that changes who paid, once there's someone else it could be.
+  private var payerMenu: PayerMenu? {
+    guard editor.draft.participants.count > 1, let payer = editor.draft.payer else { return nil }
+    return PayerMenu(participants: editor.draft.participants, payer: payer) { choosePayer($0) }
   }
 
   private func shareSection(
@@ -128,29 +146,37 @@ struct ReceiptRequestsView: View {
     calculation: ReceiptSplitCalculation
   ) -> some View {
     let isCurrentUser = share.participant.source.isCurrentUser
-    let destination = paymentDestination(for: share)
-    let contact = isCurrentUser ? nil : person(for: share)
+    let isFinal = calculation.unassignedItemCount == 0
+    let contact = isCurrentUser ? nil : person(for: share.participant)
     let breakdown = editor.draft.breakdown(for: share, accentScheme: colorScheme, photos: photos)
+    let isPayer = share.id == editor.draft.payer?.id
     return ReceiptShareCard(
       share: share,
-      paymentDestination: destination,
-      blankPaymentMethod: contact?.paymentMethods.blankMethod,
-      showsTotal: calculation.unassignedItemCount == 0,
+      caption: caption(for: share, isFinal: isFinal),
+      showsPaid: isPayer,
+      payerMenu: isPayer ? payerMenu : nil,
+      showsTotal: isFinal,
       currency: editor.draft.displayCurrency,
-      onOpenContact: contact == nil ? nil : { onOpenPerson(share.participant.id) }
-    ) {
-      if let breakdown {
-        let sourceID = "breakdown-\(share.id)"
-        ViewBreakdownButton(sourceID: sourceID, transition: breakdownTransition) {
+      onOpenContact: contact == nil ? nil : { onOpenPerson(share.participant.id) },
+      onOpenBreakdown: breakdown.map { breakdown in
+        {
           viewedBreakdown = ViewedBreakdown(
-            sourceID: sourceID, breakdown: breakdown,
+            sourceID: share.id, breakdown: breakdown,
             image: ReceiptBreakdownRenderer.image(for: breakdown))
         }
       }
-    } actions: {
-      if !isCurrentUser, let breakdown {
-        requestAction(share, destination: destination, breakdown: breakdown)
+    ) {
+      if let breakdown {
+        if let otherPayer {
+          // Only whoever paid can ask for the others' shares, so there's only the owner's to pay.
+          if isCurrentUser { paymentAction(share, payee: otherPayer, breakdown: breakdown) }
+        } else if !isCurrentUser {
+          paymentAction(share, payee: nil, breakdown: breakdown)
+        }
       }
+    }
+    .matchedTransitionSource(id: share.id, in: breakdownTransition) {
+      $0.clipShape(.rect(cornerRadius: ShareCard.cornerRadius))
     }
     .contextMenu {
       if !isCurrentUser {
@@ -162,25 +188,55 @@ struct ReceiptRequestsView: View {
     .screenshotHighlight("request-\(share.participant.displayName)")
   }
 
-  /// The share's request, with when it was last requested or why it can't be below.
-  private func requestAction(
+  /// What `share`'s card says under the name: where money to or from them goes, or whom they owe
+  /// when that's someone else.
+  private func caption(for share: ReceiptParticipantShare, isFinal: Bool) -> ShareCaption? {
+    guard !share.participant.source.isCurrentUser else { return nil }
+    guard let otherPayer, otherPayer.id != share.id else {
+      return .destination(
+        paymentDestination(for: share.participant),
+        blankMethod: person(for: share.participant)?.paymentMethods.blankMethod)
+    }
+    guard isFinal else { return nil }
+    guard share.total != 0 else { return .debt("Owes nothing") }
+    // A share is negative when it's mostly a refund.
+    return .debt("\(share.total > 0 ? "Owes" : "Owed by") \(otherPayer.displayName)")
+  }
+
+  /// The request for `share`, or the payment of it to `payee` when they paid the receipt, with
+  /// when it was last opened or why it can't be below.
+  private func paymentAction(
     _ share: ReceiptParticipantShare,
-    destination: PaymentDestination?,
+    payee: ReceiptParticipant?,
     breakdown: ReceiptBreakdown
   ) -> some View {
+    let counterparty = payee ?? share.participant
     let state = PaymentRequestState(
-      share: share, destination: destination, currency: editor.draft.displayCurrency,
-      note: requestNote)
-    let contact: Person? = if case .needsPaymentMethod = state { person(for: share) } else { nil }
+      payee.map { .payment(payee: $0.displayName) } ?? .request,
+      share: share, destination: paymentDestination(for: counterparty),
+      currency: editor.draft.displayCurrency, note: requestNote)
+    let contact: Person? =
+      if case .needsPaymentMethod = state { person(for: counterparty) } else { nil }
     let caption: String? =
       switch state {
       case .ready:
-        share.participant.lastRequestedAt.map {
-          "Last requested \(PaymentRequestDateFormatter.formatted($0))"
+        if payee == nil {
+          counterparty.lastRequestedAt.map {
+            "Last requested \(PaymentRequestDateFormatter.formatted($0))"
+          }
+        } else {
+          // Opening a payment doesn't say it was sent, so neither does this.
+          counterparty.lastPaidAt.map {
+            "Payment last opened \(PaymentRequestDateFormatter.formatted($0))"
+          }
         }
       case .needsPaymentMethod:
-        contact == nil
-          ? "Add a payment method to request from \(share.participant.displayName)." : nil
+        if payee != nil {
+          "Add a payment method to pay \(counterparty.displayName)."
+        } else {
+          contact == nil
+            ? "Add a payment method to request from \(counterparty.displayName)." : nil
+        }
       case .unavailable(let reason):
         reason
       }
@@ -188,11 +244,11 @@ struct ReceiptRequestsView: View {
     return VStack(spacing: 8) {
       if case .ready(let request) = state {
         ShareRequestButton(request: request) {
-          sendRequest(request, for: share, breakdown: breakdown)
+          open(request, with: counterparty, breakdown: breakdown)
         }
       } else if contact != nil {
         Button {
-          onOpenPerson(share.participant.id)
+          onOpenPerson(counterparty.id)
         } label: {
           GlassActionLabel(title: "Add Payment Method", systemImage: "plus", isCompact: true)
         }
@@ -211,8 +267,12 @@ struct ReceiptRequestsView: View {
   private var assignItemsButton: some View {
     Button(action: onAssignItems) {
       HStack {
-        Label("Assign all items before sending requests.", systemImage: "exclamationmark.triangle")
-          .foregroundStyle(.orange)
+        Label(
+          otherPayer.map { "Assign all items before paying \($0.displayName)." }
+            ?? "Assign all items before sending requests.",
+          systemImage: "exclamationmark.triangle"
+        )
+        .foregroundStyle(.orange)
         Spacer()
         Image(systemName: "chevron.forward")
           .font(.footnote.weight(.semibold))
@@ -222,7 +282,9 @@ struct ReceiptRequestsView: View {
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
-    .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 22))
+    .background(
+      Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: ShareCard.cornerRadius)
+    )
     .accessibilityHint("Show the first item no one is assigned to")
   }
 
@@ -267,19 +329,19 @@ struct ReceiptRequestsView: View {
     }
   }
 
-  private func person(for share: ReceiptParticipantShare) -> Person? {
-    people.people.person(for: share.participant)
+  private func person(for participant: ReceiptParticipant) -> Person? {
+    people.people.person(for: participant)
   }
 
   /// Where to message `participant`: the iMessage recipient chosen for them, else their contact
   /// card's.
   private func messageRecipient(for participant: ReceiptParticipant) -> Person.IMessage.Recipient? {
-    let person = people.people.person(for: participant)
-    return person?.paymentMethods.iMessage?.recipient ?? contactRecipients[participant.id]
+    person(for: participant)?.paymentMethods.iMessage?.recipient
+      ?? contactRecipients[participant.id]
   }
 
-  private func paymentDestination(for share: ReceiptParticipantShare) -> PaymentDestination? {
-    person(for: share)?.paymentMethods.destination(globalDefault: defaultPaymentMethod)
+  private func paymentDestination(for participant: ReceiptParticipant) -> PaymentDestination? {
+    person(for: participant)?.paymentMethods.destination(globalDefault: defaultPaymentMethod)
   }
 
   private var requestNote: String {
@@ -325,27 +387,48 @@ struct ReceiptRequestsView: View {
     withAnimation(.settle) { isGroupSharePresented = false }
   }
 
-  private func sendRequest(
-    _ request: PaymentRequest,
-    for share: ReceiptParticipantShare,
-    breakdown: ReceiptBreakdown
-  ) {
-    requester.open(
-      request,
-      breakdown: breakdown,
-      openURL: openURL,
-      onSent: { recordRequest(for: share.participant.id) })
+  /// Makes `id` the one who paid, asking first when requests or payments already went out.
+  private func choosePayer(_ id: ReceiptParticipant.ID) {
+    if let warning = editor.draft.payerChangeWarning(to: id) {
+      payerChange = PayerChange(payerID: id, warning: warning)
+    } else {
+      setPayer(id)
+    }
   }
 
-  private func recordRequest(for participantID: ReceiptParticipant.ID) {
-    editor.draft.recordRequest(for: participantID, at: Date())
-    playSentHaptic()
+  private func setPayer(_ id: ReceiptParticipant.ID) {
+    haptic.play(.selection)
+    withAnimation(.settle) { editor.draft.setPayer(id) }
     Task { await onFlush() }
+  }
+
+  /// Opens a request from `counterparty`, or a payment to them.
+  private func open(
+    _ request: PaymentRequest,
+    with counterparty: ReceiptParticipant,
+    breakdown: ReceiptBreakdown
+  ) {
+    requester.open(request, breakdown: breakdown, openURL: openURL) {
+      if request.direction == .request {
+        editor.draft.recordRequest(for: counterparty.id, at: Date())
+      } else if request.method != .iMessage {
+        // A message says what's owed without paying it.
+        editor.draft.recordPayment(to: counterparty.id, at: Date())
+      }
+      playSentHaptic()
+      Task { await onFlush() }
+    }
   }
 
   private func playSentHaptic() {
     haptic.play(.success)
   }
+}
+
+/// Who is about to be the one who paid, and why to check first.
+private struct PayerChange {
+  let payerID: ReceiptParticipant.ID
+  let warning: String
 }
 
 /// The group breakdown, opened from a payments page that is one pane of several, for the screen

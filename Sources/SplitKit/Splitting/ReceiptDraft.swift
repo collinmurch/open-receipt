@@ -58,6 +58,9 @@ public nonisolated struct ReceiptDraft: Equatable, Sendable {
   /// The tax and tip still to ask about, in the order they're asked.
   public private(set) var unconfirmedAdjustments: [ReceiptTotalAdjustment]
   public private(set) var participants: [ReceiptParticipant] { didSet { endTyping() } }
+  /// The person on the receipt who paid it, when it wasn't the person using the app. `nil` when it
+  /// was, so there's one way to say so. Change it with `setPayer(_:)`.
+  public private(set) var payerID: ReceiptParticipant.ID?
   /// The amount being typed into and how the receipt balanced when typing began. Any change
   /// besides typing into it ends the typing.
   public private(set) var typing: AmountTyping?
@@ -100,15 +103,16 @@ public nonisolated struct ReceiptDraft: Equatable, Sendable {
     participants = [.currentUser(owner: owner)]
   }
 
-  /// A draft from a new recognition of `previous`'s receipt. People, colors, the split method,
-  /// the adjustments' order, and an entered tip carry over, the tip as the percentage it was
-  /// chosen as; items, printed totals, and assignments are replaced.
+  /// A draft from a new recognition of `previous`'s receipt. People, who paid, colors, the split
+  /// method, the adjustments' order, and an entered tip carry over, the tip as the percentage it
+  /// was chosen as; items, printed totals, and assignments are replaced.
   public init(receipt: ParsedReceipt, replacing previous: ReceiptDraft) {
     self.init(
       receipt: receipt, id: previous.id, backgroundStyle: previous.backgroundStyle,
       preferences: previous.preferences, adjustmentOrder: previous.adjustmentOrder)
     adjustmentSplitMethod = previous.adjustmentSplitMethod
     participants = previous.participants
+    payerID = previous.payerID
     guard !adjustments.contains(.tip), let tip = previous.adjustments[.tip] else { return }
     if let percentage = previous.tipPercentage {
       setTipPercentage(percentage)
@@ -157,6 +161,7 @@ public nonisolated struct ReceiptDraft: Equatable, Sendable {
     isCompleted = document.presentation.isCompleted
     unconfirmedAdjustments = document.presentation.unconfirmedAdjustments ?? []
     participants = split.participants.map(ReceiptParticipant.init)
+    setPayer(split.payerID)
     if hasTip, split.tipPercentage == nil { tipPercentage = suggestedTipPercentage }
   }
 }
@@ -434,12 +439,44 @@ nonisolated extension ReceiptDraft {
     return participant
   }
 
-  /// Removes someone besides the person using the app, and their part of every item.
+  /// Who paid the receipt: whoever `setPayer(_:)` chose, else the person using the app.
+  public var payer: ReceiptParticipant? { otherPayer ?? currentUser }
+
+  /// Who paid the receipt, when it wasn't the person using the app.
+  public var otherPayer: ReceiptParticipant? {
+    participants.first { $0.id == payerID }
+  }
+
+  /// Makes the person `id` names the one who paid the receipt. The person using the app paid when
+  /// it's `nil` or names no one on the receipt. Who paid changes who is owed, never the shares.
+  public mutating func setPayer(_ id: ReceiptParticipant.ID?) {
+    payerID = participants.first { $0.id == id && !$0.source.isCurrentUser }?.id
+  }
+
+  /// What to say before `id` becomes the one who paid, when money may already be moving to or
+  /// from whoever is down as having paid now. `nil` when nothing has been sent.
+  public func payerChangeWarning(to id: ReceiptParticipant.ID) -> String? {
+    guard payer?.id != id else { return nil }
+    let sent: String
+    if let otherPayer {
+      guard otherPayer.lastPaidAt != nil else { return nil }
+      sent = "You’ve already opened a payment to \(otherPayer.displayName)."
+    } else {
+      let names = participants.filter { $0.lastRequestedAt != nil }.map(\.displayName)
+      guard !names.isEmpty else { return nil }
+      sent = "You’ve already requested money from \(names.formatted())."
+    }
+    return "\(sent) Changing who paid doesn’t cancel that."
+  }
+
+  /// Removes someone besides the person using the app, and their part of every item. When they
+  /// paid, the person using the app has paid instead.
   public mutating func removeParticipant(id: ReceiptParticipant.ID) {
     guard let participant = participants.first(where: { $0.id == id }),
       !participant.source.isCurrentUser
     else { return }
     participants.removeAll { $0.id == id }
+    if payerID == id { payerID = nil }
     var items = items
     for index in items.indices {
       items[index].participantIDs.remove(id)
@@ -452,6 +489,14 @@ nonisolated extension ReceiptDraft {
   ) {
     guard let index = participants.firstIndex(where: { $0.id == participantID }) else { return }
     participants[index].lastRequestedAt = date
+  }
+
+  /// Records that the person using the app opened a payment to `participantID`.
+  public mutating func recordPayment(
+    to participantID: ReceiptParticipant.ID, at date: Date = Date()
+  ) {
+    guard let index = participants.firstIndex(where: { $0.id == participantID }) else { return }
+    participants[index].lastPaidAt = date
   }
 
   /// Makes `owner` the person using the app on this receipt, or restores the default name.

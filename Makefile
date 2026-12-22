@@ -301,14 +301,15 @@ STORY_MAP_TOOL = $(BUILD_DIR)/tools/story-map
 STORY_FOLDERS  = $(BUILD_DIR)/story-map $(BUILD_DIR)/e2e
 
 # Runs the stories a change reaches, sharing them among a few copies of the stories' simulator at
-# once, and lists them as they end. A failing step names its line, what was on screen, and a screenshot in
-# .build/e2e/. Each run counts the lines each story runs, so the next knows which stories a change
-# reaches: those that ran a line it touches, and those that haven't passed since a change reached
-# them. Without a run before, or after a change it can't place, it runs every story.
+# once, and lists them as they end. A failing step names its line, what was on screen, and a
+# screenshot in .build/e2e/. Each run counts the lines each story runs, so the next knows which
+# stories a change reaches: those that ran a line it touches, and those that haven't passed since a
+# change reached them. Without a run before, or after a change it can't place, it runs every story.
 # Flags: all=1 runs every story.
 #        only=<story> or only=<story>/<test> runs one story, or one of its tests.
-#        workers=<N> runs that many simulators at once. The default is 2, since each one is a whole iPhone.
-#          The second and later are copies of the stories' simulator, made when first needed.
+#        workers=<N> runs that many simulators at once. The default is 2, since each one is a
+#          whole iPhone. The second and later are copies of the stories' simulator, made when
+#          first needed.
 .PHONY: e2e
 e2e: gen simulator $(STORY_MAP_TOOL) ## Run the user stories a change reaches, driving the app end to end
 	@shares="$$($(STORY_MAP_TOOL) begin $(STORY_FOLDERS) $(or $(workers),2) \

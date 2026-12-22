@@ -49,7 +49,8 @@ nonisolated extension ReceiptDocument {
         ItemAssignment(
           itemID: $0.id,
           participantIDs: $0.participantIDs.sorted { $0.uuidString < $1.uuidString })
-      })
+      },
+      payerID: draft.payerID)
     return document
   }
 }
@@ -106,7 +107,8 @@ nonisolated extension ReceiptParticipant {
       personID: participant.personID,
       source: Source(participant.source),
       displayName: participant.displayName,
-      lastRequestedAt: participant.lastRequestedAt)
+      lastRequestedAt: participant.lastRequestedAt,
+      lastPaidAt: participant.lastPaidAt)
   }
 }
 
@@ -117,7 +119,8 @@ nonisolated extension ReceiptDocument.Participant {
       personID: participant.personID,
       displayName: participant.displayName,
       source: ReceiptDocument.ParticipantSource(participant.source),
-      lastRequestedAt: participant.lastRequestedAt)
+      lastRequestedAt: participant.lastRequestedAt,
+      lastPaidAt: participant.lastPaidAt)
   }
 }
 
