@@ -5,11 +5,11 @@
 //       Notes the watched files as this run tests them, empties <e2e>'s coverage and results for
 //       the run, and prints the `-only-testing:` arguments for the stories a change since the
 //       last run reaches, saying why each one runs: a line for each simulator, which share the
-//       stories by how many tests each has. It prints nothing when no story needs to. `all` runs
+//       stories by how long each took before. It prints nothing when no story needs to. `all` runs
 //       every story, and a story's name runs that one.
 //   story-map finish <map> <e2e> <derived data>
 //       Lists the run's failures from <e2e>/results.xcresult, and takes in the lines each story
-//       that passed ran, as the app noted them in <e2e>/coverage/<Story>/. Then moves what the
+//       that passed ran, as the app counted them in <e2e>/coverage/<Story>/. Then moves what the
 //       rest ran to where those lines are now, and remembers the stories the change reached that
 //       didn't pass, so the next run runs them.
 //
@@ -25,8 +25,7 @@ import Foundation
 let watched = ["App", "Sources", "Tests/Stories", "project.yml", "Assets/Receipts"]
 /// Files every story depends on, so a change to one runs them all.
 let shared = [
-  "App/StoryLaunch.swift", "App/StoryCoverage.swift", "Tests/Stories/Support/", "project.yml",
-  "Assets/Receipts/",
+  "App/StoryLaunch.swift", "Tests/Stories/Support/", "project.yml", "Assets/Receipts/",
 ]
 
 struct StoryMap: Codable {
@@ -39,11 +38,13 @@ struct StoryMap: Codable {
 
   var stories: Set<String> = []
   var files: [String: File] = [:]
+  /// How long each story took when it last passed, in seconds.
+  var seconds: [String: Double] = [:]
   /// Stories a change reached that haven't passed since, which run until they do.
   var pending: Set<String> = []
 }
 
-/// Where a run's app notes its counts, and where its results go.
+/// Where a run's app writes its counts, and where its results go.
 struct Run {
   let folder: URL
 
@@ -150,8 +151,8 @@ func select(_ paths: Paths, root: URL) throws -> Selection {
 // MARK: Finishing a run
 
 func finish(_ paths: Paths, e2e: Run, derived: URL) throws {
-  let passed = try report(e2e.results)
-  let profiles = derived.appending(path: "Build/ProfileData")
+  let durations = try report(e2e.results)
+  let passed = Set(durations.keys)
   let app = derived.appending(path: "Build/Products/Debug-iphonesimulator/open-receipt.app")
   let binaries = [
     app.appending(path: "open-receipt.debug.dylib"),
@@ -183,11 +184,9 @@ func finish(_ paths: Paths, e2e: Run, derived: URL) throws {
   }
 
   for story in passed.sorted() {
-    let noted = e2e.coverage.appending(path: story)
-    guard let names = try? FileManager.default.contentsOfDirectory(atPath: noted.path) else {
-      continue
-    }
-    let counts = names.compactMap { find($0, in: profiles) }
+    let counts =
+      (try? FileManager.default.contentsOfDirectory(
+        at: e2e.coverage.appending(path: story), includingPropertiesForKeys: nil)) ?? []
     guard !counts.isEmpty else { continue }
     let lines = try ranLines(counts: counts, binaries: binaries)
     for path in map.files.keys { map.files[path]?.ranBy[story] = nil }
@@ -197,7 +196,9 @@ func finish(_ paths: Paths, e2e: Run, derived: URL) throws {
     }
     map.stories.insert(story)
   }
+  map.seconds.merge(durations) { $1 }
   // A story that was renamed or deleted is forgotten, since it can't run again to pass.
+  map.seconds = map.seconds.filter { stories.contains($0.key) }
   map.stories.formIntersection(stories)
   map.pending = map.pending.union(reached).subtracting(passed).intersection(stories)
 
@@ -220,6 +221,7 @@ struct TestNode: Decodable {
   let name: String
   var nodeIdentifier: String?
   var result: String?
+  var durationInSeconds: Double?
   var sourceLocation: Location?
   var children: [TestNode]?
 
@@ -228,9 +230,9 @@ struct TestNode: Decodable {
 }
 
 /// Lists each failed test with its failing steps, and the count, and returns the stories whose
-/// every test ran and passed.
-func report(_ results: URL) throws -> Set<String> {
-  guard FileManager.default.fileExists(atPath: results.path) else { return [] }
+/// every test ran and passed, with how many seconds each took.
+func report(_ results: URL) throws -> [String: Double] {
+  guard FileManager.default.fileExists(atPath: results.path) else { return [:] }
   let tree = try run(
     "/usr/bin/xcrun", ["xcresulttool", "get", "test-results", "tests", "--path", results.path])
   struct Tests: Decodable { let testNodes: [TestNode] }
@@ -257,13 +259,15 @@ func report(_ results: URL) throws -> Set<String> {
   print("Ran \(cases.count) test\(cases.count == 1 ? "" : "s"), \(failed) failed.")
 
   // A story passed when every test it has ran and passed, not just the one `only=` picked.
-  return Set(
-    all.filter { suite in
-      guard suite.nodeType == "Test Suite", !suite.cases.isEmpty,
-        suite.cases.allSatisfy({ $0.result == "Passed" })
-      else { return false }
-      return suite.cases.count == (try? testCount(of: suite.name, in: root))
-    }.map(\.name))
+  let passed = all.filter { suite in
+    guard suite.nodeType == "Test Suite", !suite.cases.isEmpty,
+      suite.cases.allSatisfy({ $0.result == "Passed" })
+    else { return false }
+    return suite.cases.count == (try? testCount(of: suite.name, in: root))
+  }
+  return Dictionary(
+    passed.map { ($0.name, $0.cases.reduce(0) { $0 + ($1.durationInSeconds ?? 0) }) },
+    uniquingKeysWith: +)
 }
 
 /// How many tests a story has.
@@ -274,15 +278,6 @@ func testCount(of story: String, in root: URL) throws -> Int {
 
 func load(_ paths: Paths) throws -> StoryMap {
   try JSONDecoder().decode(StoryMap.self, from: Data(contentsOf: paths.document))
-}
-
-/// Finds the counts file `name` among the runs' counts in `profiles`.
-func find(_ name: String, in profiles: URL) -> URL? {
-  guard let runs = try? FileManager.default.contentsOfDirectory(atPath: profiles.path) else {
-    return nil
-  }
-  return runs.lazy.map { profiles.appending(path: $0).appending(path: name) }
-    .first { FileManager.default.fileExists(atPath: $0.path) }
 }
 
 /// The lines in each file of the repository that compile to code, and those the counts say ran.
@@ -447,13 +442,18 @@ func run(_ executable: String, _ arguments: [String]) throws -> String {
 // MARK: Main
 
 /// The `-only-testing:` arguments for each of `simulators`, which share `tests`, each a story or
-/// one of its tests, so that each runs about as many tests as the others. A story's tests stay
-/// on one simulator, since a story passes only when every test it has passes in one run.
-func shares(of tests: [String], among simulators: Int, in root: URL) -> [String] {
+/// one of its tests, so that each finishes at about the same time as the others, going by how long
+/// each story took before. A story's tests stay on one simulator, since a story passes only when
+/// every test it has passes in one run.
+func shares(
+  of tests: [String], among simulators: Int, taking seconds: [String: Double], in root: URL
+) -> [String] {
+  let typical = 20.0
   let sized = tests.map { test in
-    (test: test, size: test.contains("/") ? 1 : (try? testCount(of: test, in: root)) ?? 1)
+    let count = test.contains("/") ? 1 : (try? testCount(of: test, in: root)) ?? 1
+    return (test: test, size: seconds[test] ?? Double(count) * typical)
   }
-  var shares = Array(repeating: (size: 0, tests: [String]()), count: max(1, simulators))
+  var shares = Array(repeating: (size: 0.0, tests: [String]()), count: max(1, simulators))
   for (test, size) in sized.sorted(by: { ($0.size, $1.test) > ($1.size, $0.test) }) {
     guard let smallest = shares.indices.min(by: { shares[$0].size < shares[$1].size }) else {
       continue
@@ -511,7 +511,8 @@ case "begin":
       tests.append(story)
     }
   }
-  for share in shares(of: tests, among: simulators, in: root) { print(share) }
+  let seconds = (try? load(paths))?.seconds ?? [:]
+  for share in shares(of: tests, among: simulators, taking: seconds, in: root) { print(share) }
 case "finish":
   guard arguments.count == 4 else { usage() }
   try finish(paths, e2e: e2e, derived: url(arguments[3]))

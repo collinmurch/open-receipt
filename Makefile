@@ -22,9 +22,9 @@ MAIN_CHECKOUT := $(if $(WORKTREE),$(patsubst %/,%,$(dir $(shell git rev-parse --
 FIXTURES      = $(MAIN_CHECKOUT)/Fixtures/Receipts
 RECORDINGS    = $(MAIN_CHECKOUT)/.build/receiptlab-cache
 BASE_SIM_NAME = $(or $(device),iPhone 17 Pro)
-# Stories erase the app's data, so make e2e runs them on a simulator of its own, which e2e=1 on
-# make sim and make drive reaches too.
-E2E           := $(or $(e2e),$(filter e2e,$(MAKECMDGOALS)))
+# Stories erase the app's data, so make e2e runs them on a simulator make keeps for itself, which
+# e2e=1 on make sim and make drive reaches too. The tests share it, since it's already booted.
+E2E           := $(or $(e2e),$(filter e2e test check,$(MAKECMDGOALS)))
 # A linked worktree drives simulators of its own, so parallel agents don't take over one another's app.
 SIM_TAGS      = $(strip $(WORKTREE) $(if $(E2E),e2e))
 SIM_NAME      = $(BASE_SIM_NAME)$(if $(SIM_TAGS), ($(SIM_TAGS)))
@@ -46,12 +46,8 @@ ICON          = App/open-receipt.icon
 ICTOOL        = $(DEVELOPER_DIR)/../Applications/Icon Composer.app/Contents/Executables/ictool
 ICON_RENDITIONS = Default Dark ClearLight ClearDark TintedLight TintedDark
 ICON_EXPORTS  = $(foreach rendition,$(ICON_RENDITIONS),$(ASSETS)/Icons/open-receipt-iOS-$(rendition)-1024@1x.png)
-SCREENSHOT_SIMULATOR = platform=iOS Simulator,name=iPhone 17 Pro Max,OS=latest
 SCREENSHOT_CAPTURES  = $(ASSETS)/ScreenshotData
 SCREENSHOT_RECEIPT   = $(ASSETS)/Receipts/example-receipt.json
-# Captures App Store shots on a simulator destination into a folder, given the tests to run.
-CAPTURE              = Tools/Screenshots/capture.sh $(PROJECT) $(BUILD_DIR)/derived \
-	"$(abspath $(SCREENSHOT_RECEIPT))"
 # The photo make sim imports in place of the photo library's picker.
 SIM_PHOTO            = $(ASSETS)/Receipts/example-receipt.jpg
 # The read fixtures make sim e2e=1 reads, as a story's reads= names them.
@@ -62,11 +58,8 @@ open_paren           := (
 STORY_READS          = $(subst $(space),:,$(foreach read,$(subst $(comma), ,$(or $(reads),comedy-cellar)),$(abspath Tests/Stories/Reads/$(read).json)))
 SCREENSHOT_OUTPUT    = $(ASSETS)/Previews
 DEVICE_STATE         = $(BUILD_DIR)/simulator/device-state
-DUO_PREVIEW_NAME     = iPhone Duo
-DUO_PREVIEW_SIMULATOR = platform=iOS Simulator,name=$(DUO_PREVIEW_NAME),OS=latest
-# The App Store shots iPhone Duo also gets, each captured both folded on its cover display and
-# unfolded on its inner one. The header, search, and paywall art is iPhone's alone.
-DUO_PREVIEW_SHOTS    = library reading split requests share
+# Every shot make previews captures, as ScreenshotTour.Shot names them.
+PREVIEW_SHOTS        = library reading split requests share search paywall header
 # The scenarios make sim launches into. Breakdowns only writes slips for make previews.
 SCENARIOS            = $(filter-out breakdowns,$(shell awk '/enum Kind/,/^    }/' App/ScreenshotScenario.swift | grep -oE 'case [a-zA-Z]+' | cut -d' ' -f2))
 # Matches ScreenshotHighlights.readyName, which the app records once a scenario is staged.
@@ -222,35 +215,19 @@ $(ASSETS)/Icons/open-receipt-iOS-%-1024@1x.png: $(ICON)/icon.json $(wildcard $(I
 		--platform iOS --rendition $* --width 1024 --height 1024 --scale 1 >/dev/null
 	@echo "Wrote $@"
 
-# Captures iPhone, then iPhone Duo twice: folded on its cover display, and unfolded flat with its
-# inner display in landscape, where the app shows two panes. The Duo's captures go to
-# $(SCREENSHOT_CAPTURES)/duo-folded and duo-unfolded.
+# The app stages every shot in one launch per display, on iPhone and iPhone Duo at once, and
+# Tools/Screenshots/capture.sh takes the pictures. Then they're composed.
 # Flags: cached=1 reuses the last capture and only composes.
 #        of=reading|split|requests|share|library|paywall|header|search limits both steps.
 .PHONY: previews
-previews: $(if $(cached),license,gen $(DEVICE_STATE)) ## Capture and compose App Store screenshots, header, and search artwork
-	@if [ -z "$(cached)" ]; then \
-		$(if $(of),,rm -rf "$(SCREENSHOT_CAPTURES)";) \
-		$(CAPTURE) '$(SCREENSHOT_SIMULATOR)' "$(abspath $(SCREENSHOT_CAPTURES))" \
-			$(of) || exit $$?; \
-		shots="$(DUO_PREVIEW_SHOTS)"; \
-		if [ -n "$(of)" ]; then \
-			echo " $$shots " | grep -q " $(of) " && shots="$(of)" || shots=""; \
-		fi; \
-		for pass in "0:duo-folded" "180:duo-unfolded"; do \
-			[ -n "$$shots" ] || break; \
-			hinge="$${pass%%:*}"; directory="$${pass#*:}"; \
-			xcrun simctl boot "$(DUO_PREVIEW_NAME)" 2>/dev/null || true; \
-			xcrun simctl bootstatus "$(DUO_PREVIEW_NAME)" -b >/dev/null || exit $$?; \
-			xcrun simctl spawn "$(DUO_PREVIEW_NAME)" "$(abspath $(DEVICE_STATE))" hinge "$$hinge" || exit $$?; \
-			xcrun simctl spawn "$(DUO_PREVIEW_NAME)" "$(abspath $(DEVICE_STATE))" orientation portrait || exit $$?; \
-			sleep 2; \
-			$(CAPTURE) '$(DUO_PREVIEW_SIMULATOR)' "$(abspath $(SCREENSHOT_CAPTURES))/$$directory" \
-				$$shots || exit $$?; \
-		done; \
-	elif [ ! -d "$(SCREENSHOT_CAPTURES)/light" ]; then \
-		echo "No capture in $(SCREENSHOT_CAPTURES). Run make previews first." >&2; exit 66; \
-	fi; \
+previews: $(if $(cached),license,axe build $(DEVICE_STATE)) ## Capture and compose App Store screenshots, header, and search artwork
+	@$(if $(cached),[ -d "$(SCREENSHOT_CAPTURES)/light" ] || { \
+		echo "No capture in $(SCREENSHOT_CAPTURES). Run make previews first." >&2; exit 66; }; \
+	,$(if $(of),,rm -rf "$(SCREENSHOT_CAPTURES)";) \
+	Tools/Screenshots/capture.sh $(BUILD_DIR)/derived/Build/Products/Debug-iphonesimulator/$(SCHEME).app \
+		"$(abspath $(SCREENSHOT_RECEIPT))" "$(abspath $(SCREENSHOT_CAPTURES))" \
+		"$(abspath $(DEVICE_STATE))" "$(strip $(WORKTREE) previews)" $(or $(of),$(PREVIEW_SHOTS)) \
+		|| exit $$?;) \
 	swift build -c release --product ScreenshotComposer && \
 	$(BUILD_DIR)/release/ScreenshotComposer \
 		--captures "$(SCREENSHOT_CAPTURES)" \
@@ -308,10 +285,10 @@ STORY_FOLDERS  = $(BUILD_DIR)/story-map $(BUILD_DIR)/e2e
 # Flags: all=1 runs every story.
 #        only=<story> or only=<story>/<test> runs one story, or one of its tests.
 #        workers=<N> runs that many simulators at once. The default is 2, since each one is a
-#          whole iPhone. The second and later are copies of the stories' simulator, made when
+#          whole iPhone. The second and later are others numbered after the first, made when
 #          first needed.
 .PHONY: e2e
-e2e: gen simulator $(STORY_MAP_TOOL) ## Run the user stories a change reaches, driving the app end to end
+e2e: gen axe $(STORY_MAP_TOOL) ## Run the user stories a change reaches, driving the app end to end
 	@shares="$$($(STORY_MAP_TOOL) begin $(STORY_FOLDERS) $(or $(workers),2) \
 		$(or $(only),$(if $(all),all)))" || exit 1; \
 	[ -n "$$shares" ] || exit 0; \
@@ -368,11 +345,12 @@ sim: axe simulator build ## Build and launch the app on a simulator
 	display="$$($(DRIVE) display)"; \
 	echo "Running $(if $(of),the $(of) scenario,the app) on $(SIM_NAME)$${display:+, $$display}. Took $(elapsed)."
 
-# Creates SIM_NAME when it's missing, as a copy of the device and runtime it's named after, so each
-# linked worktree gets its own.
+# Readies SIM_NAME. One of make's own is booted, as Tools/Simulator/own.sh says. Another is only
+# created when it's missing, as a copy of the device and runtime it's named after, so each linked
+# worktree gets its own.
 .PHONY: simulator
-simulator:
-	@if [ -z "$$($(call simulator_udid,))" ]; then \
+simulator: axe
+	@$(if $(E2E),Tools/Simulator/own.sh '$(SIM_NAME)' >/dev/null,if [ -z "$$($(call simulator_udid,))" ]; then \
 		kind="$$(xcrun simctl list devices --json | jq -r --arg name '$(BASE_SIM_NAME)' \
 			'first(.devices | to_entries[] | .key as $$runtime | .value[] \
 				| select(.name == $$name and .isAvailable) \
@@ -380,7 +358,7 @@ simulator:
 		[ -n "$$kind" ] || { echo "No simulator is named $(BASE_SIM_NAME)." >&2; exit 69; }; \
 		xcrun simctl create '$(SIM_NAME)' $$kind >/dev/null || exit $$?; \
 		echo "Created the $(SIM_NAME) simulator for this worktree."; \
-	fi
+	fi)
 
 # Flags: device=<simulator name> e2e=1 drives the stories' simulator.
 #        tap='<text>' taps the control whose label, value, or identifier is, starts with, or
@@ -408,7 +386,7 @@ drive: axe ## Drive the app on a booted simulator, or print its screen
 .PHONY: axe
 axe:
 	@command -v axe >/dev/null || { \
-		echo "make sim and make drive need AXe. Install it with: brew install cameroncooke/axe/axe" >&2; \
+		echo "Driving a simulator needs AXe. Install it with: brew install cameroncooke/axe/axe" >&2; \
 		exit 69; }
 
 $(DEVICE_STATE): Tools/Simulator/DeviceState.m
@@ -515,6 +493,6 @@ clean: ## Remove build artifacts, and a linked worktree's simulators
 	rm -rf $(BUILD_DIR)
 ifdef WORKTREE
 	@xcrun simctl list devices --json | jq -r --arg worktree '$(WORKTREE)' \
-		'.devices[][] | select(.name | test(" \\(\($$worktree)( e2e( [0-9]+)?)?\\)$$")) | .udid' | \
+		'.devices[][] | select(.name | test(" \\(\($$worktree)( (e2e|previews)( [0-9]+)?)?\\)$$")) | .udid' | \
 		while read -r udid; do xcrun simctl delete "$$udid" && echo "Deleted simulator $$udid"; done
 endif

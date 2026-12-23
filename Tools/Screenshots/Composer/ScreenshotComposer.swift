@@ -5,12 +5,12 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// Renders App Store screenshots, and the header and search result artwork, from the screens and
-/// slips `ScreenshotCapture` wrote.
+/// slips `ScreenshotTour` wrote.
 ///
 ///     ScreenshotComposer --captures <dir> --assets <dir> --output <dir> [--only <name>]
 @main
 struct ScreenshotComposer {
-  static func main() {
+  static func main() async {
     do {
       let options = try Options(CommandLine.arguments.dropFirst())
       var shots = StoreShot.all
@@ -26,6 +26,7 @@ struct ScreenshotComposer {
       }
 
       let photo = try loadImage(options.photo)
+      let writer = PictureWriter()
       for device in StoreDevice.allCases {
         var deviceCaptures = options.captures
         if let directory = device.directory { deviceCaptures.append(path: directory) }
@@ -48,8 +49,8 @@ struct ScreenshotComposer {
               backdrop: photo,
               swatches: try (palette ?? capture).edgeSwatches(rows: 3),
               appearance: appearance)
-            try write(
-              render(frame, size: device.size, name: shot.name),
+            writer.write(
+              try render(frame, size: device.size, name: shot.name),
               to: output.appending(path: "\(shot.name).png"))
           }
         }
@@ -58,17 +59,19 @@ struct ScreenshotComposer {
       let artworkOutput = options.output.appending(path: "artwork")
       try FileManager.default.createDirectory(at: artworkOutput, withIntermediateDirectories: true)
       for piece in artwork {
-        try write(piece.render(options), to: artworkOutput.appending(path: "\(piece.rawValue).png"))
+        writer.write(
+          try piece.render(options), to: artworkOutput.appending(path: "\(piece.rawValue).png"))
       }
 
       let review = options.output.appending(path: "review")
       try FileManager.default.createDirectory(at: review, withIntermediateDirectories: true)
       for name in reviewShots {
         let capture = options.captures.appending(path: StoreAppearance.light.rawValue)
-        try write(
-          loadImage(capture.appending(path: "\(name).png")),
+        writer.write(
+          try loadImage(capture.appending(path: "\(name).png")),
           to: review.appending(path: "\(name).png"))
       }
+      try await writer.finish()
     } catch {
       FileHandle.standardError.write(Data("ScreenshotComposer: \(error)\n".utf8))
       exit(1)
@@ -83,9 +86,24 @@ struct ScreenshotComposer {
     guard let image = renderer.cgImage else { throw ComposerError.render(name) }
     return image
   }
+}
+
+/// Writes pictures on every core while the main actor renders the next, since encoding a PNG takes
+/// longer than drawing it.
+private final class PictureWriter {
+  private var writes: [Task<Void, any Error>] = []
+
+  func write(_ image: CGImage, to url: URL) {
+    writes.append(Task { @concurrent in try Self.encode(image, to: url) })
+  }
+
+  /// Waits for every picture, failing if any couldn't be written.
+  func finish() async throws {
+    for write in writes { try await write.value }
+  }
 
   /// Writes `image` as a PNG without an alpha channel, which App Store Connect rejects.
-  private static func write(_ image: CGImage, to url: URL) throws {
+  private nonisolated static func encode(_ image: CGImage, to url: URL) throws {
     guard
       let space = CGColorSpace(name: CGColorSpace.sRGB),
       let context = CGContext(

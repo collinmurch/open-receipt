@@ -23,7 +23,9 @@ struct OpenReceiptApp: App {
   var body: some Scene {
     WindowGroup {
       #if DEBUG
-        if let scenario = ScreenshotScenario.launched {
+        if let tour = ScreenshotTour.launched {
+          ScreenshotTourView(tour: tour)
+        } else if let scenario = ScreenshotScenario.launched {
           ScreenshotScenarioView(scenario: scenario)
         } else {
           home

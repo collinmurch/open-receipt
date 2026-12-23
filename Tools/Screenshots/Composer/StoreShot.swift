@@ -1,7 +1,7 @@
 import CoreGraphics
 
 /// The marketing copy and art direction for one App Store screenshot. `name` matches a capture
-/// written by `ScreenshotCapture`.
+/// written by `ScreenshotTour`.
 struct StoreShot {
   let name: String
   let headline: String

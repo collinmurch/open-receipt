@@ -73,7 +73,8 @@ class Story {
     launch(asNewUser: false)
   }
 
-  /// Where the app notes where it counted the lines this story ran.
+  /// Where the app counts the lines this story runs, so `make e2e` knows which stories a later
+  /// change reaches.
   private var coverage: URL {
     Self.repository.appending(path: ".build/e2e/coverage/\(Self.self)")
   }
@@ -87,9 +88,21 @@ class Story {
       "STORY_READS": reads.map(\.path).joined(separator: ":"),
       "STORY_NEW_USER": asNewUser ? "1" : "0",
       "STORY_FREE_READS_USED": asNewUser ? String(freeReadsUsed) : "0",
-      "STORY_COVERAGE": coverage.path,
+      // A file for each process (%p) and binary (%m), written as lines run (%c), since the app is
+      // quit without a chance to write it at the end.
+      "LLVM_PROFILE_FILE": coverage.appending(path: "%p-%m%c.profraw").path,
     ]
+    skipIdleWaits()
     app.launch()
+  }
+
+  /// Has touches skip waiting for the app to go idle before and after each one, half of what a step
+  /// takes, since steps wait for what they need to be on screen, enabled, and still. It's an option
+  /// XCUIAutomation doesn't publish, so an Xcode without it only runs slower.
+  private func skipIdleWaits() {
+    guard app.responds(to: Selector(("setCurrentInteractionOptions:"))) else { return }
+    let beforeAndAfterTouches = 1 << 0 | 1 << 1
+    app.setValue(beforeAndAfterTouches, forKey: "currentInteractionOptions")
   }
 
   // MARK: Steps
@@ -99,6 +112,20 @@ class Story {
   func tap(_ text: String, sourceLocation: SourceLocation = #_sourceLocation) {
     guard !hasFailed else { return }
     control(text, sourceLocation: sourceLocation)?.tap()
+  }
+
+  /// Taps Share, then `action` in the system's share sheet. The sheet ignores touches while it's
+  /// still filling in, though it looks ready, so this taps again if it stays open.
+  func share(by action: String, sourceLocation: SourceLocation = #_sourceLocation) {
+    tap("Share", sourceLocation: sourceLocation)
+    for _ in 0..<Self.maximumShareTaps {
+      tap(action, sourceLocation: sourceLocation)
+      guard !hasFailed else { return }
+      if waitUntil({ !self.appElements.contains { $0.label == action } }, for: Self.keyTimeout) {
+        return
+      }
+    }
+    fail("\"\(action)\" never closed the share sheet.", sourceLocation: sourceLocation)
   }
 
   /// Presses and holds the control that says `text`, as for its menu.
@@ -115,21 +142,40 @@ class Story {
     guard let element = control(field, among: Self.fieldTypes, sourceLocation: sourceLocation)
     else { return }
     element.tap()
-    guard waitUntil({ (element.value(forKey: "hasKeyboardFocus") as? Bool) == true }) else {
+    // The field can move once the keyboard rises, and says something else once it has text, so from
+    // here this looks at whichever field has the keyboard.
+    let focused = app.descendants(matching: .any).matching(
+      NSPredicate(
+        format: "hasKeyboardFocus == true AND elementType IN %@", Self.fieldTypes.map(\.rawValue))
+    ).firstMatch
+    func isFocused() -> Bool {
+      guard focused.exists, let snapshot = try? focused.snapshot() else { return false }
+      return !Self.controls(saying: field, among: Self.fieldTypes, in: snapshot).isEmpty
+    }
+    guard waitUntil(isFocused) else {
       return fail(
         "Tapping \"\(field)\" didn't let me type into it.", sourceLocation: sourceLocation)
     }
     // A field that formats what's typed, as an amount does, can drop keys that come while it
-    // redraws, or take them late, so typing checks the field shows what was typed, and types it
-    // again if not. A field found by its placeholder can't be found by it once it has text, so
-    // this looks at whichever field has the keyboard.
-    let focused = app.descendants(matching: element.elementType)
-      .matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
+    // redraws, or take them late, so typing checks the field settles on what was typed, and
+    // types it again if not.
     func shows(_ text: some StringProtocol) -> Bool {
       Self.typed(focused.value as? String ?? "") == Self.typed(String(text))
     }
-    element.typeText(text)
-    if waitUntil({ shows(text) }, for: Self.keyTimeout) { return }
+    // XCUIAutomation types as a hardware keyboard does, so the one on screen hides, and a sheet it
+    // had raised drops until it's back. The next step would aim where the sheet was.
+    let keyboard = app.keyboards.firstMatch
+    func isKeyboardUp() -> Bool { keyboard.exists && app.frame.contains(keyboard.frame) }
+    defer { _ = waitUntil(isKeyboardUp, for: Self.keyTimeout) }
+    focused.typeText(text)
+    var shown = ""
+    let isTyped = waitUntil(
+      {
+        let previous = shown
+        shown = focused.value as? String ?? ""
+        return shown == previous && Self.typed(shown) == Self.typed(text)
+      }, for: Self.keyTimeout)
+    if isTyped { return }
     // Keys that came late can land while the field is cleared, so it's cleared until it stays
     // empty, showing at most its placeholder.
     _ = waitUntil(
@@ -206,17 +252,13 @@ class Story {
   /// Goes back a screen, as the button at the top left does.
   func goBack(sourceLocation: SourceLocation = #_sourceLocation) {
     guard !hasFailed else { return }
-    let back = app.navigationBars.buttons["BackButton"].firstMatch
-    guard back.waitForExistence(timeout: Self.timeout) else {
-      return fail("There's no back button.", sourceLocation: sourceLocation)
-    }
-    back.tap()
+    control("BackButton", sourceLocation: sourceLocation)?.tap()
   }
 
   /// Waits until something on screen says `text`, in its label or its value.
   func see(_ text: String, sourceLocation: SourceLocation = #_sourceLocation) {
     guard !hasFailed else { return }
-    guard waitUntil({ self.screen.contains { $0.says(text) } }) else {
+    guard waitUntil({ self.isOnScreen { $0.says(text) } }) else {
       return fail("Nothing on screen says \"\(text)\".", sourceLocation: sourceLocation)
     }
   }
@@ -239,7 +281,7 @@ class Story {
     _ text: String, showing value: String, sourceLocation: SourceLocation = #_sourceLocation
   ) {
     guard !hasFailed else { return }
-    guard waitUntil({ self.screen.contains { $0.label == text && $0.value.contains(value) } })
+    guard waitUntil({ self.isOnScreen { $0.label == text && $0.value.contains(value) } })
     else {
       return fail(
         "Nothing that says \"\(text)\" shows \"\(value)\".", sourceLocation: sourceLocation)
@@ -249,7 +291,7 @@ class Story {
   /// Waits until nothing on screen says `text`.
   func dontSee(_ text: String, sourceLocation: SourceLocation = #_sourceLocation) {
     guard !hasFailed else { return }
-    guard waitUntil({ !self.screen.contains { $0.says(text) } }) else {
+    guard waitUntil({ !self.isOnScreen { $0.says(text) } }) else {
       return fail("Something on screen still says \"\(text)\".", sourceLocation: sourceLocation)
     }
   }
@@ -267,6 +309,8 @@ class Story {
 
   /// How long what's typed into a field has to show up there.
   private static let keyTimeout: TimeInterval = 2
+  /// How many times `share(by:)` taps an action the share sheet ignores.
+  private static let maximumShareTaps = 3
   /// How many screens down `scroll(to:)` looks.
   private static let maximumScrolls = 8
   /// How many free reads someone gets, as `ReadingAccess.freeReadLimit` says.
@@ -283,59 +327,81 @@ class Story {
     .textField, .secureTextField, .searchField, .textView,
   ]
 
-  /// The one enabled control that says `text`, once it's on screen. A label that is exactly
-  /// `text` comes first, then a field's placeholder, then a label that starts with it. When more
-  /// than one control says it, only those a person could tap now count.
+  /// The one enabled control that says `text`, once it's on screen and still. When more than one
+  /// control says it, only those a person could tap now count.
+  ///
+  /// One snapshot of the whole screen picks it out, since asking the app how many controls say
+  /// `text`, whether one is enabled, and where it is takes a snapshot each.
   private func control(
     _ text: String,
     among types: [XCUIElement.ElementType] = controlTypes,
     sourceLocation: SourceLocation
   ) -> XCUIElement? {
-    let controls = app.descendants(matching: .any).matching(
-      NSPredicate(format: "elementType IN %@", types.map(\.rawValue)))
-    let queries = [
-      NSPredicate(format: "label == %@ OR identifier == %@", text, text),
-      NSPredicate(format: "placeholderValue == %@", text),
-      NSPredicate(format: "label BEGINSWITH %@", "\(text), "),
-    ].map(controls.matching)
     // Several controls can say the same thing while the screen changes, as a sheet's keyboard
     // goes away, so this waits for just one.
-    var matches: [XCUIElement] = []
-    let found = waitUntil {
-      guard let query = queries.first(where: { $0.count > 0 }) else { return false }
-      matches = query.allElementsBoundByIndex
-      if matches.count > 1 { matches = matches.filter(\.isHittable) }
-      return matches.count == 1 && matches[0].isEnabled
-    }
-    guard found else {
-      if matches.isEmpty {
-        fail("Nothing on screen to tap says \"\(text)\".", sourceLocation: sourceLocation)
-      } else if matches.count == 1 {
-        fail("\"\(text)\" never became enabled.", sourceLocation: sourceLocation)
-      } else {
-        let names = matches.map { "  \($0.label)" }.joined(separator: "\n")
-        fail(
-          "\"\(text)\" names \(matches.count) controls:\n\(names)", sourceLocation: sourceLocation)
-      }
-      return nil
-    }
-    // A control still moving into place, as a field just added scrolls or a sheet rises with the
-    // keyboard, misses what's aimed at where it was, so steps act on it once it's still.
-    let control = matches[0]
+    var matches: [any XCUIElementSnapshot] = []
+    var control: XCUIElement?
     var frame = CGRect.null
-    _ = waitUntil(
+    let found = waitUntil(
       {
-        let now = control.frame
-        defer { frame = now }
-        return now == frame
-      }, every: 0.05)
-    return control
+        guard let screen = try? app.snapshot() else { return false }
+        matches = Self.controls(saying: text, among: types, in: screen)
+        if matches.count > 1 { matches = matches.filter { element(of: $0).isHittable } }
+        guard matches.count == 1, matches[0].isEnabled else { return false }
+        control = element(of: matches[0])
+        // A control still moving into place, as a field just added scrolls or a sheet rises with
+        // the keyboard, misses what's aimed at where it was, so steps act on it once it's still.
+        defer { frame = matches[0].frame }
+        return matches[0].frame == frame
+      }, every: 0.02)
+    guard !found else { return control }
+    if matches.isEmpty {
+      fail("Nothing on screen to tap says \"\(text)\".", sourceLocation: sourceLocation)
+    } else if matches.count == 1 {
+      fail("\"\(text)\" never became enabled.", sourceLocation: sourceLocation)
+    } else {
+      let names = matches.map { "  \($0.label)" }.joined(separator: "\n")
+      fail("\"\(text)\" names \(matches.count) controls:\n\(names)", sourceLocation: sourceLocation)
+    }
+    return nil
+  }
+
+  /// The controls of `types` under `root` that say `text`. A label that is exactly `text` comes
+  /// first, then a field's placeholder, then a label that starts with it.
+  private static func controls(
+    saying text: String, among types: [XCUIElement.ElementType], in root: any XCUIElementSnapshot
+  ) -> [any XCUIElementSnapshot] {
+    var controls: [any XCUIElementSnapshot] = []
+    func visit(_ snapshot: any XCUIElementSnapshot) {
+      if types.contains(snapshot.elementType) { controls.append(snapshot) }
+      snapshot.children.forEach(visit)
+    }
+    visit(root)
+    let ways: [(any XCUIElementSnapshot) -> Bool] = [
+      { $0.label == text || $0.identifier == text },
+      { $0.placeholderValue == text },
+      { $0.label.hasPrefix("\(text), ") },
+    ]
+    return ways.lazy.map(controls.filter).first { !$0.isEmpty } ?? []
+  }
+
+  /// The element that `snapshot` was taken of. Its size tells it apart from one on the screen
+  /// behind a sheet that says the same thing, even if it has moved since.
+  private func element(of snapshot: any XCUIElementSnapshot) -> XCUIElement {
+    let (label, identifier, size) = (snapshot.label, snapshot.identifier, snapshot.frame.size)
+    return app.descendants(matching: snapshot.elementType).matching(
+      NSPredicate { element, _ in
+        guard let element = element as? any XCUIElementAttributes else { return false }
+        return element.frame.size == size && element.label == label
+          && element.identifier == identifier
+      }
+    ).firstMatch
   }
 
   /// Checks `condition` every `interval` until it holds, for up to `timeout`.
   private func waitUntil(
     _ condition: () -> Bool, for timeout: TimeInterval = Story.timeout,
-    every interval: TimeInterval = 0.2
+    every interval: TimeInterval = 0.05
   ) -> Bool {
     let deadline = Date.now.addingTimeInterval(timeout)
     while !condition() {
@@ -345,10 +411,27 @@ class Story {
     return true
   }
 
+  /// Whether any element on screen is one that `matches`. The system's alerts, which take asking
+  /// another app, are only looked at when nothing in the app is.
+  private func isOnScreen(_ matches: (ScreenElement) -> Bool) -> Bool {
+    appElements.contains(where: matches) || alertElements.contains(where: matches)
+  }
+
   /// Every element on screen that says something, in reading order.
-  private var screen: [ScreenElement] {
-    guard let root = try? app.snapshot() else { return [] }
-    let bounds = root.frame
+  private var screen: [ScreenElement] { appElements + alertElements }
+
+  private var appElements: [ScreenElement] {
+    (try? app.snapshot()).map { elements(under: $0.children, within: $0.frame) } ?? []
+  }
+
+  private var alertElements: [ScreenElement] {
+    springboard.alerts.allElementsBoundByIndex.compactMap { try? $0.snapshot() }
+      .flatMap { elements(under: [$0], within: $0.frame) }
+  }
+
+  private func elements(
+    under roots: [any XCUIElementSnapshot], within bounds: CGRect
+  ) -> [ScreenElement] {
     var elements: [ScreenElement] = []
     func visit(_ snapshot: any XCUIElementSnapshot) {
       // The keyboard's keys say nothing about the app, and steps type rather than tap them.
@@ -360,10 +443,7 @@ class Story {
       guard element.isEmpty || !Self.controlTypes.contains(snapshot.elementType) else { return }
       snapshot.children.forEach(visit)
     }
-    root.children.forEach(visit)
-    for alert in springboard.alerts.allElementsBoundByIndex {
-      if let snapshot = try? alert.snapshot() { visit(snapshot) }
-    }
+    roots.forEach(visit)
     return elements
   }
 

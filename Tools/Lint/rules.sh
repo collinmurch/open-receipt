@@ -47,7 +47,7 @@ forbid ':\s*[\w.]+\s*=\s*\.(?:live|privateCloudCompute)\b' \
 
 forbid '\bimport\s+XCTest\b|\bXCT(?:estCase|Assert\w*|Unwrap|Fail|Skip\w*|estExpectation|Waiter)\b' \
   'Tests are written in Swift Testing: a suite is a struct, or a class to clean up in deinit, with @Test functions that check with #expect and #require. UI tests import XCUIAutomation.' \
-  Tests Tools/Screenshots/Capture
+  Tests
 
 found='Find controls by what they say, as VoiceOver reads them, and wait for them to appear, so there are no sleeps or accessibility identifiers.'
 forbid 'sleep\(|matching\(identifier:' "$found" Tests/Stories

@@ -27,7 +27,7 @@ final class PeopleStory: Story {
     tap("Add Payment Method")
     tap("Select Venmo")
     type("jillian-k", into: "username")
-    goBack()
+    tap("Close")
 
     see("Jillian, Venmo @jillian-k")
     see("Request $50.09")

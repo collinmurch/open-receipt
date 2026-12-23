@@ -3,6 +3,7 @@ import ReceiptKit
 #if DEBUG
   import Foundation
   import Security
+  import UIKit
 
   /// How the stories in `Tests/Stories` launch the app: the app as it ships, with only what a
   /// simulator can't do scripted. Reads come from fixtures instead of Private Cloud Compute, and
@@ -16,7 +17,6 @@ import ReceiptKit
   ///   it, so the story starts as someone who has never used the app. A relaunch leaves it out.
   /// - `STORY_FREE_READS_USED`: how many free reads that new user has used already, so a story
   ///   about running out doesn't spend minutes reading receipts first.
-  /// - `STORY_COVERAGE`: where to write the lines the story ran, as `StoryCoverage` says.
   struct StoryLaunch {
     let reads: [Read]
     let startsAsNewUser: Bool
@@ -38,7 +38,7 @@ import ReceiptKit
     /// Erases what the app keeps when the story starts as a new user. Call it before anything
     /// reads storage, since stores keep what they first read.
     func prepare() {
-      StoryCoverage.start()
+      quickenAnimations()
       guard startsAsNewUser else { return }
       try? FileManager.default.removeItem(
         at: URL.applicationSupportDirectory.appending(path: "OpenReceipt"))
@@ -55,6 +55,18 @@ import ReceiptKit
       for key in iCloud.dictionaryRepresentation.keys { iCloud.removeObject(forKey: key) }
       if freeReadsUsed > 0 {
         FreeReadStore.live.save(Set((1...freeReadsUsed).map { "story-\($0)" }))
+      }
+    }
+
+    /// Plays animations in a tenth of their time, since a tap during one can be lost and a story
+    /// doesn't wait for the app to go idle. They still run, since turned off, a screen can leave
+    /// without saying it disappeared.
+    private func quickenAnimations() {
+      NotificationCenter.default.addObserver(
+        forName: UIWindow.didBecomeVisibleNotification, object: nil, queue: .main
+      ) { notification in
+        let window = notification.object as? UIWindow
+        MainActor.assumeIsolated { window?.layer.speed = 10 }
       }
     }
 

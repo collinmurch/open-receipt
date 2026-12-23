@@ -217,10 +217,9 @@ struct ReceiptReviewView: View {
           if !hasStarted {
             hasStarted = true
             if listStart == .firstItem, let item = editor.draft.items.first { editItem(item.id) }
-            if listStart == .selectingPerson,
-              let person = editor.draft.participants.first(where: { !$0.source.isCurrentUser })
-            {
-              assignment.toggle(person.id)
+            if listStart == .selectingPeople {
+              let others = editor.draft.participants.filter { !$0.source.isCurrentUser }
+              for person in others.prefix(2) { assignment.toggle(person.id) }
             }
           }
           guard let row = listStart.row else { return }
@@ -640,15 +639,15 @@ enum ReceiptListStart: Hashable {
   case typing(ReceiptEditField)
   /// Open to the first item's editor.
   case firstItem
-  /// At the top, with the first person besides the owner selected to assign items to.
-  case selectingPerson
+  /// At the top, with the first two people besides the owner selected to assign items to.
+  case selectingPeople
   /// On a completed receipt's payments, with the group breakdown open.
   case groupShare
 
   /// The row the list scrolls to, or `nil` when it starts at the top.
   fileprivate var row: ReceiptEditField? {
     switch self {
-    case .top, .firstItem, .selectingPerson, .groupShare: nil
+    case .top, .firstItem, .selectingPeople, .groupShare: nil
     case .totals: ReceiptTotalsSection.scrollID
     case .typing(let field): field
     }

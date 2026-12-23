@@ -26,12 +26,10 @@ final class SavingBreakdownsStory: Story {
     tap("Share Group Breakdown")
 
     let saved = Date.now
-    tap("Share")
-    tap("Save Image")
+    share(by: "Save Image")
     allow("add photos")
     tap("All Pages")
-    tap("Share")
-    tap("Save 3 Images")
+    share(by: "Save 3 Images")
 
     openPhotos()
     seePhotos(4, addedAt: saved)

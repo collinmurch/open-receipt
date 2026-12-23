@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 import ImageIO
 
-/// A screen written by `ScreenshotCapture`, with the manifest that locates its content.
+/// A screen written by `ScreenshotTour`, with the manifest that locates its content.
 struct Capture {
   struct Manifest: Decodable {
     let scale: CGFloat

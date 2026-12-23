@@ -7,8 +7,8 @@
 #   run.sh <project> <derived data> <e2e> <simulator> < shares
 #
 # Each line of shares holds one simulator's -only-testing: arguments, as story-map begin prints
-# them. The first share runs on <simulator>, and each after it on a copy named with its number,
-# such as "iPhone 17 Pro (e2e 2)", made when it's first needed.
+# them. The first share runs on <simulator>, and each after it on another of make's own named with
+# its number, such as "iPhone 17 Pro (e2e 2)".
 set -o pipefail
 
 project="$1"
@@ -20,24 +20,13 @@ shares=()
 while read -r share; do [ -n "$share" ] && shares+=("$share"); done
 [ ${#shares[@]} -gt 0 ] || exit 0
 
-# The simulator for share n: the stories' own, then copies of it.
+# The simulator for share n: the stories' own, then others numbered after it.
 name() {
   if [ "$1" -eq 1 ]; then echo "$simulator"; else echo "${simulator%)} $1)"; fi
 }
 
-for n in $(seq 2 ${#shares[@]}); do
-  copy="$(name "$n")"
-  xcrun simctl list devices --json |
-    jq -e --arg name "$copy" '[.devices[][] | select(.name == $name and .isAvailable)] | length > 0' \
-      >/dev/null && continue
-  kind="$(xcrun simctl list devices --json | jq -r --arg name "$simulator" \
-    'first(.devices | to_entries[] | .key as $runtime | .value[]
-      | select(.name == $name and .isAvailable) | "\(.deviceTypeIdentifier) \($runtime)") // empty')"
-  [ -n "$kind" ] || { echo "No simulator is named $simulator." >&2; exit 69; }
-  # shellcheck disable=SC2086 # kind is a device type and a runtime.
-  xcrun simctl create "$copy" $kind >/dev/null || exit $?
-  echo "Created the $copy simulator for stories." >&2
-done
+for n in $(seq ${#shares[@]}); do names+=("$(name "$n")"); done
+Tools/Simulator/own.sh "${names[@]}" >/dev/null || exit $?
 
 destination() { echo "platform=iOS Simulator,name=$(name "$1"),OS=latest"; }
 
@@ -46,8 +35,10 @@ xcodebuild build-for-testing \
   -scheme Stories \
   -destination "$(destination 1)" \
   -derivedDataPath "$derived_data" \
-  -enableCodeCoverage YES \
   2>&1 | xcbeautify --quieter --is-ci --disable-logging || exit $?
+# What the build just wrote to run the stories with, so xcodebuild needn't load the project again.
+# An older one can be left from another version of Xcode.
+testrun="$(ls -t "$derived_data"/Build/Products/Stories_*.xctestrun | head -1)"
 
 # The runner reports an empty XCTest run beside the stories, and each share's results, which
 # are merged once every share ends.
@@ -59,12 +50,10 @@ pids=()
 for n in $(seq 1 ${#shares[@]}); do
   # shellcheck disable=SC2086 # A share is a list of arguments.
   xcodebuild test-without-building \
-    -project "$project" \
-    -scheme Stories \
+    -xctestrun "$testrun" \
     -destination "$(destination "$n")" \
     -derivedDataPath "$derived_data" \
     -resultBundlePath "$e2e/results-$n.xcresult" \
-    -enableCodeCoverage YES \
     ${shares[$((n - 1))]} \
     2>&1 | xcbeautify --quieter --is-ci --disable-logging | sed -l "$quiet" &
   pids+=($!)

@@ -25,6 +25,11 @@ settings:
     SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY: YES
     MARKETING_VERSION: "1.1.8"
     CURRENT_PROJECT_VERSION: "1"
+  configs:
+    # Every Debug build counts the lines it runs, which make e2e reads, so that building, testing,
+    # and the stories all share one build instead of each recompiling the app its own way.
+    Debug:
+      CLANG_COVERAGE_MAPPING: YES
 
 targets:
   open-receipt:
@@ -107,19 +112,6 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.collinmurch.open-receiptTests
-        GENERATE_INFOPLIST_FILE: YES
-
-  ScreenshotCapture:
-    type: bundle.ui-testing
-    platform: iOS
-    sources:
-      - path: Tools/Screenshots/Capture
-        excludes: *agentExcludes
-    dependencies:
-      - target: open-receipt
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.collinmurch.open-receipt.ScreenshotCapture
         GENERATE_INFOPLIST_FILE: YES
 
   # The user stories make e2e runs, each driving the app the way a person does.
@@ -231,17 +223,4 @@ schemes:
       # Xcode records the screen through each test and waits for the recording to stop as it ends,
       # on the main actor the next test then runs on, until it calls that a stall. A failing story
       # saves its own screenshot instead.
-      captureScreenshotsAutomatically: false
-
-  Screenshots:
-    build:
-      targets:
-        open-receipt: all
-        ScreenshotCapture: [test]
-    test:
-      config: Debug
-      targets:
-        - ScreenshotCapture
-      # Recording the screen stalls the next test, as for the stories. A failing capture writes
-      # its own screenshot.
       captureScreenshotsAutomatically: false

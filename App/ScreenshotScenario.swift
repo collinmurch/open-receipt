@@ -4,16 +4,16 @@ import SplitKit
 #if DEBUG
   import SwiftUI
 
-  /// A fixed app state that `make previews` and `make sim` launch into. They pass
-  /// `-ScreenshotScenario <kind>` and `-ScreenshotReceipt <path to scene JSON>`, and the capture
-  /// tests also `-ScreenshotAppearance light|dark`.
+  /// A fixed app state. `make sim of=` launches into one with `-ScreenshotScenario <kind>` and
+  /// `-ScreenshotReceipt <path to scene JSON>`, and `make previews` tours several in one launch, as
+  /// `ScreenshotTour` says.
   struct ScreenshotScenario {
     enum Kind: String {
       /// A receipt partway through being read.
       case reading
       /// A read receipt with people assigned to its items.
       case split
-      /// The split scenario's receipt with one person selected to assign items to.
+      /// The split scenario's receipt with two people selected to assign items to.
       case splitSelecting
       /// A completed split, open to its payment requests.
       case requests
@@ -55,14 +55,9 @@ import SplitKit
     }
 
     let kind: Kind
-    /// The appearance the app is drawn in, when it isn't the device's. XCUIDevice's appearance
-    /// never reaches iPhone Duo's inner display.
-    let colorScheme: ColorScheme?
     let scene: ScreenshotScene
     /// How many rows the reading screen shows. The last one is still being written.
-    let readingRowCount: Int
-    /// Where the breakdowns scenario writes its slips.
-    let breakdownsDirectory: URL?
+    private static let readingRowCount = 8
 
     static let launched: ScreenshotScenario? = {
       let defaults = UserDefaults.standard
@@ -71,32 +66,25 @@ import SplitKit
         let path = defaults.string(forKey: "ScreenshotReceipt")
       else { preconditionFailure("Unknown screenshot scenario \(rawKind).") }
       do {
-        var scene = try ScreenshotScene.load(from: URL(filePath: path))
-        if let style = defaults.string(forKey: "ScreenshotBackgroundStyle") {
-          scene.backgroundStyle = try ReceiptBackgroundStyle(screenshotArgument: style)
-        }
-        let rows = defaults.integer(forKey: "ScreenshotReadingRows")
-        let colorScheme = defaults.string(forKey: "ScreenshotAppearance").map { name in
-          switch name {
-          case "light": ColorScheme.light
-          case "dark": ColorScheme.dark
-          default: preconditionFailure("Unknown screenshot appearance \(name).")
-          }
-        }
-        return ScreenshotScenario(
-          kind: kind,
-          colorScheme: colorScheme,
-          scene: scene,
-          readingRowCount: rows > 0 ? rows : 8,
-          breakdownsDirectory: defaults.string(forKey: "ScreenshotBreakdowns").map {
-            URL(filePath: $0, directoryHint: .isDirectory)
-          })
+        return try ScreenshotScenario(kind: kind, receipt: path)
       } catch {
         preconditionFailure("Couldn't load the screenshot scene at \(path): \(error)")
       }
     }()
 
-    func stage() async throws -> ScreenshotStage {
+    /// Loads the scene at `receipt`, in `backgroundStyle` instead of its own colors if given, written
+    /// as `primary/secondary`.
+    init(kind: Kind, receipt: String, backgroundStyle: String? = nil) throws {
+      self.kind = kind
+      var scene = try ScreenshotScene.load(from: URL(filePath: receipt))
+      if let backgroundStyle {
+        scene.backgroundStyle = try ReceiptBackgroundStyle(screenshotArgument: backgroundStyle)
+      }
+      self.scene = scene
+    }
+
+    /// Storage of the scenario's own, and the scene's photo as a scan to read into it.
+    private func prepare() throws -> (services: AppServices, page: ReceiptPage, scan: ReceiptScan) {
       let root = URL.temporaryDirectory.appending(
         path: "Screenshots-\(UUID().uuidString)", directoryHint: .isDirectory)
       let services = AppServices(
@@ -109,10 +97,14 @@ import SplitKit
         parsing: .reading(scene.receipt),
         connectivity: .live,
         readActivity: .live)
-      let storage = services.receipts
       guard let page = ReceiptPhotoImporter.page(from: try Data(contentsOf: scene.imageURL))
       else { throw ScreenshotSceneError.unreadableImage(scene.imageURL) }
-      let scan = ReceiptScan(id: scene.id, pages: [page], source: .photoLibrary)
+      return (services, page, ReceiptScan(id: scene.id, pages: [page], source: .photoLibrary))
+    }
+
+    func stage() async throws -> ScreenshotStage {
+      let (services, page, scan) = try prepare()
+      let storage = services.receipts
       let recognitions = ReceiptRecognitionCenter(services: services, access: .unlimited())
 
       func stage(
@@ -143,7 +135,6 @@ import SplitKit
         let document = try await storeSplit(
           scan, services: services,
           completes: ![.split, .splitSelecting].contains(kind))
-        if kind == .breakdowns { try writeBreakdowns(of: document) }
         return stage(opening(document))
 
       case .review, .reviewEditing, .reviewKeyboard, .itemEditing, .tip, .unbalanced,
@@ -219,7 +210,7 @@ import SplitKit
       case .unbalanced, .unbalancedEditing, .manualEditing: .totals
       case .reviewKeyboard: .typing(.amount(.subtotal))
       case .itemEditing: .firstItem
-      case .splitSelecting: .selectingPerson
+      case .splitSelecting: .selectingPeople
       case .groupShare: .groupShare
       default: .top
       }
@@ -261,12 +252,11 @@ import SplitKit
       return receipt
     }
 
-    /// Writes the overview slip and each person's slip as transparent PNGs, then
-    /// `breakdowns.json` listing them in order, which tells the capture test they're done.
-    private func writeBreakdowns(of document: ReceiptDocument) throws {
-      guard let directory = breakdownsDirectory else {
-        throw ScreenshotSceneError.missingBreakdownsDirectory
-      }
+    /// Writes the split's overview slip and each person's slip to `directory` as transparent PNGs,
+    /// then `breakdowns.json` listing them in order.
+    func writeBreakdowns(to directory: URL) async throws {
+      let (services, _, scan) = try prepare()
+      let document = try await storeSplit(scan, services: services, completes: true)
       guard
         let breakdowns = try ReceiptDraft(document: document).allBreakdowns(accentScheme: .light)
       else { throw ScreenshotSceneError.unassignedItems }
@@ -321,11 +311,11 @@ import SplitKit
       }
     }
 
-    /// Streams the first `readingRowCount` rows, leaves the last one half written, and then waits
-    /// so the screen holds still.
+    /// Reads the first `readingRowCount` rows, leaves the last one half written, and then waits so
+    /// the screen holds still.
     private var readingClient: ReceiptParsingClient {
       let receipt = scene.receipt
-      let rowCount = readingRowCount
+      let rowCount = Self.readingRowCount
       return ReceiptParsingClient { _, onPreview in
         var preview = ReceiptParsePreview(
           merchantName: receipt.merchantName,
@@ -334,7 +324,6 @@ import SplitKit
           currency: receipt.currency)
         await onPreview(preview)
         for (index, item) in receipt.items.prefix(rowCount).enumerated() {
-          try await Task.sleep(for: .milliseconds(60))
           if index == rowCount - 1 {
             let words = item.description.split(separator: " ")
             let written = words.prefix(max(1, words.count - 1)).joined(separator: " ")
@@ -469,7 +458,6 @@ import SplitKit
           Color.clear
         }
       }
-      .preferredColorScheme(scenario.colorScheme)
       .task {
         do {
           let stage = try await scenario.stage()

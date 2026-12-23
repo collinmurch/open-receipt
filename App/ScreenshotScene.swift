@@ -123,7 +123,6 @@ import SplitKit
     case unreadableImage(URL)
     case unreadReceipt
     case missingGroup(String)
-    case missingBreakdownsDirectory
     case unassignedItems
     case unrenderedBreakdown(String)
     case invalidBackgroundStyle(String)
