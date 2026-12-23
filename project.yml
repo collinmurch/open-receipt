@@ -43,7 +43,6 @@ targets:
           - "**/.agents"
           - "**/.cursor"
           - "**/AGENTS.md"
-          - "**/CLAUDE.md"
       - path: App
         excludes:
           - "Info.plist"
@@ -53,7 +52,6 @@ targets:
           - "**/.agents"
           - "**/.cursor"
           - "**/AGENTS.md"
-          - "**/CLAUDE.md"
     dependencies:
       - target: ReceiptKit
       - target: SplitKit
@@ -100,7 +98,6 @@ targets:
           - "**/.agents"
           - "**/.cursor"
           - "**/AGENTS.md"
-          - "**/CLAUDE.md"
       - path: Tests/ReceiptKit
         excludes: *agentExcludes
       - path: Tests/SplitKit
@@ -140,7 +137,6 @@ targets:
           - "**/.agents"
           - "**/.cursor"
           - "**/AGENTS.md"
-          - "**/CLAUDE.md"
     dependencies:
       - target: open-receipt
     settings:
